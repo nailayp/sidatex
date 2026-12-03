@@ -44,11 +44,13 @@ class DistributionUploadService
         $bulan = $meta['bulan'];
 
         // Cek apakah batch periode ini sudah pernah diunggah
+        $tahunCode = sprintf('%04d', $tahun);
+        $bulanCode = sprintf('%02d', $bulan);
         $existingBatch = DB::table('data_batches')
             ->where('tipe_sumber', 'distribusi')
             ->whereRaw('LOWER(jenis_data) = ?', [$jenis])
-            ->where('periode_tahun', $tahun)
-            ->where('periode_bulan', $bulan)
+            ->where('periode_tahun', $tahunCode)
+            ->where('periode_bulan', $bulanCode)
             ->whereNotIn('batch_id', function ($query) {
                 $query->select('batch_id')->from('trash')->whereNull('restored_at');
             })
@@ -246,15 +248,18 @@ class DistributionUploadService
 
             // 1. Create data_batch
             $fileSizeMb = round(filesize($filePath) / (1024 * 1024), 2);
-            $batchStatus = in_array(strtoupper($status), ['RILIS', 'PRIVATE', 'DRAFT', 'NON-RILIS']) ? strtoupper($status) : 'PRIVATE';
+            if (!\App\Enums\BatchStatus::isValid($status)) {
+                throw new \InvalidArgumentException("Status batch '{$status}' tidak valid. Hanya status PRIVATE dan RILIS yang diizinkan.");
+            }
+            $batchStatus = strtoupper(trim($status));
             $releasedBy = ($batchStatus === 'RILIS') ? $userId : null;
             $releasedAt = ($batchStatus === 'RILIS') ? now() : null;
 
             $batchId = DB::table('data_batches')->insertGetId([
                 'nama_file' => $originalFilename,
                 'jenis_data' => ucfirst($jenis),
-                'periode_tahun' => $tahun,
-                'periode_bulan' => $bulan,
+                'periode_tahun' => sprintf('%04d', $tahun),
+                'periode_bulan' => sprintf('%02d', $bulan),
                 'tipe_sumber' => 'distribusi',
                 'ukuran_file' => (string)$fileSizeMb,
                 'status' => $batchStatus,
@@ -322,8 +327,8 @@ class DistributionUploadService
                     'provorig' => $row['provorig'] ?? null,
                     'jenis_transaksi' => ucfirst($jenis),
                     'tipe_sumber' => 'distribusi',
-                    'bulan' => $bulan,
-                    'tahun' => $tahun,
+                    'bulan' => sprintf('%02d', $bulan),
+                    'tahun' => sprintf('%04d', $tahun),
                     'berat' => $row['berat_kg'],
                     'nilai' => $row['nilai_usd'],
                     'created_at' => $now,

@@ -49,13 +49,16 @@ class TradeAggregationService
             $deleteBrs = DB::table('brs_indicator_summaries')
                 ->where('tipe_sumber', $tipeSumber);
 
-            if ($tahun !== null) {
-                $deleteMts->where('tahun', $tahun);
-                $deleteBrs->where('tahun', $tahun);
+            $tahunCode = $tahun !== null ? sprintf('%04d', $tahun) : null;
+            $bulanCode = $bulan !== null ? sprintf('%02d', $bulan) : null;
+
+            if ($tahunCode !== null) {
+                $deleteMts->where('tahun', $tahunCode);
+                $deleteBrs->where('tahun', $tahunCode);
             }
-            if ($bulan !== null) {
-                $deleteMts->where('bulan', $bulan);
-                $deleteBrs->where('bulan', $bulan);
+            if ($bulanCode !== null) {
+                $deleteMts->where('bulan', $bulanCode);
+                $deleteBrs->where('bulan', $bulanCode);
             }
             if ($jenisTransaksi !== null) {
                 $jenisLower = strtolower(trim($jenisTransaksi));
@@ -87,11 +90,11 @@ class TradeAggregationService
                     ->whereIn('batch_id', $activeBatchIds)
                     ->where('tipe_sumber', $tipeSumber);
 
-                if ($tahun !== null) {
-                    $txScope->where('tahun', $tahun);
+                if ($tahunCode !== null) {
+                    $txScope->where('tahun', $tahunCode);
                 }
-                if ($bulan !== null) {
-                    $txScope->where('bulan', $bulan);
+                if ($bulanCode !== null) {
+                    $txScope->where('bulan', $bulanCode);
                 }
                 if ($jenisTransaksi !== null) {
                     $txScope->whereRaw('LOWER(jenis_transaksi) = ?', [strtolower(trim($jenisTransaksi))]);
@@ -114,9 +117,9 @@ class TradeAggregationService
                 if ($bulan !== null && $jenisTransaksi !== null) {
                     $this->brsAggregationService->syncOriginSummariesForPeriod($tahun, $bulan, $jenisTransaksi);
                 } elseif (\Illuminate\Support\Facades\Schema::hasTable('monthly_origin_trade_summaries')) {
-                    $originCleanup = DB::table('monthly_origin_trade_summaries')->where('tahun', $tahun);
-                    if ($bulan !== null) {
-                        $originCleanup->where('bulan', $bulan);
+                    $originCleanup = DB::table('monthly_origin_trade_summaries')->where('tahun', $tahunCode);
+                    if ($bulanCode !== null) {
+                        $originCleanup->where('bulan', $bulanCode);
                     }
                     if ($jenisTransaksi !== null) {
                         $originCleanup->where('jenis_transaksi', strtolower(trim($jenisTransaksi)));

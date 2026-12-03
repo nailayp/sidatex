@@ -62,7 +62,7 @@ class NeracaController extends Controller
             ->whereNotIn('t.batch_id', function ($sub) {
                 $sub->select('batch_id')->from('trash')->whereNull('restored_at');
             })
-            ->where('t.tahun', $tahun);
+            ->where('t.tahun', sprintf('%04d', $tahun));
 
         // 1. Total Ekspor & Impor Tahunan
         $eksporQuery = (clone $baseQuery)->where('t.jenis_transaksi', 'Ekspor');
@@ -113,12 +113,14 @@ class NeracaController extends Controller
             ->select('t.bulan', DB::raw('SUM(t.nilai) as total_val'))
             ->groupBy('t.bulan')
             ->pluck('total_val', 't.bulan')
+            ->mapWithKeys(fn ($val, $key) => [(int) $key => $val])
             ->toArray();
 
         $imporByMonth = (clone $imporQuery)
             ->select('t.bulan', DB::raw('SUM(t.nilai) as total_val'))
             ->groupBy('t.bulan')
             ->pluck('total_val', 't.bulan')
+            ->mapWithKeys(fn ($val, $key) => [(int) $key => $val])
             ->toArray();
 
         for ($m = 1; $m <= 12; $m++) {

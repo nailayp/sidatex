@@ -34,6 +34,13 @@ class DistribusiTransaction extends Model
         'nilai',
     ];
 
+    protected $casts = [
+        'bulan' => 'string',
+        'tahun' => 'string',
+        'berat' => 'string',
+        'nilai' => 'string',
+    ];
+
     /**
      * Relasi ke batch unggahan (data_batches).
      */

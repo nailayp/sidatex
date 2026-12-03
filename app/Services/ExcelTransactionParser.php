@@ -171,27 +171,20 @@ class ExcelTransactionParser
                     $ref = (string)$cell['r'];
                     preg_match('/^[A-Z]+/', $ref, $m);
                     $col = $m[0] ?? '';
-                    $val = (string)$cell->v;
-                    if ((string)$cell['t'] === 's') {
-                        $val = $sharedStrings[(int)$val] ?? $val;
-                    }
-                    $headerClean = strtoupper(trim((string)$val));
+                    $val = $this->extractCellText($cell, $sharedStrings);
+                    $headerClean = strtoupper(trim($val));
                     $colMap[$headerClean] = $col;
                 }
                 continue;
             }
 
-            // Ambil data baris
+            // Ambil data baris (pertahankan sel teks/inlineStr agar leading zero tidak hilang)
             $rowData = [];
             foreach ($rowElem->c as $cell) {
                 $ref = (string)$cell['r'];
                 preg_match('/^[A-Z]+/', $ref, $m);
                 $col = $m[0] ?? '';
-                $val = (string)$cell->v;
-                if ((string)$cell['t'] === 's') {
-                    $val = $sharedStrings[(int)$val] ?? $val;
-                }
-                $rowData[$col] = trim((string)$val);
+                $rowData[$col] = trim($this->extractCellText($cell, $sharedStrings));
             }
 
             // Helper untuk mengambil nilai berdasarkan variasi nama header
@@ -225,15 +218,25 @@ class ExcelTransactionParser
                 $tahun += 2000;
             }
 
-            // Parse Nilai FOB
-            $nilaiRaw = $getVal(['FOB (US$)', 'NILAI', 'FOB', 'VAL', 'VALUE']);
-            $nilai = $this->parseNumber($nilaiRaw);
-            if ($nilai === null) $nilai = 0;
+            // Parse Nilai FOB / CIF (presisi string desimal tanpa null -> 0 diam-diam)
+            $nilaiRaw = $getVal(['FOB (US$)', 'CIF (US$)', 'NILAI', 'FOB', 'CIF', 'VAL', 'VALUE']);
+            $nilai = $this->parseDecimalString($nilaiRaw);
+            if ($nilai === null) {
+                $xml->close();
+                $zip->close();
+                $rawInfo = ($nilaiRaw === null || trim((string) $nilaiRaw) === '') ? '(Kosong/Null)' : $nilaiRaw;
+                throw new \Exception("Baris {$rowNum}: Nilai transaksi (FOB/CIF) tidak valid atau kosong: '{$rawInfo}'.");
+            }
 
-            // Parse Berat Netto
+            // Parse Berat Netto (presisi string desimal tanpa null -> 0 diam-diam)
             $beratRaw = $getVal(['NETTO (KG)', 'BERAT', 'NETTO', 'WEIGHT']);
-            $berat = $this->parseNumber($beratRaw);
-            if ($berat === null) $berat = 0;
+            $berat = $this->parseDecimalString($beratRaw);
+            if ($berat === null) {
+                $xml->close();
+                $zip->close();
+                $rawInfo = ($beratRaw === null || trim((string) $beratRaw) === '') ? '(Kosong/Null)' : $beratRaw;
+                throw new \Exception("Baris {$rowNum}: Berat netto tidak valid atau kosong: '{$rawInfo}'.");
+            }
 
             // Parse HS Code -> hs_id (Wajib terdaftar di Master HS)
             $hsRaw = $getVal(['KODE HS', 'HS', 'HS_CODE', 'KODEHS']);
@@ -309,7 +312,7 @@ class ExcelTransactionParser
                             ?? null;
             }
 
-            // Siapkan row transaksi
+            // Siapkan row transaksi (kode bulan 2 digit dan kode tahun 4 digit sebagai string)
             $chunk[] = [
                 'batch_id' => $batchId,
                 'hs_id' => $hsId,
@@ -318,8 +321,8 @@ class ExcelTransactionParser
                 'kabkota_id' => $kabkotaId,
                 'pelabuhan_id' => $pelabuhanId,
                 'jenis_transaksi' => $jenisTransaksi,
-                'bulan' => $bulan,
-                'tahun' => $tahun,
+                'bulan' => sprintf('%02d', $bulan),
+                'tahun' => sprintf('%04d', $tahun),
                 'berat' => $berat,
                 'nilai' => $nilai,
                 'created_at' => $now,
@@ -347,20 +350,34 @@ class ExcelTransactionParser
         return $totalInserted;
     }
 
-    private function parseNumber(?string $value): ?float
+    private function extractCellText(SimpleXMLElement $cell, array $sharedStrings): string
     {
-        if ($value === null || trim($value) === '') return null;
-        $clean = trim(str_replace(' ', '', $value));
-        if (str_contains($clean, '.') && str_contains($clean, ',')) {
-            if (strrpos($clean, ',') > strrpos($clean, '.')) {
-                $clean = str_replace('.', '', $clean);
-                $clean = str_replace(',', '.', $clean);
-            } else {
-                $clean = str_replace(',', '', $clean);
-            }
-        } elseif (str_contains($clean, ',')) {
-            $clean = str_replace(',', '.', $clean);
+        $cellType = (string) ($cell['t'] ?? '');
+        if ($cellType === 's') {
+            $idx = (int) ($cell->v ?? 0);
+            return (string) ($sharedStrings[$idx] ?? '');
         }
-        return is_numeric($clean) ? (float)$clean : null;
+        if ($cellType === 'inlineStr') {
+            if (isset($cell->is->t)) {
+                return (string) $cell->is->t;
+            }
+            $inlineText = '';
+            foreach ($cell->xpath('.//*[local-name()="t"]') ?: [] as $t) {
+                $inlineText .= (string) $t;
+            }
+            return $inlineText;
+        }
+
+        return (string) ($cell->v ?? '');
+    }
+
+    private function parseDecimalString(?string $value): ?string
+    {
+        $parsed = DbfReaderService::parseSpreadsheetNumeric($value, 6);
+        if ($parsed['status'] === 'ok' && $parsed['value'] !== null && bccomp($parsed['value'], '0', 6) >= 0) {
+            return $parsed['value'];
+        }
+
+        return null;
     }
 }

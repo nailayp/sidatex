@@ -3,14 +3,18 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
-use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\AuthService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Hash;
 
 class LoginController extends Controller
 {
+    public function __construct(
+        private readonly AuthService $authService
+    ) {
+    }
+
     /**
      * Menampilkan halaman login SIDATEX.
      */
@@ -30,16 +34,14 @@ class LoginController extends Controller
             'password' => ['required', 'string'],
         ]);
 
-        // Cari akun berdasarkan username.
-        $user = User::where('username', $request->username)->first();
+        // Autentikasi lokal standar (tetap dipertahankan dan kompatibel untuk ekstensi SSO di AuthService).
+        $user = $this->authService->authenticateLocal(
+            (string) $request->username,
+            (string) $request->password
+        );
 
-        // Tolak login jika akun tidak ditemukan, tidak aktif,
-        // atau password yang dimasukkan salah.
-        if (
-            !$user ||
-            !$user->is_active ||
-            !Hash::check($request->password, $user->password)
-        ) {
+        // Tolak login jika akun tidak ditemukan, tidak aktif, atau password salah.
+        if (!$user) {
             return back()
                 ->withErrors([
                     'username' => 'Username atau password tidak sesuai.',

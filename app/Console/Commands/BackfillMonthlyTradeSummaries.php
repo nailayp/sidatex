@@ -56,10 +56,10 @@ class BackfillMonthlyTradeSummaries extends Command
             $batchesQuery->where('tipe_sumber', $sumber);
         }
         if ($tahun !== null) {
-            $batchesQuery->where('periode_tahun', $tahun);
+            $batchesQuery->where('periode_tahun', sprintf('%04d', $tahun));
         }
         if ($bulan !== null) {
-            $batchesQuery->where('periode_bulan', $bulan);
+            $batchesQuery->where('periode_bulan', sprintf('%02d', $bulan));
         }
         if ($jenis !== null) {
             $batchesQuery->whereRaw('LOWER(jenis_data) = ?', [strtolower($jenis)]);

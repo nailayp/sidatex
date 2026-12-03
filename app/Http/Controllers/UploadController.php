@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\ExportFilename;
+use App\Support\ExportTempDirectory;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -39,6 +41,9 @@ class UploadController extends Controller
 
     public function store(Request $request)
     {
+        @set_time_limit(300);
+        @ini_set('memory_limit', '512M');
+
         $currentUser = Auth::user();
         $isSuperAdmin = $currentUser && ($currentUser->role_id === 1 || ($currentUser->role && $currentUser->role->nama_role === 'Super Admin'));
 
@@ -50,16 +55,58 @@ class UploadController extends Controller
         }
 
         $file = $request->file('excel_file_final');
-        $originalName = $file ? $file->getClientOriginalName() : '';
-        $ext = $file ? strtolower($file->getClientOriginalExtension()) : '';
-        if (!$ext && $originalName) {
-            $ext = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
+        $stagedToken = trim((string) $request->input('preview_token', ''));
+        $stagedMeta = null;
+        $resolvedFilePath = null;
+        $originalName = '';
+        $ext = '';
+        $fileSizeBytes = 0;
+
+        if ($file) {
+            $resolvedFilePath = $file->getRealPath();
+            $originalName = $file->getClientOriginalName();
+            $ext = strtolower($file->getClientOriginalExtension());
+            if (!$ext && $originalName) {
+                $ext = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
+            }
+            $fileSizeBytes = (int) $file->getSize();
+        } elseif ($stagedToken !== '') {
+            $stagedTokens = session('upload_preview_tokens', []);
+            $stagedMeta = $stagedTokens[$stagedToken] ?? null;
+
+            if (
+                !$stagedMeta
+                || (int) ($stagedMeta['user_id'] ?? 0) !== (int) ($currentUser->id ?? 0)
+                || empty($stagedMeta['relative_path'])
+                || !Storage::disk('local')->exists($stagedMeta['relative_path'])
+            ) {
+                $expiredMsg = 'Sesi pratinjau berkas telah kedaluwarsa atau berkas staging tidak ditemukan. Silakan lakukan Pratinjau ulang sebelum menyimpan.';
+                if ($request->expectsJson() || $request->ajax()) {
+                    return response()->json(['success' => false, 'message' => $expiredMsg], 422);
+                }
+                return redirect()->back()->withInput()->with('error', $expiredMsg);
+            }
+
+            $reqJenis = strtolower(trim((string) $request->input('jenis_data_final', '')));
+            $reqSumber = strtolower(trim((string) $request->input('sumber_data_final', '')));
+            if (($reqJenis !== '' && $reqJenis !== ($stagedMeta['jenis_data'] ?? '')) || ($reqSumber !== '' && $reqSumber !== ($stagedMeta['sumber_data'] ?? ''))) {
+                $mismatchMsg = 'Parameter sumber atau jenis data berubah setelah pratinjau. Silakan lakukan Pratinjau ulang sebelum menyimpan.';
+                if ($request->expectsJson() || $request->ajax()) {
+                    return response()->json(['success' => false, 'message' => $mismatchMsg], 422);
+                }
+                return redirect()->back()->withInput()->with('error', $mismatchMsg);
+            }
+
+            $resolvedFilePath = Storage::disk('local')->path($stagedMeta['relative_path']);
+            $originalName = (string) ($stagedMeta['original_name'] ?? 'upload.dbf');
+            $ext = strtolower((string) ($stagedMeta['ext'] ?? pathinfo($originalName, PATHINFO_EXTENSION)));
+            $fileSizeBytes = file_exists($resolvedFilePath) ? (int) filesize($resolvedFilePath) : (int) ($stagedMeta['size_bytes'] ?? 0);
         }
 
         // Jika ekstensi tidak terbaca (misal di Windows), cek byte header DBF langsung (0x03)
         $isDbf = ($ext === 'dbf');
-        if (!$isDbf && $file && file_exists($file->getRealPath())) {
-            $fp = @fopen($file->getRealPath(), 'rb');
+        if (!$isDbf && $resolvedFilePath && file_exists($resolvedFilePath)) {
+            $fp = @fopen($resolvedFilePath, 'rb');
             if ($fp) {
                 $firstByte = ord(fread($fp, 1));
                 fclose($fp);
@@ -69,40 +116,61 @@ class UploadController extends Controller
             }
         }
 
+        $consumeStagedPreview = function () use ($stagedToken, $stagedMeta): void {
+            if ($stagedToken !== '' && $stagedMeta) {
+                if (!empty($stagedMeta['relative_path']) && Storage::disk('local')->exists($stagedMeta['relative_path'])) {
+                    Storage::disk('local')->delete($stagedMeta['relative_path']);
+                }
+                $tokens = session('upload_preview_tokens', []);
+                unset($tokens[$stagedToken]);
+                session(['upload_preview_tokens' => $tokens]);
+            }
+        };
+
         // JIKA BERKAS ADALAH RAW DBF (DISTRIBUSI / NERACA)
         if ($isDbf) {
-            $request->validate([
-                'excel_file_final' => 'required|file|max:51200',
+            $statusRule = function (string $attribute, mixed $value, \Closure $fail): void {
+                if ($value !== null && trim((string) $value) !== '' && !\App\Enums\BatchStatus::isValid((string) $value)) {
+                    $fail('Status data tidak valid. Hanya status PRIVATE dan RILIS yang diizinkan.');
+                }
+            };
+
+            $dbfRules = [
                 'jenis_data_final' => 'required|string',
                 'sumber_data_final' => 'nullable|string',
-            ], [
+                'status_final' => ['nullable', 'string', $statusRule],
+            ];
+            if (!$stagedMeta) {
+                $dbfRules['excel_file_final'] = 'required|file|max:51200';
+            }
+
+            $request->validate($dbfRules, [
                 'excel_file_final.required' => 'File DBF wajib dipilih sebelum menyimpan.',
                 'excel_file_final.max' => 'Ukuran file tidak boleh melebihi 50 MB.',
                 'jenis_data_final.required' => 'Jenis data (Ekspor/Impor) wajib ditentukan.',
             ]);
 
-            $namaFile = $file->getClientOriginalName();
+            $namaFile = $originalName;
             $jenis = strtolower($request->input('jenis_data_final'));
             $sumber = strtolower($request->input('sumber_data_final', 'distribusi'));
             if (!$sumber) {
                 $sumber = 'distribusi';
             }
 
-            $statusInput = strtoupper(trim((string) $request->input('status_final', 'PRIVATE')));
+            $statusRaw = trim((string) $request->input('status_final', ''));
+            $statusInput = $statusRaw !== '' ? strtoupper($statusRaw) : \App\Enums\BatchStatus::PRIVATE->value;
             $currentUser = Auth::user();
             $isAuthorizedToRelease = $currentUser && ($currentUser->role_id === 1 || ($currentUser->role && $currentUser->role->nama_role === 'Super Admin'));
 
             // Status default simpan: PRIVATE (tidak langsung RILIS kecuali dipilih Super Admin)
-            if (($statusInput === 'RILIS' || $statusInput === 'PUBLIC') && $isAuthorizedToRelease) {
-                $statusDb = 'RILIS';
-            } else {
-                $statusDb = 'PRIVATE';
-            }
+            $statusDb = ($statusInput === \App\Enums\BatchStatus::RILIS->value && $isAuthorizedToRelease)
+                ? \App\Enums\BatchStatus::RILIS->value
+                : \App\Enums\BatchStatus::PRIVATE->value;
 
             try {
                 $brsService = app(\App\Services\BrsDataProcessingService::class);
                 $result = $brsService->storeBatchAndTransactions(
-                    $file->getRealPath(),
+                    $resolvedFilePath,
                     $namaFile,
                     $sumber,
                     $jenis,
@@ -110,7 +178,9 @@ class UploadController extends Controller
                     $statusDb
                 );
 
-                $pesanSukses = "File {$namaFile} (" . round($file->getSize() / 1048576, 2) . " MB) berhasil diproses dan disimpan ke basis data (Batch #{$result['batch_id']}) dengan status {$statusDb}. Agregasi Mart BRS selesai.";
+                $consumeStagedPreview();
+
+                $pesanSukses = "File {$namaFile} (" . round($fileSizeBytes / 1048576, 2) . " MB) berhasil diproses dan disimpan ke basis data (Batch #{$result['batch_id']}) dengan status {$statusDb}. Agregasi Mart BRS selesai.";
 
                 if ($request->expectsJson() || $request->ajax()) {
                     return response()->json([
@@ -149,10 +219,29 @@ class UploadController extends Controller
         }
 
         // 1. Validasi Input (Pastikan file yang diunggah benar-benar Excel dengan MIME & ekstensi valid)
-        $validated = $request->validate([
-            'excel_file_final' => 'required|file|extensions:xlsx,xls|mimes:xlsx,xls|max:51200', // max 50MB
+        $excelRules = [
             'jenis_data_final' => 'required|string',
-        ], [
+            'status_final' => [
+                'nullable',
+                'string',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if ($value !== null && trim((string) $value) !== '' && !\App\Enums\BatchStatus::isValid((string) $value)) {
+                        $fail('Status data tidak valid. Hanya status PRIVATE dan RILIS yang diizinkan.');
+                    }
+                },
+            ],
+        ];
+        if (!$stagedMeta) {
+            $excelRules['excel_file_final'] = 'required|file|extensions:xlsx,xls|mimes:xlsx,xls|max:51200';
+        } elseif (!in_array($ext, ['xlsx', 'xls'], true)) {
+            $badExtMsg = 'Format berkas staging tidak valid. Harap pilih berkas .dbf, .xlsx, atau .xls.';
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json(['success' => false, 'message' => $badExtMsg], 422);
+            }
+            return redirect()->back()->withInput()->with('error', $badExtMsg);
+        }
+
+        $validated = $request->validate($excelRules, [
             'excel_file_final.required' => 'File Excel wajib dipilih sebelum menyimpan.',
             'excel_file_final.file' => 'Unggahan harus berupa file yang valid.',
             'excel_file_final.extensions' => 'File harus berekstensi .xlsx atau .xls.',
@@ -161,15 +250,15 @@ class UploadController extends Controller
             'jenis_data_final.required' => 'Jenis data (Ekspor/Impor) wajib ditentukan.',
         ]);
 
-        $file = $request->file('excel_file_final');
-        $rawOriginalName = basename((string) $file->getClientOriginalName());
+        $rawOriginalName = basename($originalName ?: 'upload.xlsx');
         $safeOriginalName = preg_replace('/[^a-zA-Z0-9._\-\s()]/', '_', $rawOriginalName) ?: 'upload.xlsx';
         $safeOriginalName = str_replace('..', '_', $safeOriginalName);
         $storedFilename = time() . '_' . $safeOriginalName;
-        $ukuranMB = round($file->getSize() / 1048576, 2);
+        $ukuranMB = round($fileSizeBytes / 1048576, 2);
 
-        // Petakan status_final ke ENUM database ('DRAFT', 'PRIVATE', 'NON-RILIS', 'RILIS')
-        $statusInput = strtoupper(trim((string) $request->input('status_final', 'PRIVATE')));
+        // Petakan status_final secara ketat ke status resmi ('PRIVATE' atau 'RILIS')
+        $statusRaw = trim((string) $request->input('status_final', ''));
+        $statusInput = $statusRaw !== '' ? strtoupper($statusRaw) : \App\Enums\BatchStatus::PRIVATE->value;
         $currentUser = Auth::user();
         $isAuthorizedToRelease = $currentUser && ((int) $currentUser->role_id === 1 || ($currentUser->role && $currentUser->role->nama_role === 'Super Admin'));
 
@@ -178,10 +267,6 @@ class UploadController extends Controller
             $statusDb = 'RILIS';
             $releasedBy = $currentUser ? $currentUser->id : 1;
             $releasedAt = now();
-        } elseif ($statusInput === 'DRAFT') {
-            $statusDb = 'DRAFT';
-            $releasedBy = null;
-            $releasedAt = null;
         } else {
             // Default adalah status 'PRIVATE' sesuai keputusan resmi BPS (hanya dilihat Super Admin & Viewer Eksekutif)
             $statusDb = 'PRIVATE';
@@ -190,7 +275,12 @@ class UploadController extends Controller
         }
 
         // Simpan file fisik secara aman ke disk private ('local' -> storage/app/private)
-        $storedPath = $file->storeAs('uploads/excel', $storedFilename, 'local');
+        if ($file) {
+            $storedPath = $file->storeAs('uploads/excel', $storedFilename, 'local');
+        } else {
+            $storedPath = 'uploads/excel/' . $storedFilename;
+            Storage::disk('local')->put($storedPath, file_get_contents($resolvedFilePath));
+        }
         $fullPath = Storage::disk('local')->path($storedPath);
 
         // 2. Gunakan Database Transaction agar penyimpanan data_batches dan transactions konsisten
@@ -220,6 +310,7 @@ class UploadController extends Controller
 
             // C. Commit transaksi jika semua berhasil
             DB::commit();
+            $consumeStagedPreview();
 
             $pesanSukses = "File {$safeOriginalName} ({$ukuranMB} MB) berhasil disimpan ke database beserta " .
                            number_format($totalInserted, 0, ',', '.') .
@@ -267,14 +358,68 @@ class UploadController extends Controller
         }
     }
 
+    /**
+     * Endpoint read-only untuk mengecek apakah batch periode tertentu sudah tersimpan
+     * (digunakan frontend ketika koneksi terputus di tengah proses agar tidak terjadi unggah ganda).
+     */
+    public function checkBatchStatus(Request $request)
+    {
+        $currentUser = Auth::user();
+        $isSuperAdmin = $currentUser && ($currentUser->role_id === 1 || ($currentUser->role && $currentUser->role->nama_role === 'Super Admin'));
+        if (!$isSuperAdmin) {
+            return response()->json(['success' => false, 'message' => 'Akses ditolak.'], 403);
+        }
+
+        $sumber = strtolower(trim((string) $request->query('sumber_data', '')));
+        $jenis = strtolower(trim((string) $request->query('jenis_data', '')));
+        $tahun = (int) $request->query('tahun', 0);
+        $bulan = (int) $request->query('bulan', 0);
+
+        if (!in_array($sumber, ['distribusi', 'neraca'], true) || !in_array($jenis, ['ekspor', 'impor'], true) || $tahun <= 0 || $bulan < 1 || $bulan > 12) {
+            return response()->json(['success' => true, 'exists' => false]);
+        }
+
+        $batch = DB::table('data_batches')
+            ->where('tipe_sumber', $sumber)
+            ->whereRaw('LOWER(jenis_data) = ?', [$jenis])
+            ->where('periode_tahun', sprintf('%04d', $tahun))
+            ->where('periode_bulan', sprintf('%02d', $bulan))
+            ->whereNotIn('batch_id', function ($q) {
+                $q->select('batch_id')->from('trash')->whereNull('restored_at');
+            })
+            ->orderByDesc('batch_id')
+            ->first();
+
+        if (!$batch) {
+            return response()->json(['success' => true, 'exists' => false]);
+        }
+
+        $txTable = $sumber === 'neraca' ? 'neraca_transactions' : 'distribusi_transactions';
+        $txSummary = DB::table($txTable)
+            ->where('batch_id', $batch->batch_id)
+            ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(nilai), 0) as total_nilai')
+            ->first();
+
+        return response()->json([
+            'success' => true,
+            'exists' => true,
+            'batch_id' => $batch->batch_id,
+            'status' => $batch->status,
+            'nama_file' => $batch->nama_file,
+            'total_transactions' => (int) ($txSummary->cnt ?? 0),
+            'total_nilai_juta_usd' => round(((float) ($txSummary->total_nilai ?? 0)) / 1000000, 2),
+            'uploaded_at' => $batch->uploaded_at,
+        ]);
+    }
+
     public function manajemen(Request $request)
     {
         // Ambil ID batch yang sedang berada di Trash (belum dipulihkan)
         $trashedBatchIds = DB::table('trash')->whereNull('restored_at')->pluck('batch_id')->toArray();
 
         $currentUser = Auth::user();
-        $isSuperAdmin = $currentUser && ($currentUser->role_id === 1 || ($currentUser->role && $currentUser->role->nama_role === 'Super Admin'));
-        $isViewerEksekutif = $currentUser && ($currentUser->role_id === 3 || ($currentUser->role && $currentUser->role->nama_role === 'Viewer Eksekutif'));
+        $isSuperAdmin = $this->isSuperAdminUser($currentUser);
+        $isViewerEksekutif = $currentUser && ((int) $currentUser->role_id === 3 || ($currentUser->role && strtolower(trim((string) $currentUser->role->nama_role)) === 'viewer eksekutif'));
 
         // Query dasar batch aktif (tidak di Trash)
         $baseQuery = DB::table('data_batches')->whereNotIn('data_batches.batch_id', $trashedBatchIds);
@@ -293,7 +438,7 @@ class UploadController extends Controller
 
         $totalFile = (clone $baseQuery)->count();
         $terverifikasi = (clone $baseQuery)->where('data_batches.status', 'RILIS')->count();
-        $pending = (clone $baseQuery)->whereIn('data_batches.status', ['PRIVATE', 'DRAFT'])->count();
+        $pending = (clone $baseQuery)->where('data_batches.status', 'PRIVATE')->count();
 
         $totalUkuranMB = (clone $baseQuery)->sum('data_batches.ukuran_file');
         $totalUkuranGB = $totalUkuranMB > 1024
@@ -301,42 +446,16 @@ class UploadController extends Controller
                             : round($totalUkuranMB, 1).' MB';
 
         // Query dengan filter pencarian dan status jika diberikan
-        $filteredQuery = clone $baseQuery;
-
-        if ($request->filled('q')) {
-            $keyword = trim($request->q);
-            $filteredQuery->where(function ($q) use ($keyword) {
-                $q->where('data_batches.nama_file', 'like', "%{$keyword}%")
-                  ->orWhere('data_batches.batch_id', 'like', "%{$keyword}%")
-                  ->orWhere('data_batches.jenis_data', 'like', "%{$keyword}%");
-            });
-        }
-
-        if ($request->filled('status') && $request->status !== 'ALL') {
-            $filteredQuery->where('data_batches.status', strtoupper($request->status));
-        }
+        $batchListData = $this->buildFilteredBatchListQuery($request, $baseQuery, $currentUser);
+        $filteredQuery = $batchListData['query'];
+        $sortBy = $batchListData['sortBy'];
+        $sortDir = $batchListData['sortDir'];
 
         $perPage = in_array((int) $request->input('per_page', 10), [10, 25, 50, 100], true)
             ? (int) $request->input('per_page', 10)
             : 10;
 
-        // Ambil data batches aktif beserta jumlah baris transaksi yang berelasi (mendukung Distribusi & Neraca)
         $dokumens = $filteredQuery
-            ->leftJoin('distribusi_transactions', function ($join) {
-                $join->on('data_batches.batch_id', '=', 'distribusi_transactions.batch_id')
-                     ->where('data_batches.tipe_sumber', '=', 'distribusi');
-            })
-            ->leftJoin('neraca_transactions', function ($join) {
-                $join->on('data_batches.batch_id', '=', 'neraca_transactions.batch_id')
-                     ->where('data_batches.tipe_sumber', '=', 'neraca');
-            })
-            ->select(
-                'data_batches.*',
-                DB::raw('COALESCE(COUNT(distribusi_transactions.transaction_id), 0) + COALESCE(COUNT(neraca_transactions.transaction_id), 0) as total_transaksi')
-            )
-            ->groupBy('data_batches.batch_id')
-            ->orderBy('data_batches.created_at', 'desc')
-            ->orderBy('data_batches.batch_id', 'desc')
             ->paginate($perPage)
             ->withQueryString();
 
@@ -370,7 +489,9 @@ class UploadController extends Controller
             'totalUkuranGB',
             'dokumens',
             'trashedItems',
-            'totalTrash'
+            'totalTrash',
+            'sortBy',
+            'sortDir'
         ));
     }
 
@@ -412,19 +533,29 @@ class UploadController extends Controller
             });
         }
 
+        $sortBy = (string) $request->input('sort_by', 'deleted_at');
+        $sortDir = strtolower((string) $request->input('sort_dir', 'desc')) === 'asc' ? 'asc' : 'desc';
+
         $totalTrash = (clone $query)->count();
 
+        match ($sortBy) {
+            'nama_file' => $query->orderBy('data_batches.nama_file', $sortDir),
+            'deleter_name' => $query->orderBy('deleter.name', $sortDir),
+            'ukuran_file' => $query->orderBy('data_batches.ukuran_file', $sortDir),
+            'batch_status' => $query->orderBy('data_batches.status', $sortDir),
+            default => $query->orderBy('trash.deleted_at', $sortDir),
+        };
+
         $trashedItems = $query
-            ->orderBy('trash.deleted_at', 'desc')
-            ->orderBy('trash.trash_id', 'desc')
+            ->orderBy('trash.trash_id', $sortDir)
             ->paginate($perPage)
             ->withQueryString();
 
-        return view('pages.trash-data', compact('trashedItems', 'totalTrash'));
+        return view('pages.trash-data', compact('trashedItems', 'totalTrash', 'sortBy', 'sortDir'));
     }
 
     /**
-     * Mengubah status rilis batch data (Pending/DRAFT <-> Public/RILIS).
+     * Mengubah status rilis batch data (PRIVATE <-> RILIS).
      * Hanya akun berwenang (Super Admin / role_id 1) yang diizinkan melakukan aksi ini.
      */
     public function toggleRelease(Request $request, $batchId)
@@ -495,7 +626,7 @@ class UploadController extends Controller
             return redirect()->back()->with('error', 'Gagal mengubah status publikasi data.');
         }
 
-        $labelStatus = $newStatus === 'RILIS' ? 'Public' : 'Pending';
+        $labelStatus = $newStatus === 'RILIS' ? 'Rilis' : 'Private';
         $pesan = "Status data '{$batch->nama_file}' berhasil diubah menjadi {$labelStatus}.";
 
         if ($request->expectsJson() || $request->ajax()) {
@@ -511,11 +642,318 @@ class UploadController extends Controller
     }
 
     /**
-     * Mengunduh/mengekspor data transaksi pada batch dalam format Excel (.xlsx).
+     * Query builder terpusat untuk daftar batch terfilter + metadata pengunggah (dipakai oleh tampilan tabel & ekspor Excel daftar batch).
+     *
+     * @return array{query:\Illuminate\Database\Query\Builder, sortBy:string, sortDir:string, filter_summary:string}
+     */
+    private function buildFilteredBatchListQuery(Request $request, $baseQuery, $currentUser): array
+    {
+        $filteredQuery = clone $baseQuery;
+        $activeFilters = [];
+
+        if ($request->filled('q')) {
+            $keyword = trim((string) $request->q);
+            $activeFilters[] = "Pencarian: \"{$keyword}\"";
+            $filteredQuery->where(function ($q) use ($keyword) {
+                $q->where('data_batches.nama_file', 'like', "%{$keyword}%")
+                  ->orWhere('data_batches.batch_id', 'like', "%{$keyword}%")
+                  ->orWhere('data_batches.jenis_data', 'like', "%{$keyword}%");
+            });
+        }
+
+        if ($request->filled('status') && $request->status !== 'ALL') {
+            $statusReq = strtoupper(trim((string) $request->status));
+            if (in_array($statusReq, \App\Enums\BatchStatus::values(), true)) {
+                $activeFilters[] = "Status: {$statusReq}";
+                $filteredQuery->where('data_batches.status', $statusReq);
+            }
+        }
+
+        if ($request->filled('tipe_sumber') && $request->tipe_sumber !== 'ALL') {
+            $src = strtolower(trim((string) $request->tipe_sumber));
+            if (in_array($src, ['distribusi', 'neraca'], true)) {
+                $activeFilters[] = 'Metodologi: ' . ucfirst($src);
+                $filteredQuery->where('data_batches.tipe_sumber', $src);
+            }
+        }
+
+        if ($request->filled('jenis_data') && $request->jenis_data !== 'ALL') {
+            $jns = ucfirst(strtolower(trim((string) $request->jenis_data)));
+            if (in_array($jns, ['Ekspor', 'Impor'], true)) {
+                $activeFilters[] = "Jenis: {$jns}";
+                $filteredQuery->where('data_batches.jenis_data', $jns);
+            }
+        }
+
+        $sortBy = (string) $request->input('sort_by', 'created_at');
+        $sortDir = strtolower((string) $request->input('sort_dir', 'desc')) === 'asc' ? 'asc' : 'desc';
+
+        $orderedBatches = $filteredQuery
+            ->leftJoin('users as uploader', 'data_batches.uploaded_by', '=', 'uploader.id')
+            ->leftJoin('distribusi_transactions', function ($join) {
+                $join->on('data_batches.batch_id', '=', 'distribusi_transactions.batch_id')
+                     ->where('data_batches.tipe_sumber', '=', 'distribusi');
+            })
+            ->leftJoin('neraca_transactions', function ($join) {
+                $join->on('data_batches.batch_id', '=', 'neraca_transactions.batch_id')
+                     ->where('data_batches.tipe_sumber', '=', 'neraca');
+            })
+            ->select(
+                'data_batches.*',
+                DB::raw("COALESCE(MAX(NULLIF(uploader.nama, '')), MAX(uploader.name), 'Administrator') as uploader_name"),
+                DB::raw('COALESCE(COUNT(distribusi_transactions.transaction_id), 0) + COALESCE(COUNT(neraca_transactions.transaction_id), 0) as total_transaksi')
+            )
+            ->groupBy('data_batches.batch_id');
+
+        match ($sortBy) {
+            'nama_file' => $orderedBatches->orderBy('data_batches.nama_file', $sortDir),
+            'ukuran_file' => $orderedBatches->orderBy('data_batches.ukuran_file', $sortDir),
+            'status' => $orderedBatches->orderBy('data_batches.status', $sortDir),
+            default => $orderedBatches->orderBy('data_batches.created_at', $sortDir),
+        };
+
+        $orderedBatches->orderBy('data_batches.batch_id', $sortDir);
+
+        return [
+            'query' => $orderedBatches,
+            'sortBy' => $sortBy,
+            'sortDir' => $sortDir,
+            'filter_summary' => empty($activeFilters) ? 'Semua Batch Aktif' : implode(' | ', $activeFilters),
+        ];
+    }
+
+    /**
+     * Mengekspor daftar batch Manajemen Data terfilter penuh (tidak terbatas pagination) ke Excel (.xlsx).
+     */
+    public function exportBatchList(Request $request, \App\Services\ManajemenDataExcelService $excelService)
+    {
+        $currentUser = Auth::user();
+        if (!$currentUser) {
+            abort(401, 'Silakan login terlebih dahulu.');
+        }
+
+        $trashedBatchIds = DB::table('trash')->whereNull('restored_at')->pluck('batch_id')->toArray();
+        $isSuperAdmin = $this->isSuperAdminUser($currentUser);
+        $isViewerEksekutif = $currentUser && ((int) $currentUser->role_id === 3 || ($currentUser->role && strtolower(trim((string) $currentUser->role->nama_role)) === 'viewer eksekutif'));
+
+        $baseQuery = DB::table('data_batches')->whereNotIn('data_batches.batch_id', $trashedBatchIds);
+        if (!$isSuperAdmin) {
+            if ($isViewerEksekutif) {
+                $baseQuery->whereIn('data_batches.status', ['RILIS', 'PRIVATE']);
+            } else {
+                $baseQuery->where('data_batches.status', 'RILIS');
+            }
+        }
+
+        $built = $this->buildFilteredBatchListQuery($request, $baseQuery, $currentUser);
+        $batches = $built['query']->get();
+
+        // Tambahkan ringkasan cakupan wilayah Riau untuk setiap batch secara efisien
+        $batchIds = $batches->pluck('batch_id')->all();
+        if (!empty($batchIds)) {
+            $distProvs = DB::table('distribusi_transactions as t')
+                ->leftJoin('master_provinsi as p', 't.provinsi_id', '=', 'p.provinsi_id')
+                ->whereIn('t.batch_id', $batchIds)
+                ->groupBy('t.batch_id')
+                ->select('t.batch_id', DB::raw("MIN(COALESCE(p.nama_provinsi, 'Provinsi Riau')) as prov_name"))
+                ->pluck('prov_name', 't.batch_id');
+            $neracaProvs = DB::table('neraca_transactions as t')
+                ->leftJoin('master_provinsi as p', 't.provinsi_id', '=', 'p.provinsi_id')
+                ->whereIn('t.batch_id', $batchIds)
+                ->groupBy('t.batch_id')
+                ->select('t.batch_id', DB::raw("MIN(COALESCE(p.nama_provinsi, 'Provinsi Riau')) as prov_name"))
+                ->pluck('prov_name', 't.batch_id');
+
+            foreach ($batches as $b) {
+                $pName = $b->tipe_sumber === 'neraca'
+                    ? ($neracaProvs[$b->batch_id] ?? 'Provinsi Riau (14)')
+                    : ($distProvs[$b->batch_id] ?? 'Provinsi Riau (14)');
+                $b->wilayah_label = $pName;
+            }
+        }
+
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+
+        $roleScope = $isSuperAdmin ? 'Semua Status Aktif' : ($isViewerEksekutif ? 'Data RILIS & PRIVATE' : 'Data RILIS');
+        $context = [
+            'filter_summary' => $built['filter_summary'],
+            'source_label' => "SIDATEX BPS Provinsi Riau ({$roleScope})",
+            'exported_at' => now()->timezone('Asia/Jakarta')->format('d/m/Y H:i') . ' WIB',
+        ];
+
+        $tempPath = null;
+        try {
+            $tempPath = ExportTempDirectory::createTempFile('sdx_batches_', 'xlsx');
+            $count = $excelService->exportBatchListToPath($batches, $context, $tempPath);
+
+            DB::table('activity_logs')->insert([
+                'user_id' => $currentUser->id,
+                'aktivitas' => 'Ekspor Daftar Batch',
+                'modul' => 'Manajemen Data',
+                'deskripsi' => "Mengunduh Excel daftar batch sebanyak {$count} dokumen ({$built['filter_summary']})",
+                'ip_address' => $request->ip(),
+                'created_at' => now(),
+            ]);
+
+            $downloadFilename = ExportFilename::batchListExcel(
+                $request->input('tipe_sumber'),
+                $request->input('jenis_data'),
+                $request->input('status')
+            );
+
+            return response()->download($tempPath, $downloadFilename, [
+                'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            ])->deleteFileAfterSend(true);
+        } catch (\Throwable $e) {
+            ExportTempDirectory::cleanup($tempPath);
+            logger()->error('Gagal ekspor daftar batch Excel: ' . $e->getMessage());
+            return redirect()->back()->with('error', 'Gagal mengekspor daftar batch.');
+        }
+    }
+
+    /**
+     * Halaman Detail Batch dan Penelusuran Transaksi Lengkap (Filterable + Paginated + Export Excel Penuh).
+     */
+    public function show(Request $request, $batchId)
+    {
+        $currentUser = Auth::user();
+        if (!$currentUser) {
+            abort(401, 'Silakan login terlebih dahulu.');
+        }
+
+        $batch = DB::table('data_batches as b')
+            ->leftJoin('users as u', 'b.uploaded_by', '=', 'u.id')
+            ->where('b.batch_id', $batchId)
+            ->select(
+                'b.*',
+                DB::raw("COALESCE(NULLIF(u.nama, ''), u.name, 'Administrator') as uploader_name")
+            )
+            ->first();
+
+        if (!$batch) {
+            abort(404, 'Data dokumen tidak ditemukan.');
+        }
+
+        $isTrashed = DB::table('trash')->where('batch_id', $batchId)->whereNull('restored_at')->exists();
+        if ($isTrashed) {
+            abort(403, 'Akses ditolak. Data yang berada di Trash tidak dapat dilihat.');
+        }
+
+        $status = strtoupper(trim((string) ($batch->status ?? '')));
+        $isSuperAdmin = $this->isSuperAdminUser($currentUser);
+        $isViewerEksekutif = (int) $currentUser->role_id === 3 || ($currentUser->role && strtolower(trim((string) $currentUser->role->nama_role)) === 'viewer eksekutif');
+        $allowedViewStatuses = ($isSuperAdmin || $isViewerEksekutif) ? ['RILIS', 'PRIVATE'] : ['RILIS'];
+
+        if (!in_array($status, $allowedViewStatuses, true)) {
+            abort(403, "Akses ditolak. Anda tidak memiliki kewenangan melihat detail batch berstatus {$status}.");
+        }
+
+        $tipeSumber = strtolower(trim((string) ($batch->tipe_sumber ?? 'distribusi')));
+        $txTable = $tipeSumber === 'neraca' ? 'neraca_transactions' : 'distribusi_transactions';
+
+        $select = [
+            't.transaction_id',
+            't.bulan',
+            't.tahun',
+            't.jenis_transaksi',
+            $tipeSumber === 'neraca'
+                ? DB::raw('COALESCE(master_hs.hs_code, t.hs_code_raw) as hs_code')
+                : 'master_hs.hs_code',
+            $tipeSumber === 'neraca'
+                ? DB::raw('COALESCE(master_hs.hs_desc, t.hs_desc_raw) as hs_desc')
+                : 'master_hs.hs_desc',
+            'master_negara.kode_negara',
+            'master_negara.nama_negara',
+            'master_provinsi.nama_provinsi',
+            'master_kabkota.nama_kabkota',
+            'master_pelabuhan.nama_pelabuhan',
+            't.berat',
+            't.nilai',
+        ];
+        if ($tipeSumber === 'neraca') {
+            $select[] = 't.mapping_status';
+            $select[] = 't.kode_kppbc';
+            $select[] = 't.nama_kppbc';
+        } else {
+            $select[] = 't.provorig';
+        }
+
+        $baseTxQuery = DB::table("{$txTable} as t")
+            ->where('t.batch_id', $batchId)
+            ->where('t.tipe_sumber', $tipeSumber)
+            ->leftJoin('master_hs', 't.hs_id', '=', 'master_hs.hs_id')
+            ->leftJoin('master_negara', 't.negara_id', '=', 'master_negara.negara_id')
+            ->leftJoin('master_provinsi', 't.provinsi_id', '=', 'master_provinsi.provinsi_id')
+            ->leftJoin('master_kabkota', 't.kabkota_id', '=', 'master_kabkota.kabkota_id')
+            ->leftJoin('master_pelabuhan', 't.pelabuhan_id', '=', 'master_pelabuhan.pelabuhan_id');
+
+        if ($request->filled('q')) {
+            $kw = trim((string) $request->q);
+            $baseTxQuery->where(function ($sub) use ($kw, $tipeSumber) {
+                $sub->where('master_hs.hs_code', 'like', "%{$kw}%")
+                    ->orWhere('master_hs.hs_desc', 'like', "%{$kw}%")
+                    ->orWhere('master_negara.nama_negara', 'like', "%{$kw}%")
+                    ->orWhere('master_kabkota.nama_kabkota', 'like', "%{$kw}%")
+                    ->orWhere('master_pelabuhan.nama_pelabuhan', 'like', "%{$kw}%");
+                if ($tipeSumber === 'neraca') {
+                    $sub->orWhere('t.hs_code_raw', 'like', "%{$kw}%")
+                        ->orWhere('t.hs_desc_raw', 'like', "%{$kw}%")
+                        ->orWhere('t.kode_kppbc', 'like', "%{$kw}%")
+                        ->orWhere('t.nama_kppbc', 'like', "%{$kw}%");
+                } else {
+                    $sub->orWhere('t.provorig', 'like', "%{$kw}%");
+                }
+            });
+        }
+        if ($request->filled('kabkota_id') && $request->kabkota_id !== 'ALL') {
+            $baseTxQuery->where('t.kabkota_id', (int) $request->kabkota_id);
+        }
+        if ($request->filled('negara_id') && $request->negara_id !== 'ALL') {
+            $baseTxQuery->where('t.negara_id', (int) $request->negara_id);
+        }
+        if ($request->filled('pelabuhan_id') && $request->pelabuhan_id !== 'ALL') {
+            $baseTxQuery->where('t.pelabuhan_id', (int) $request->pelabuhan_id);
+        }
+
+        // Query ringkasan dipisahkan dari query detail agar kompatibel penuh dengan MySQL ONLY_FULL_GROUP_BY
+        $summary = (clone $baseTxQuery)
+            ->selectRaw('COUNT(*) as total_rows, COALESCE(SUM(t.nilai), 0) as total_nilai, COALESCE(SUM(t.berat), 0) as total_berat')
+            ->first();
+
+        $perPage = in_array((int) $request->input('per_page', 15), [15, 25, 50, 100], true)
+            ? (int) $request->input('per_page', 15)
+            : 15;
+
+        $transactions = (clone $baseTxQuery)
+            ->select($select)
+            ->orderBy('t.transaction_id', 'asc')
+            ->paginate($perPage)
+            ->withQueryString();
+
+        $kabkotas = DB::table('master_kabkota')->orderBy('nama_kabkota')->get();
+        $negaras = DB::table('master_negara')->orderBy('nama_negara')->get();
+        $pelabuhans = DB::table('master_pelabuhan')->orderBy('nama_pelabuhan')->get();
+
+        return view('pages.batch-detail', [
+            'batch' => $batch,
+            'tipeSumber' => $tipeSumber,
+            'transactions' => $transactions,
+            'summary' => $summary,
+            'kabkotas' => $kabkotas,
+            'negaras' => $negaras,
+            'pelabuhans' => $pelabuhans,
+            'canExport' => in_array($status, ['RILIS', 'PRIVATE'], true),
+        ]);
+    }
+
+    /**
+     * Mengekspor data transaksi pada batch dalam format Excel (.xlsx).
      * Kebijakan RBAC (Server-Side):
      * - Super Admin (Role 1) & Viewer Eksekutif (Role 3): RILIS dan PRIVATE (aktif/non-Trash).
      * - Pegawai (Role 2): RILIS (aktif/non-Trash) saja.
-     * - DRAFT dan Trash: Ditolak (HTTP 403) untuk seluruh role.
+     * - Data di luar RILIS/PRIVATE dan Trash: Ditolak (HTTP 403) untuk seluruh role.
      */
     public function export(Request $request, $batchId)
     {
@@ -543,8 +981,8 @@ class UploadController extends Controller
         }
 
         $status = strtoupper(trim((string) ($batch->status ?? '')));
-        if ($status === 'DRAFT') {
-            abort(403, 'Akses ditolak. Data berstatus DRAFT tidak dapat diekspor.');
+        if (!in_array($status, ['RILIS', 'PRIVATE'], true)) {
+            abort(403, 'Akses ditolak. Hanya data berstatus RILIS atau PRIVATE yang dapat diekspor.');
         }
 
         $roleId = (int) $currentUser->role_id;
@@ -566,18 +1004,21 @@ class UploadController extends Controller
             session_write_close();
         }
 
-        $safeName = preg_replace('/[^a-zA-Z0-9_\-\.]/', '_', basename((string) $batch->nama_file));
-        if (!str_ends_with(strtolower($safeName), '.xlsx')) {
-            $safeName .= '.xlsx';
-        }
-        $downloadFilename = 'SIDATEX_Ekspor_' . $safeName;
+        $downloadFilename = ExportFilename::batchDetailExcel($batch);
 
         // Path file temporer di server
-        $tempExcelPath = tempnam(sys_get_temp_dir(), 'sidatex_exp_') . '.xlsx';
+        $tempExcelPath = null;
 
         try {
+            $tempExcelPath = ExportTempDirectory::createTempFile('sidatex_exp_', 'xlsx');
             $exporter = new \App\Services\FastExcelExporter();
-            $totalExported = $exporter->exportBatchToPath((int) $batchId, $tempExcelPath);
+            $totalExported = $exporter->exportBatchToPath((int) $batchId, $tempExcelPath, [
+                'q' => $request->input('q'),
+                'kabkota_id' => $request->input('kabkota_id'),
+                'negara_id' => $request->input('negara_id'),
+                'pelabuhan_id' => $request->input('pelabuhan_id'),
+                'source_scope' => in_array('PRIVATE', $allowedStatuses, true) ? 'RILIS / PRIVATE' : 'RILIS',
+            ]);
 
             // Catat aktivitas ekspor secara wajib (jangan samarkan kegagalan log untuk ekspor PRIVATE)
             $tipeSumber = $batch->tipe_sumber ?? 'distribusi';
@@ -595,9 +1036,7 @@ class UploadController extends Controller
             ])->deleteFileAfterSend(true);
 
         } catch (\Throwable $e) {
-            if (file_exists($tempExcelPath)) {
-                @unlink($tempExcelPath);
-            }
+            ExportTempDirectory::cleanup($tempExcelPath);
             logger()->error('Gagal mengekspor data Excel batch: ' . $e->getMessage(), [
                 'trace' => $e->getTraceAsString()
             ]);
@@ -643,6 +1082,15 @@ class UploadController extends Controller
                 },
             ],
             'jenis_data' => 'required|in:Ekspor,Impor',
+            'status' => [
+                'nullable',
+                'string',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if ($value !== null && trim((string) $value) !== '' && !\App\Enums\BatchStatus::isValid((string) $value)) {
+                        $fail('Status data tidak valid. Hanya status PRIVATE dan RILIS yang diizinkan.');
+                    }
+                },
+            ],
         ], [
             'nama_file.required' => 'Nama dokumen tidak boleh kosong.',
             'nama_file.regex' => 'Nama dokumen tidak boleh mengandung karakter pemisah path (/ atau \\).',
@@ -666,7 +1114,10 @@ class UploadController extends Controller
             $targetJenisLower = strtolower(trim((string) $request->jenis_data));
             $candidatePeriods = [];
             if ($batch->periode_tahun !== null && $batch->periode_bulan !== null) {
-                $candidatePeriods[] = ['tahun' => (int) $batch->periode_tahun, 'bulan' => (int) $batch->periode_bulan];
+                $candidatePeriods[] = [
+                    'tahun' => sprintf('%04d', (int) $batch->periode_tahun),
+                    'bulan' => sprintf('%02d', (int) $batch->periode_bulan),
+                ];
             } else {
                 $txPeriods = DB::table($txTable)
                     ->where('batch_id', $batchId)
@@ -674,7 +1125,10 @@ class UploadController extends Controller
                     ->distinct()
                     ->get();
                 foreach ($txPeriods as $tp) {
-                    $candidatePeriods[] = ['tahun' => (int) $tp->tahun, 'bulan' => (int) $tp->bulan];
+                    $candidatePeriods[] = [
+                        'tahun' => sprintf('%04d', (int) $tp->tahun),
+                        'bulan' => sprintf('%02d', (int) $tp->bulan),
+                    ];
                 }
             }
 
@@ -791,21 +1245,240 @@ class UploadController extends Controller
     public function destroy(Request $request, $batchId)
     {
         $currentUser = Auth::user();
-        $isSuperAdmin = $currentUser && ($currentUser->role_id === 1 || ($currentUser->role && $currentUser->role->nama_role === 'Super Admin'));
-
-        if (!$isSuperAdmin) {
+        if (!$this->isSuperAdminUser($currentUser)) {
             if ($request->expectsJson() || $request->ajax()) {
                 return response()->json(['success' => false, 'message' => 'Akses ditolak. Hanya Super Admin yang berwenang menghapus data.'], 403);
             }
             return redirect()->back()->with('error', 'Akses ditolak. Hanya Super Admin yang berwenang menghapus data.');
         }
 
+        $result = $this->moveBatchToTrash((int) $batchId, (int) $currentUser->id, $request->ip());
+
+        if (!$result['ok']) {
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json(['success' => false, 'message' => $result['message']], $result['status']);
+            }
+            return redirect()->back()->with('error', $result['message']);
+        }
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json(['success' => true, 'message' => $result['message']]);
+        }
+
+        return redirect()->route('manajemen-data')->with('success', $result['message']);
+    }
+
+    /**
+     * Memindahkan beberapa batch sekaligus ke Trash (Soft Delete massal).
+     * Hanya Super Admin yang berwenang.
+     */
+    public function bulkDestroy(Request $request)
+    {
+        return $this->executeBulkBatchAction(
+            $request,
+            'dipindahkan ke Trash',
+            fn (int $batchId, int $userId, ?string $ip) => $this->moveBatchToTrash($batchId, $userId, $ip),
+            'manajemen-data'
+        );
+    }
+
+    /**
+     * Memulihkan data batch dari Trash ke daftar aktif Manajemen Data.
+     * Hanya Super Admin yang berwenang memulihkan data.
+     */
+    public function restore(Request $request, $batchId)
+    {
+        $currentUser = Auth::user();
+        if (!$this->isSuperAdminUser($currentUser)) {
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json(['success' => false, 'message' => 'Akses ditolak. Hanya Super Admin yang berwenang memulihkan data.'], 403);
+            }
+            return redirect()->back()->with('error', 'Akses ditolak. Hanya Super Admin yang berwenang memulihkan data.');
+        }
+
+        $result = $this->restoreBatchFromTrash((int) $batchId, (int) $currentUser->id, $request->ip());
+
+        if (!$result['ok']) {
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json(['success' => false, 'message' => $result['message']], $result['status']);
+            }
+            return redirect()->back()->with('error', $result['message']);
+        }
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json(['success' => true, 'message' => $result['message']]);
+        }
+
+        return redirect()->route('manajemen-data')->with('success', $result['message']);
+    }
+
+    /**
+     * Memulihkan beberapa batch sekaligus dari Trash ke Manajemen Data.
+     * Hanya Super Admin yang berwenang.
+     */
+    public function bulkRestore(Request $request)
+    {
+        return $this->executeBulkBatchAction(
+            $request,
+            'dipulihkan dari Trash',
+            fn (int $batchId, int $userId, ?string $ip) => $this->restoreBatchFromTrash($batchId, $userId, $ip),
+            'trash-data'
+        );
+    }
+
+    /**
+     * Menghapus permanen data batch dari Trash dan database.
+     * Hanya Super Admin yang berwenang.
+     */
+    public function forceDelete(Request $request, $batchId)
+    {
+        $currentUser = Auth::user();
+        if (!$this->isSuperAdminUser($currentUser)) {
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json(['success' => false, 'message' => 'Akses ditolak.'], 403);
+            }
+            return redirect()->back()->with('error', 'Akses ditolak.');
+        }
+
+        $result = $this->permanentlyDeleteBatch((int) $batchId, (int) $currentUser->id, $request->ip());
+
+        if (!$result['ok']) {
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json(['success' => false, 'message' => $result['message']], $result['status']);
+            }
+            return redirect()->back()->with('error', $result['message']);
+        }
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json(['success' => true, 'message' => $result['message']]);
+        }
+
+        return redirect()->route('manajemen-data')->with('success', $result['message']);
+    }
+
+    /**
+     * Menghapus permanen beberapa batch sekaligus dari Trash.
+     * Hanya Super Admin yang berwenang.
+     */
+    public function bulkForceDelete(Request $request)
+    {
+        return $this->executeBulkBatchAction(
+            $request,
+            'dihapus secara permanen',
+            fn (int $batchId, int $userId, ?string $ip) => $this->permanentlyDeleteBatch($batchId, $userId, $ip),
+            'trash-data'
+        );
+    }
+
+    private function isSuperAdminUser($user): bool
+    {
+        return (bool) ($user && (
+            (int) $user->role_id === 1
+            || ($user->role && strtolower(trim((string) $user->role->nama_role)) === 'super admin')
+        ));
+    }
+
+    private function executeBulkBatchAction(
+        Request $request,
+        string $actionVerb,
+        callable $processor,
+        string $redirectRoute
+    ) {
+        $currentUser = Auth::user();
+        if (!$this->isSuperAdminUser($currentUser)) {
+            $deniedMessage = 'Akses ditolak. Hanya Super Admin yang berwenang menjalankan aksi massal ini.';
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json(['success' => false, 'message' => $deniedMessage], 403);
+            }
+            return redirect()->back()->with('error', $deniedMessage);
+        }
+
+        $validated = $request->validate([
+            'batch_ids' => ['required', 'array', 'min:1', 'max:500'],
+            'batch_ids.*' => ['required', 'integer', 'min:1'],
+        ], [
+            'batch_ids.required' => 'Pilih minimal 1 data untuk diproses.',
+            'batch_ids.array' => 'Format daftar ID data tidak valid.',
+            'batch_ids.min' => 'Pilih minimal 1 data untuk diproses.',
+            'batch_ids.max' => 'Maksimal 500 data dapat diproses dalam satu kali aksi massal.',
+            'batch_ids.*.integer' => 'Terdapat ID data yang tidak valid.',
+            'batch_ids.*.min' => 'Terdapat ID data yang tidak valid.',
+        ]);
+
+        $batchIds = array_values(array_unique(array_map('intval', $validated['batch_ids'])));
+
+        $processedIds = [];
+        $failedItems = [];
+        $lastFailureStatus = 422;
+
+        foreach ($batchIds as $batchId) {
+            $res = $processor($batchId, (int) $currentUser->id, $request->ip());
+            if ($res['ok']) {
+                $processedIds[] = $batchId;
+            } else {
+                $lastFailureStatus = (int) ($res['status'] ?? 422);
+                $failedItems[] = [
+                    'batch_id' => $batchId,
+                    'nama_file' => $res['nama_file'] ?? null,
+                    'message' => $res['message'],
+                ];
+            }
+        }
+
+        $processedCount = count($processedIds);
+        $failedCount = count($failedItems);
+        $totalTrash = DB::table('trash')->whereNull('restored_at')->count();
+
+        if ($processedCount === 0) {
+            $firstError = $failedItems[0]['message'] ?? 'Tidak ada data valid yang dapat diproses.';
+            $message = "Gagal memproses data terpilih: {$firstError}";
+            $httpStatus = in_array($lastFailureStatus, [404, 409, 422], true) ? $lastFailureStatus : 422;
+
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json([
+                    'success' => false,
+                    'partial' => false,
+                    'message' => $message,
+                    'processed_count' => 0,
+                    'failed_count' => $failedCount,
+                    'processed_ids' => [],
+                    'failed_items' => $failedItems,
+                    'total_trash' => $totalTrash,
+                ], $httpStatus);
+            }
+
+            return redirect()->back()->with('error', $message);
+        }
+
+        $isPartial = $failedCount > 0;
+        if ($isPartial) {
+            $firstError = $failedItems[0]['message'] ?? 'Sebagian data tidak dapat diproses.';
+            $message = "{$processedCount} data berhasil {$actionVerb}, {$failedCount} data dilewati ({$firstError}).";
+        } else {
+            $message = "{$processedCount} data berhasil {$actionVerb}.";
+        }
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'success' => true,
+                'partial' => $isPartial,
+                'message' => $message,
+                'processed_count' => $processedCount,
+                'failed_count' => $failedCount,
+                'processed_ids' => $processedIds,
+                'failed_items' => $failedItems,
+                'total_trash' => $totalTrash,
+            ]);
+        }
+
+        return redirect()->route($redirectRoute)->with('success', $message);
+    }
+
+    private function moveBatchToTrash(int $batchId, int $userId, ?string $ipAddress): array
+    {
         $batch = DB::table('data_batches')->where('batch_id', $batchId)->first();
         if (!$batch) {
-            if ($request->expectsJson() || $request->ajax()) {
-                return response()->json(['success' => false, 'message' => 'Data dokumen tidak ditemukan.'], 404);
-            }
-            return redirect()->back()->with('error', 'Data dokumen tidak ditemukan.');
+            return ['ok' => false, 'status' => 404, 'message' => 'Data dokumen tidak ditemukan.', 'nama_file' => null];
         }
 
         $alreadyTrashed = DB::table('trash')
@@ -814,11 +1487,7 @@ class UploadController extends Controller
             ->exists();
 
         if ($alreadyTrashed) {
-            $msgAlreadyTrashed = 'Dokumen sudah berada di Trash.';
-            if ($request->expectsJson() || $request->ajax()) {
-                return response()->json(['success' => false, 'message' => $msgAlreadyTrashed], 409);
-            }
-            return redirect()->back()->with('error', $msgAlreadyTrashed);
+            return ['ok' => false, 'status' => 409, 'message' => 'Dokumen sudah berada di Trash.', 'nama_file' => $batch->nama_file];
         }
 
         $tipeSumber = strtolower(trim((string) ($batch->tipe_sumber ?? 'distribusi')));
@@ -827,7 +1496,6 @@ class UploadController extends Controller
 
         DB::beginTransaction();
         try {
-            // Buat snapshot data sebelum dimasukkan ke trash
             $snapshot = [
                 'batch_id' => $batch->batch_id,
                 'nama_file' => $batch->nama_file,
@@ -840,66 +1508,50 @@ class UploadController extends Controller
                 'total_transaksi' => $totalTransaksi,
             ];
 
-            // Simpan snapshot ke tabel trash
             DB::table('trash')->insert([
                 'batch_id' => $batchId,
                 'data_snapshot' => json_encode($snapshot),
-                'deleted_by' => $currentUser->id,
+                'deleted_by' => $userId,
                 'deleted_at' => now(),
                 'restored_by' => null,
                 'restored_at' => null,
             ]);
 
             // Keluarkan agregasi batch dari Analytical Mart secara atomik (tanpa menyentuh baris historis batch_id IS NULL)
-            app(\App\Services\BrsAggregationService::class)->removeBatchAggregation((int) $batchId);
+            app(\App\Services\BrsAggregationService::class)->removeBatchAggregation($batchId);
 
-            // Catat log aktivitas
             DB::table('activity_logs')->insert([
-                'user_id' => $currentUser->id,
+                'user_id' => $userId,
                 'aktivitas' => 'Hapus Data Batch ke Trash',
                 'modul' => 'Manajemen Data',
                 'deskripsi' => "Memindahkan batch #{$batchId} ({$batch->nama_file}) ke Trash",
-                'ip_address' => $request->ip(),
+                'ip_address' => $ipAddress,
                 'created_at' => now(),
             ]);
 
             DB::commit();
 
-            $pesan = "Dokumen '{$batch->nama_file}' berhasil dipindahkan ke Trash.";
-            if ($request->expectsJson() || $request->ajax()) {
-                return response()->json(['success' => true, 'message' => $pesan]);
-            }
-
-            return redirect()->route('manajemen-data')->with('success', $pesan);
-
+            return [
+                'ok' => true,
+                'status' => 200,
+                'message' => "Dokumen '{$batch->nama_file}' berhasil dipindahkan ke Trash.",
+                'nama_file' => $batch->nama_file,
+            ];
         } catch (\Throwable $e) {
             DB::rollBack();
             logger()->error('Gagal menghapus batch ke trash: ' . $e->getMessage());
 
-            if ($request->expectsJson() || $request->ajax()) {
-                return response()->json(['success' => false, 'message' => 'Gagal menghapus data: ' . $e->getMessage()], 500);
-            }
-
-            return redirect()->back()->with('error', 'Gagal menghapus data: ' . $e->getMessage());
+            return [
+                'ok' => false,
+                'status' => 500,
+                'message' => 'Gagal menghapus data: ' . $e->getMessage(),
+                'nama_file' => $batch->nama_file,
+            ];
         }
     }
 
-    /**
-     * Memulihkan data batch dari Trash ke daftar aktif Manajemen Data.
-     * Hanya Super Admin yang berwenang memulihkan data.
-     */
-    public function restore(Request $request, $batchId)
+    private function restoreBatchFromTrash(int $batchId, int $userId, ?string $ipAddress): array
     {
-        $currentUser = Auth::user();
-        $isSuperAdmin = $currentUser && ($currentUser->role_id === 1 || ($currentUser->role && $currentUser->role->nama_role === 'Super Admin'));
-
-        if (!$isSuperAdmin) {
-            if ($request->expectsJson() || $request->ajax()) {
-                return response()->json(['success' => false, 'message' => 'Akses ditolak. Hanya Super Admin yang berwenang memulihkan data.'], 403);
-            }
-            return redirect()->back()->with('error', 'Akses ditolak. Hanya Super Admin yang berwenang memulihkan data.');
-        }
-
         $trashRecord = DB::table('trash')
             ->where('batch_id', $batchId)
             ->whereNull('restored_at')
@@ -907,10 +1559,7 @@ class UploadController extends Controller
             ->first();
 
         if (!$trashRecord) {
-            if ($request->expectsJson() || $request->ajax()) {
-                return response()->json(['success' => false, 'message' => 'Dokumen tidak ditemukan di Trash.'], 404);
-            }
-            return redirect()->back()->with('error', 'Dokumen tidak ditemukan di Trash.');
+            return ['ok' => false, 'status' => 404, 'message' => 'Dokumen tidak ditemukan di Trash.', 'nama_file' => null];
         }
 
         $batch = DB::table('data_batches')->where('batch_id', $batchId)->first();
@@ -933,79 +1582,58 @@ class UploadController extends Controller
 
             if ($conflictingBatch) {
                 $msgConflict = "Gagal memulihkan dokumen karena periode {$batch->jenis_data} ({$tipeSumber}) {$batch->periode_bulan}/{$batch->periode_tahun} sudah memiliki batch aktif (#{$conflictingBatch->batch_id}).";
-                if ($request->expectsJson() || $request->ajax()) {
-                    return response()->json(['success' => false, 'message' => $msgConflict], 409);
-                }
-                return redirect()->back()->with('error', $msgConflict);
+                return ['ok' => false, 'status' => 409, 'message' => $msgConflict, 'nama_file' => $namaFile];
             }
         }
 
         DB::beginTransaction();
         try {
             DB::table('trash')->where('trash_id', $trashRecord->trash_id)->update([
-                'restored_by' => $currentUser->id,
+                'restored_by' => $userId,
                 'restored_at' => now(),
             ]);
 
             // Jika status batch adalah PRIVATE atau RILIS, bangun ulang Two-Tier Analytical Mart secara atomik (tanpa menelan error)
             $batchStatus = $batch ? strtoupper(trim((string) ($batch->status ?? ''))) : '';
             if ($batch && in_array($batchStatus, ['PRIVATE', 'RILIS'], true)) {
-                app(\App\Services\BrsAggregationService::class)->aggregateBatch((int) $batchId, $batchStatus);
+                app(\App\Services\BrsAggregationService::class)->aggregateBatch($batchId, $batchStatus);
             }
 
-            // Catat log aktivitas
             DB::table('activity_logs')->insert([
-                'user_id' => $currentUser->id,
+                'user_id' => $userId,
                 'aktivitas' => 'Pulihkan Data Batch dari Trash',
                 'modul' => 'Manajemen Data',
                 'deskripsi' => "Memulihkan batch #{$batchId} ({$namaFile}) dari Trash",
-                'ip_address' => $request->ip(),
+                'ip_address' => $ipAddress,
                 'created_at' => now(),
             ]);
 
             DB::commit();
 
-            $pesan = "Dokumen '{$namaFile}' berhasil dipulihkan dari Trash.";
-            if ($request->expectsJson() || $request->ajax()) {
-                return response()->json(['success' => true, 'message' => $pesan]);
-            }
-
-            return redirect()->route('manajemen-data')->with('success', $pesan);
-
+            return [
+                'ok' => true,
+                'status' => 200,
+                'message' => "Dokumen '{$namaFile}' berhasil dipulihkan dari Trash.",
+                'nama_file' => $namaFile,
+            ];
         } catch (\Throwable $e) {
             DB::rollBack();
             logger()->error('Gagal memulihkan batch: ' . $e->getMessage());
 
-            if ($request->expectsJson() || $request->ajax()) {
-                return response()->json(['success' => false, 'message' => 'Gagal memulihkan data: ' . $e->getMessage()], 500);
-            }
-
-            return redirect()->back()->with('error', 'Gagal memulihkan data: ' . $e->getMessage());
+            return [
+                'ok' => false,
+                'status' => 500,
+                'message' => 'Gagal memulihkan data: ' . $e->getMessage(),
+                'nama_file' => $namaFile,
+            ];
         }
     }
 
-    /**
-     * Menghapus permanen data batch dari Trash dan database.
-     * Hanya Super Admin yang berwenang.
-     */
-    public function forceDelete(Request $request, $batchId)
+    private function permanentlyDeleteBatch(int $batchId, int $userId, ?string $ipAddress): array
     {
-        $currentUser = Auth::user();
-        $isSuperAdmin = $currentUser && ($currentUser->role_id === 1 || ($currentUser->role && $currentUser->role->nama_role === 'Super Admin'));
-
-        if (!$isSuperAdmin) {
-            if ($request->expectsJson() || $request->ajax()) {
-                return response()->json(['success' => false, 'message' => 'Akses ditolak.'], 403);
-            }
-            return redirect()->back()->with('error', 'Akses ditolak.');
-        }
-
         $batch = DB::table('data_batches')->where('batch_id', $batchId)->first();
         if (!$batch) {
-            if ($request->expectsJson() || $request->ajax()) {
-                return response()->json(['success' => false, 'message' => 'Data tidak ditemukan.'], 404);
-            }
-            return redirect()->back()->with('error', 'Data tidak ditemukan.');
+            return ['ok' => false, 'status' => 404, 'message' => 'Data tidak ditemukan.', 'nama_file' => null];
         }
 
         $isTrashed = DB::table('trash')
@@ -1014,17 +1642,18 @@ class UploadController extends Controller
             ->exists();
 
         if (!$isTrashed) {
-            $msgNotTrashed = 'Hapus permanen hanya diizinkan untuk dokumen yang berada di Trash.';
-            if ($request->expectsJson() || $request->ajax()) {
-                return response()->json(['success' => false, 'message' => $msgNotTrashed], 422);
-            }
-            return redirect()->back()->with('error', $msgNotTrashed);
+            return [
+                'ok' => false,
+                'status' => 422,
+                'message' => 'Hapus permanen hanya diizinkan untuk dokumen yang berada di Trash.',
+                'nama_file' => $batch->nama_file,
+            ];
         }
 
         DB::beginTransaction();
         try {
             // Pastikan seluruh baris mart milik batch ini bersih secara atomik sebelum menghapus data_batches
-            app(\App\Services\BrsAggregationService::class)->removeBatchAggregation((int) $batchId);
+            app(\App\Services\BrsAggregationService::class)->removeBatchAggregation($batchId);
 
             // Hapus referensi di tabel trash
             DB::table('trash')->where('batch_id', $batchId)->delete();
@@ -1032,20 +1661,18 @@ class UploadController extends Controller
             // Hapus batch (cascade akan menghapus transaksi terkait di tabel distribusi_transactions / neraca_transactions)
             DB::table('data_batches')->where('batch_id', $batchId)->delete();
 
-            // Catat log aktivitas
             DB::table('activity_logs')->insert([
-                'user_id' => $currentUser->id,
+                'user_id' => $userId,
                 'aktivitas' => 'Hapus Permanen Data Batch',
                 'modul' => 'Manajemen Data',
                 'deskripsi' => "Menghapus permanen batch #{$batchId} ({$batch->nama_file}) beserta transaksi terkait",
-                'ip_address' => $request->ip(),
+                'ip_address' => $ipAddress,
                 'created_at' => now(),
             ]);
 
             DB::commit();
 
             // Bersihkan file fisik di private storage ('local') HANYA setelah commit sukses
-            // dalam blok try/catch terpisah agar kegagalan filesystem tidak memicu DB::rollBack() pasca-commit.
             try {
                 $rawName = (string) ($batch->nama_file ?? '');
                 $safeFilename = basename($rawName);
@@ -1093,22 +1720,22 @@ class UploadController extends Controller
                 logger()->warning("Batch #{$batchId} berhasil dihapus dari DB, namun gagal membersihkan arsip fisik: " . $fsErr->getMessage());
             }
 
-            $pesan = "Dokumen '{$batch->nama_file}' berhasil dihapus secara permanen.";
-            if ($request->expectsJson() || $request->ajax()) {
-                return response()->json(['success' => true, 'message' => $pesan]);
-            }
-
-            return redirect()->route('manajemen-data')->with('success', $pesan);
-
+            return [
+                'ok' => true,
+                'status' => 200,
+                'message' => "Dokumen '{$batch->nama_file}' berhasil dihapus secara permanen.",
+                'nama_file' => $batch->nama_file,
+            ];
         } catch (\Throwable $e) {
             DB::rollBack();
             logger()->error('Gagal hapus permanen batch: ' . $e->getMessage());
 
-            if ($request->expectsJson() || $request->ajax()) {
-                return response()->json(['success' => false, 'message' => 'Gagal menghapus permanen batch.'], 500);
-            }
-
-            return redirect()->back()->with('error', 'Gagal menghapus permanen batch.');
+            return [
+                'ok' => false,
+                'status' => 500,
+                'message' => 'Gagal menghapus permanen batch.',
+                'nama_file' => $batch->nama_file,
+            ];
         }
     }
 }

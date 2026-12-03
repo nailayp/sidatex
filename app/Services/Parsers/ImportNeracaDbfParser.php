@@ -141,8 +141,10 @@ class ImportNeracaDbfParser implements DbfParserInterface
             $jenisRaw = trim((string)($row['JENIS'] ?? 'NM'));
             $kategoriBarang = ($jenisRaw === 'M') ? 'Migas' : 'NonMigas';
 
-            $nettoKg = DbfReaderService::sanitizeDecimalString((string)($row[$volCol] ?? '0'), 6);
-            $cifUsd = DbfReaderService::sanitizeDecimalString((string)($row[$valCol] ?? '0'), 6);
+            $nettoParsed = DbfReaderService::parseNullableDecimal($row[$volCol] ?? null, 6);
+            $cifParsed = DbfReaderService::parseNullableDecimal($row[$valCol] ?? null, 6);
+            $nettoKg = ($nettoParsed['status'] === 'ok') ? $nettoParsed['value'] : ($nettoParsed['status'] === 'invalid' ? $nettoParsed['raw'] : null);
+            $cifUsd = ($cifParsed['status'] === 'ok') ? $cifParsed['value'] : ($cifParsed['status'] === 'invalid' ? $cifParsed['raw'] : null);
 
             yield [
                 'raw' => $row,
@@ -165,6 +167,8 @@ class ImportNeracaDbfParser implements DbfParserInterface
                 'kategori_barang' => $kategoriBarang,
                 'berat_kg' => $nettoKg,
                 'nilai_usd' => $cifUsd,
+                'berat_status' => $nettoParsed['status'],
+                'nilai_status' => $cifParsed['status'],
                 'jenis_transaksi' => 'impor',
                 'tipe_sumber' => 'neraca',
             ];

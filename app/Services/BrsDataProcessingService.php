@@ -59,14 +59,16 @@ class BrsDataProcessingService
 
         $tahun = (int)$meta['tahun'];
         $bulan = (int)$meta['bulan'];
+        $tahunCode = sprintf('%04d', $tahun);
+        $bulanCode = sprintf('%02d', $bulan);
         $sampleLimit = $options['sample_limit'] ?? 15;
 
         // Cek duplikasi batch aktif di database
         $existingBatch = DB::table('data_batches')
             ->where('tipe_sumber', $sourceType)
             ->whereRaw('LOWER(jenis_data) = ?', [$transactionType])
-            ->where('periode_tahun', $tahun)
-            ->where('periode_bulan', $bulan)
+            ->where('periode_tahun', $tahunCode)
+            ->where('periode_bulan', $bulanCode)
             ->whereNotIn('batch_id', function ($query) {
                 $query->select('batch_id')->from('trash')->whereNull('restored_at');
             })
@@ -81,11 +83,16 @@ class BrsDataProcessingService
         $allPelabuhans = DB::table('master_pelabuhan')->get();
         $masterWilayahBps = DB::table('master_wilayah_bps')->pluck('nama_wilayah', 'kode_wilayah')->toArray();
         $masterKabkota = DB::table('master_kabkota')->pluck('kabkota_id', 'kode_kabkota')->toArray();
+        if (!isset($masterKabkota['1473']) && isset($masterKabkota['1472'])) {
+            $masterKabkota['1473'] = $masterKabkota['1472'];
+        }
+        $riauProvinsiId = (int) (DB::table('master_provinsi')->where('kode_provinsi', '14')->value('provinsi_id') ?? 4);
 
         // Variabel kalkulasi presisi tinggi
         $totalRows = 0;
         $validRows = 0;
         $invalidRows = 0;
+        $numericErrorRows = 0;
         $totalNilaiUsd = '0.000000';
         $totalBeratKg = '0.000000';
 
@@ -136,24 +143,58 @@ class BrsDataProcessingService
             $negIso = strtoupper(trim((string)($rawRow['negara_iso'] ?? '')));
             $locode = strtoupper(trim((string)($rawRow['pelabuhan_locode'] ?? '')));
             $bpsCode = trim((string)($rawRow['pelabuhan_bps'] ?? ''));
-            $provOrig = trim((string)($rawRow['provorig'] ?? ''));
+            $provOrig = trim((string)($rawRow['provorig'] ?? ($rawRow['kabkota_code'] ?? '')));
 
-            // Sanitasi format angka desimal
-            $nilaiStr = trim((string)($rawRow['nilai_usd'] ?? '0.000000'));
-            $beratStr = trim((string)($rawRow['berat_kg'] ?? '0.000000'));
+            // Sanitasi & pembedaan nilai desimal: 0 asli ('ok'), null/kosong ('null'), atau gagal diproses ('invalid')
+            $nilaiRawVal = $rawRow['nilai_usd'] ?? null;
+            $beratRawVal = $rawRow['berat_kg'] ?? null;
+            $nilaiStatus = $rawRow['nilai_status'] ?? null;
+            $beratStatus = $rawRow['berat_status'] ?? null;
+
+            $nilaiStr = null;
+            if ($nilaiStatus === 'null' || $nilaiRawVal === null || trim((string) $nilaiRawVal) === '') {
+                $nilaiStatus = 'null';
+                $rowErrors[] = "Nilai transaksi tidak tersedia / kosong (null).";
+            } else {
+                $candidateNilai = trim((string) $nilaiRawVal);
+                if (!preg_match('/^-?\d+(\.\d+)?$/', $candidateNilai)) {
+                    $nilaiStatus = 'invalid';
+                    $rowErrors[] = "Nilai transaksi gagal diproses / bukan format desimal valid ('{$candidateNilai}').";
+                } elseif (bccomp($candidateNilai, '0', 6) < 0) {
+                    $nilaiStatus = 'invalid';
+                    $rowErrors[] = "Nilai transaksi tidak valid atau negatif ({$candidateNilai}).";
+                } else {
+                    $nilaiStatus = 'ok';
+                    $nilaiStr = $candidateNilai;
+                }
+            }
+
+            $beratStr = null;
+            if ($beratStatus === 'null' || $beratRawVal === null || trim((string) $beratRawVal) === '') {
+                $beratStatus = 'null';
+                $rowErrors[] = "Berat netto tidak tersedia / kosong (null).";
+            } else {
+                $candidateBerat = trim((string) $beratRawVal);
+                if (!preg_match('/^-?\d+(\.\d+)?$/', $candidateBerat)) {
+                    $beratStatus = 'invalid';
+                    $rowErrors[] = "Berat netto gagal diproses / bukan format desimal valid ('{$candidateBerat}').";
+                } elseif (bccomp($candidateBerat, '0', 6) < 0) {
+                    $beratStatus = 'invalid';
+                    $rowErrors[] = "Berat netto tidak valid atau negatif ({$candidateBerat}).";
+                } else {
+                    $beratStatus = 'ok';
+                    $beratStr = $candidateBerat;
+                }
+            }
 
             // 2. VALIDATION
+            if ($nilaiStatus !== 'ok' || $beratStatus !== 'ok') {
+                $numericErrorRows++;
+            }
+
             // Periode
             if ($rowTahun !== $tahun || $rowBulan !== $bulan) {
                 $rowErrors[] = "Inkonsistensi periode baris ({$rowBulan}/{$rowTahun}) dengan header ({$bulan}/{$tahun}).";
-            }
-
-            // Numerik
-            if (!preg_match('/^-?\d+(\.\d+)?$/', $nilaiStr) || bccomp($nilaiStr, '0', 6) < 0) {
-                $rowErrors[] = "Nilai transaksi tidak valid atau negatif ({$nilaiStr}).";
-            }
-            if (!preg_match('/^-?\d+(\.\d+)?$/', $beratStr) || bccomp($beratStr, '0', 6) < 0) {
-                $rowErrors[] = "Berat netto tidak valid atau negatif ({$beratStr}).";
             }
 
             // Master HS
@@ -217,9 +258,26 @@ class BrsDataProcessingService
                     $rowErrors[] = "PROVPOD '{$provPod}' bukan pelabuhan muat Riau (14).";
                 }
             } elseif ($sourceType === 'neraca' && $transactionType === 'ekspor') {
-                $provOrig2 = trim((string)($rawRow['provorig2'] ?? ''));
-                if ($provOrig2 !== '' && $provOrig2 !== '14') {
-                    $rowErrors[] = "PROVORIG2 '{$provOrig2}' bukan provinsi asal barang Riau (14).";
+                if (array_key_exists('provorig2', $rawRow) && $rawRow['provorig2'] !== null) {
+                    $provOrig2 = trim((string)$rawRow['provorig2']);
+                    if ($provOrig2 === '' || $provOrig2 !== '14') {
+                        $rowErrors[] = "PROVORIG2 '{$provOrig2}' bukan provinsi asal barang Riau (14).";
+                    }
+                } elseif (array_key_exists('provpod', $rawRow) && $rawRow['provpod'] !== null) {
+                    $provPod = trim((string)$rawRow['provpod']);
+                    if ($provPod === '' || $provPod !== '14') {
+                        $rowErrors[] = "PROVPOD '{$provPod}' bukan provinsi wilayah Riau (14).";
+                    }
+                } else {
+                    $rowErrors[] = "Kolom wilayah provinsi (PROVORIG2 / PROVPOD) tidak ditemukan pada transaksi Ekspor Neraca.";
+                }
+
+                if ($provOrig === '') {
+                    $rowErrors[] = "Kode Kab/Kota asal komoditas (PROVORIG) kosong pada transaksi Ekspor Neraca.";
+                } elseif (!isset($masterWilayahBps[$provOrig])) {
+                    $rowErrors[] = "Kab/Kota produsen '{$provOrig}' belum terdaftar di Master Wilayah.";
+                } elseif (!str_starts_with($provOrig, '14')) {
+                    $rowErrors[] = "PROVORIG '{$provOrig}' bukan kabupaten/kota asal barang Provinsi Riau (14).";
                 }
             } elseif ($sourceType === 'neraca' && $transactionType === 'impor') {
                 $kppbc = trim((string)($rawRow['kode_kppbc'] ?? ($rawRow['kppbc'] ?? '')));
@@ -347,7 +405,7 @@ class BrsDataProcessingService
                     'hs_code_raw' => $hsCode,
                     'mapping_status' => $isUnmappedHs ? 'unmapped' : 'mapped',
                     'negara_id' => $negId,
-                    'provinsi_id' => 4, // Riau
+                    'provinsi_id' => $riauProvinsiId,
                     'kabkota_id' => $kabkotaId,
                     'provorig' => $provOrig ?: null,
                     'pelabuhan_id' => $pelId,
@@ -355,8 +413,8 @@ class BrsDataProcessingService
                     'negara_name' => $negNama,
                     'jenis_transaksi' => ucfirst($transactionType),
                     'tipe_sumber' => $sourceType,
-                    'bulan' => $bulan,
-                    'tahun' => $tahun,
+                    'bulan' => sprintf('%02d', (int) $bulan),
+                    'tahun' => sprintf('%04d', (int) $tahun),
                     'berat' => $beratStr,
                     'nilai' => $nilaiStr,
                     'is_migas' => $isMigas,
@@ -368,23 +426,6 @@ class BrsDataProcessingService
                 ];
 
                 $enrichedRows[] = $enrichedRow;
-
-                // Sample Preview
-                if (count($previewSample) < $sampleLimit) {
-                    $previewSample[] = [
-                        'baris' => $totalRows,
-                        'hs' => $hsCode,
-                        'komoditas' => $commDesc,
-                        'mapping_status' => $isUnmappedHs ? 'unmapped' : 'mapped',
-                        'negara' => $negNama,
-                        'pelabuhan' => $pelNama,
-                        'sektor' => $sNorm,
-                        'bec' => $bNorm,
-                        'is_migas' => $isMigas ? 'MIGAS' : 'NON MIGAS',
-                        'nilai_usd' => $nilaiStr,
-                        'berat_kg' => $beratStr,
-                    ];
-                }
             } else {
                 $invalidRows++;
                 if (count($detailedErrors) < 30) {
@@ -394,6 +435,36 @@ class BrsDataProcessingService
                         'raw' => $rawRow['raw'] ?? [],
                     ];
                 }
+            }
+
+            // Sample Preview: sertakan baris valid maupun invalid agar nilai 0 asli, null (—), dan error terlihat jelas
+            if (count($previewSample) < $sampleLimit) {
+                $hs2Sample = substr($hsCode, 0, 2);
+                $hs2DescSample = $hsObj ? ($hsObj->hs2_desc ?: "Bab {$hs2Sample}") : "Bab {$hs2Sample}";
+                $sampleCommDesc = $hsObj ? ($hsObj->comm_desc ?: $hs2DescSample) : $hs2DescSample;
+                $sampleNegObj = $negId && isset($masterNegaraObj[$negId]) ? $masterNegaraObj[$negId] : null;
+                $sampleNegNama = $sampleNegObj ? $sampleNegObj->nama_negara : (($negIso ?: $negKode) ?: '—');
+
+                $previewSample[] = [
+                    'baris' => $totalRows,
+                    'hs' => $hsCode,
+                    'komoditas' => $sampleCommDesc,
+                    'mapping_status' => $isUnmappedHs ? 'unmapped' : 'mapped',
+                    'is_mapped' => !$isUnmappedHs,
+                    'negara' => $sampleNegNama,
+                    'pelabuhan' => $pelNama,
+                    'sektor' => $isRowValid ? $sNorm : 'ERROR',
+                    'bec' => $isRowValid ? $bNorm : 'ERROR',
+                    'is_migas' => ($hsObj && (strtoupper(trim((string)$hsObj->oilgrp_desc)) === 'MIGAS' || $hsObj->hs2 === '27')) ? 'MIGAS' : 'NON MIGAS',
+                    'nilai_usd' => $nilaiStatus === 'ok' ? $nilaiStr : null,
+                    'berat_kg' => $beratStatus === 'ok' ? $beratStr : null,
+                    'nilai_status' => $nilaiStatus,
+                    'berat_status' => $beratStatus,
+                    'nilai_raw' => $nilaiRawVal,
+                    'berat_raw' => $beratRawVal,
+                    'status' => $isRowValid ? 'VALID' : 'ERROR',
+                    'pesan' => implode('; ', $rowErrors),
+                ];
             }
         }
 
@@ -518,6 +589,7 @@ class BrsDataProcessingService
                 'total_baris' => $totalRows,
                 'baris_valid' => $validRows,
                 'baris_invalid' => $invalidRows,
+                'numeric_error_count' => $numericErrorRows,
                 'is_existing_batch' => ($existingBatch !== null),
                 'existing_batch_id' => $existingBatch ? $existingBatch->batch_id : null,
             ],
@@ -584,9 +656,11 @@ class BrsDataProcessingService
     ): array {
         $sourceType = strtolower(trim($sourceType));
         $transactionType = strtolower(trim($transactionType));
-        $targetStatus = in_array(strtoupper(trim($targetStatus)), ['PRIVATE', 'RILIS'], true)
-            ? strtoupper(trim($targetStatus))
-            : 'PRIVATE';
+        $trimmedStatus = strtoupper(trim($targetStatus));
+        if (!\App\Enums\BatchStatus::isValid($trimmedStatus)) {
+            throw new \InvalidArgumentException("Status batch '{$targetStatus}' tidak valid. Hanya status PRIVATE dan RILIS yang diizinkan.");
+        }
+        $targetStatus = $trimmedStatus;
 
         // 1. Staging Terisolasi
         $stagingUuid = Str::uuid()->toString();
@@ -615,6 +689,15 @@ class BrsDataProcessingService
                 throw new Exception("Berkas DBF kosong (0 transaksi). Penyimpanan dibatalkan.");
             }
 
+            if ($processed['meta']['baris_valid'] === 0) {
+                $sampleReason = $processed['errors'][0]['alasan'] ?? 'Seluruh baris gagal divalidasi.';
+                throw new Exception("Tidak ada baris valid yang dapat disimpan ({$sampleReason}).");
+            }
+
+            if ($processed['meta']['numeric_error_count'] > 0) {
+                throw new Exception("Terdapat {$processed['meta']['numeric_error_count']} baris dengan nilai transaksi atau berat netto kosong/tidak valid. Penyimpanan dibatalkan agar data tidak menjadi nol atau hilang.");
+            }
+
             if ($sourceType === 'distribusi' && $processed['meta']['baris_invalid'] > 0) {
                 throw new Exception("Terdapat {$processed['meta']['baris_invalid']} baris tidak valid pada berkas Distribusi. Berkas ditolak.");
             }
@@ -623,8 +706,8 @@ class BrsDataProcessingService
                 throw new Exception("Periode {$transactionType} {$sourceType} Bulan {$processed['meta']['bulan']}/{$processed['meta']['tahun']} sudah pernah tersimpan / sudah ada di sistem (Batch #{$processed['meta']['existing_batch_id']}). Data periode yang sudah ada tidak boleh ditimpa.");
             }
 
-            $tahun = $processed['meta']['tahun'];
-            $bulan = $processed['meta']['bulan'];
+            $tahun = sprintf('%04d', (int) $processed['meta']['tahun']);
+            $bulan = sprintf('%02d', (int) $processed['meta']['bulan']);
             $targetTable = ($sourceType === 'distribusi') ? 'distribusi_transactions' : 'neraca_transactions';
 
             $batchId = null;
@@ -641,7 +724,7 @@ class BrsDataProcessingService
                     'periode_bulan' => $bulan,
                     'tipe_sumber' => $sourceType,
                     'ukuran_file' => (string)$fileSizeMb,
-                    'status' => 'DRAFT', // status sementara sebelum file permanen diverifikasi
+                    'status' => 'PRIVATE', // status awal sebelum finalisasi rilis di dalam transaksi atomik
                     'uploaded_by' => $userId,
                     'uploaded_at' => $now,
                     'released_by' => null,

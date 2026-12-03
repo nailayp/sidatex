@@ -11,7 +11,7 @@ class StatisticsCalculationService
      * Menentukan daftar status visibilitas yang diizinkan berdasarkan peran pengguna.
      * - Role 1 (Super Admin) & Role 3 (Viewer Eksekutif): RILIS + PRIVATE
      * - Role 2 (Pegawai BPS) atau unauthenticated: HANYA RILIS
-     * - Status DRAFT dan data Trash tidak pernah diizinkan pada kalkulasi dashboard.
+     * - Data di Trash tidak pernah diizinkan pada kalkulasi dashboard.
      *
      * @param mixed $user
      * @return array<int, string>
@@ -101,7 +101,7 @@ class StatisticsCalculationService
 
     /**
      * Menghitung ringkasan statistik resmi perdagangan luar negeri BPS Provinsi Riau.
-     * Default hanya membaca data berstatus 'RILIS' dan selalu mengecualikan DRAFT & Trash.
+     * Default hanya membaca data berstatus 'RILIS' dan selalu mengecualikan PRIVATE & Trash.
      *
      * @param int|null $tahun Tahun periode (default: tahun terbaru yang sesuai izin visibilitas)
      * @param string $jenis 'Ekspor' atau 'Impor'
@@ -152,19 +152,22 @@ class StatisticsCalculationService
         // Matriks cakupan Distribusi:
         // - Periode < 2026/07: Key 0 (historis tanpa pelabuhan, mengikuti Keputusan A-1 PRIVATE)
         // - Periode >= 2026/07: pelabuhan_key > 0 (DBF pabean resmi)
+        $tahunStr = sprintf('%04d', $tahun);
+        $prevTahunStr = sprintf('%04d', $tahun - 1);
+
         $summariesQuery = DB::table('monthly_trade_summaries as mts')
             ->where('mts.jenis_transaksi', $jenis)
             ->where('mts.tipe_sumber', $tipeSumber)
-            ->whereIn('mts.tahun', [$tahun, $tahun - 1]);
+            ->whereIn('mts.tahun', [$tahunStr, $prevTahunStr]);
 
         $this->applyMonthlySummaryVisibility($summariesQuery, $statuses, 'mts');
 
         if ($tipeSumber === 'distribusi') {
             $summariesQuery->where(function ($q) {
-                $q->where('mts.tahun', '<', 2026)
+                $q->where('mts.tahun', '<', '2026')
                     ->orWhere(function ($q2) {
-                        $q2->where('mts.tahun', 2026)
-                            ->where('mts.bulan', '<', 7);
+                        $q2->where('mts.tahun', '2026')
+                            ->where('mts.bulan', '<', '07');
                     })
                     ->orWhere('mts.pelabuhan_key', '>', 0);
             });
@@ -174,6 +177,7 @@ class StatisticsCalculationService
             ->select(
                 'mts.bulan',
                 'mts.tahun',
+                DB::raw('COUNT(*) as row_count'),
                 DB::raw('SUM(mts.total_nilai) as nilai'),
                 DB::raw('SUM(mts.total_berat) as berat')
             )
@@ -184,6 +188,7 @@ class StatisticsCalculationService
         $nilaiBulanCurrent = array_fill(1, 12, '0.000000');
         $beratBulanCurrent = array_fill(1, 12, '0.000000');
         $nilaiBulanPrev = array_fill(1, 12, '0.000000');
+        $beratBulanPrev = array_fill(1, 12, '0.000000');
         $hasMonthCurrent = array_fill(1, 12, false);
         $hasMonthPrev = array_fill(1, 12, false);
 
@@ -195,16 +200,18 @@ class StatisticsCalculationService
 
             $valStr = bcadd((string) ($t->nilai ?? '0'), '0', 6);
             $wgtStr = bcadd((string) ($t->berat ?? '0'), '0', 6);
+            $hasRow = (int) ($t->row_count ?? 1) > 0;
 
             if ((int) $t->tahun === $tahun) {
                 $nilaiBulanCurrent[$bln] = bcadd($nilaiBulanCurrent[$bln], $valStr, 6);
                 $beratBulanCurrent[$bln] = bcadd($beratBulanCurrent[$bln], $wgtStr, 6);
-                if (bccomp($nilaiBulanCurrent[$bln], '0', 6) > 0) {
+                if ($hasRow || bccomp($nilaiBulanCurrent[$bln], '0', 6) > 0 || bccomp($beratBulanCurrent[$bln], '0', 6) > 0) {
                     $hasMonthCurrent[$bln] = true;
                 }
             } elseif ((int) $t->tahun === ($tahun - 1)) {
                 $nilaiBulanPrev[$bln] = bcadd($nilaiBulanPrev[$bln], $valStr, 6);
-                if (bccomp($nilaiBulanPrev[$bln], '0', 6) > 0) {
+                $beratBulanPrev[$bln] = bcadd($beratBulanPrev[$bln], $wgtStr, 6);
+                if ($hasRow || bccomp($nilaiBulanPrev[$bln], '0', 6) > 0 || bccomp($beratBulanPrev[$bln], '0', 6) > 0) {
                     $hasMonthPrev[$bln] = true;
                 }
             }
@@ -228,10 +235,12 @@ class StatisticsCalculationService
         $mtom = null;
         $qtoq = null;
         $yony = null;
+        $yonyVolume = null;
         $ctoc = null;
 
         if ($hasData) {
             $valLatest = $nilaiBulanCurrent[$latestMonth];
+            $beratLatest = $beratBulanCurrent[$latestMonth];
 
             // 4. M-to-M: Bulan $latestMonth vs bulan tepat sebelumnya ($latestMonth - 1, wrap Jan -> Des Y-1)
             $prevMonth = ($latestMonth === 1) ? 12 : ($latestMonth - 1);
@@ -277,9 +286,10 @@ class StatisticsCalculationService
                 $qtoq = $this->calcBpsGrowth($qCurrentSum, $qPrevSum);
             }
 
-            // 6. Y-on-Y: Bulan $latestMonth tahun ini vs bulan sama tahun lalu
+            // 6. Y-on-Y (Nilai FOB/CIF & Volume Netto): Bulan $latestMonth tahun ini vs bulan sama tahun lalu
             if ($hasMonthPrev[$latestMonth]) {
                 $yony = $this->calcBpsGrowth($valLatest, $nilaiBulanPrev[$latestMonth]);
+                $yonyVolume = $this->calcBpsGrowth($beratLatest, $beratBulanPrev[$latestMonth]);
             }
 
             // 7. C-to-C: Kumulatif Jan–$latestMonth tahun ini vs Jan–$latestMonth tahun lalu
@@ -300,7 +310,18 @@ class StatisticsCalculationService
             }
         }
 
-        // 8. Bentuk Tren Bulanan 12 Bulan (Januari–Desember)
+        // 8. Hitung YoY Triwulanan (Q1–Q4 tahun berjalan vs Q sama tahun lalu)
+        $quarterlyYoy = $this->buildQuarterlyYoyComparison(
+            $nilaiBulanCurrent,
+            $beratBulanCurrent,
+            $hasMonthCurrent,
+            $nilaiBulanPrev,
+            $beratBulanPrev,
+            $hasMonthPrev,
+            $tahun
+        );
+
+        // 9. Bentuk Tren Bulanan 12 Bulan (Januari–Desember)
         $namaBulan = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
         $monthlyTrend = [];
         for ($m = 1; $m <= 12; $m++) {
@@ -308,6 +329,7 @@ class StatisticsCalculationService
             $mWgt = (float) $beratBulanCurrent[$m];
             $monthlyTrend[] = [
                 'bulan' => $m,
+                'kode_bulan' => sprintf('%02d', $m),
                 'nama_bulan' => $namaBulan[$m],
                 'nilai' => $mVal,
                 'nilai_juta_usd' => round((float) bcdiv($nilaiBulanCurrent[$m], '1000000', 8), 2),
@@ -322,6 +344,7 @@ class StatisticsCalculationService
             'has_data' => $hasData,
             'tahun' => $tahun,
             'bulan_terakhir' => $latestMonth,
+            'kode_bulan_terakhir' => sprintf('%02d', $latestMonth),
             'nama_bulan_terakhir' => $namaBulan[$latestMonth],
             'jenis' => $jenis,
             'total_fob' => $totalFob,
@@ -331,8 +354,140 @@ class StatisticsCalculationService
             'mtom' => $mtom,
             'qtoq' => $qtoq,
             'yony' => $yony,
+            'yony_volume' => $yonyVolume,
+            'volume_unit' => 'kg',
+            'latest_month_volume' => $hasData ? (float) $beratBulanCurrent[$latestMonth] : 0.0,
+            'prev_year_month_volume' => $hasData ? (float) $beratBulanPrev[$latestMonth] : 0.0,
             'ctoc' => $ctoc,
+            'quarterly_yoy' => $quarterlyYoy,
             'monthly_trend' => $monthlyTrend,
         ];
+    }
+
+    /**
+     * Menghitung perbandingan YoY Triwulanan (Q1–Q4 tahun berjalan vs Q yang sama tahun sebelumnya)
+     * untuk Nilai (FOB/CIF) dan Volume (Netto kg), termasuk penanganan triwulan parsial/tidak lengkap.
+     *
+     * @param array<int, string> $nilaiCurrent
+     * @param array<int, string> $beratCurrent
+     * @param array<int, bool> $hasCurrent
+     * @param array<int, string> $nilaiPrev
+     * @param array<int, string> $beratPrev
+     * @param array<int, bool> $hasPrev
+     * @return array<int, array<string, mixed>>
+     */
+    public function buildQuarterlyYoyComparison(
+        array $nilaiCurrent,
+        array $beratCurrent,
+        array $hasCurrent,
+        array $nilaiPrev,
+        array $beratPrev,
+        array $hasPrev,
+        int $tahun
+    ): array {
+        $namaBulan = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+        $roman = [1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV'];
+        $prevYear = $tahun - 1;
+        $result = [];
+
+        for ($q = 1; $q <= 4; $q++) {
+            $start = ($q - 1) * 3 + 1;
+            $end = $q * 3;
+            $currMonths = [];
+            $prevMonths = [];
+            $currFobFull = '0.000000';
+            $currBeratFull = '0.000000';
+            $prevFobFull = '0.000000';
+            $prevBeratFull = '0.000000';
+
+            for ($m = $start; $m <= $end; $m++) {
+                if (!empty($hasCurrent[$m])) {
+                    $currMonths[] = $m;
+                    $currFobFull = bcadd($currFobFull, $nilaiCurrent[$m] ?? '0.000000', 6);
+                    $currBeratFull = bcadd($currBeratFull, $beratCurrent[$m] ?? '0.000000', 6);
+                }
+                if (!empty($hasPrev[$m])) {
+                    $prevMonths[] = $m;
+                    $prevFobFull = bcadd($prevFobFull, $nilaiPrev[$m] ?? '0.000000', 6);
+                    $prevBeratFull = bcadd($prevBeratFull, $beratPrev[$m] ?? '0.000000', 6);
+                }
+            }
+
+            $sharedMonths = array_values(array_intersect($currMonths, $prevMonths));
+            $currCount = count($currMonths);
+            $prevCount = count($prevMonths);
+            $isPartial = ($currCount > 0 && $currCount < 3) || ($prevCount > 0 && $prevCount < 3);
+            $isMatchedAdjusted = false;
+            $fobYoy = null;
+            $volumeYoy = null;
+
+            $currNames = array_map(fn ($m) => $namaBulan[$m], $currMonths);
+            $sharedNames = array_map(fn ($m) => $namaBulan[$m], $sharedMonths);
+            $currCoverageText = !empty($currNames) ? implode(', ', $currNames) : 'Belum ada data';
+
+            if ($currCount === 0) {
+                $note = "Data Triwulan {$roman[$q]} {$tahun} belum tersedia.";
+            } elseif (empty($sharedMonths)) {
+                $missingCurrMonths = array_values(array_diff(range($start, $end), $currMonths));
+                $missingCurrNames = array_map(fn ($m) => $namaBulan[$m], $missingCurrMonths);
+                $note = !empty($missingCurrNames)
+                    ? "Cakupan {$tahun}: {$currCoverageText} (" . implode(', ', $missingCurrNames) . " belum tersedia). Data pembanding Triwulan {$roman[$q]} {$prevYear} pada bulan yang setara ({$currCoverageText}) belum tersedia."
+                    : "Cakupan penuh {$tahun} ({$currCoverageText}). Data pembanding Triwulan {$roman[$q]} {$prevYear} belum tersedia.";
+            } elseif ($currMonths === $prevMonths) {
+                $fobYoy = $this->calcBpsGrowth($currFobFull, $prevFobFull);
+                $volumeYoy = $this->calcBpsGrowth($currBeratFull, $prevBeratFull);
+                $note = $currCount === 3
+                    ? "Triwulan penuh (3 bulan lengkap: {$currCoverageText}) dibandingkan Triwulan {$roman[$q]} {$prevYear}."
+                    : "Triwulan parsial ({$currCoverageText} {$tahun}) dibandingkan periode setara ({$currCoverageText} {$prevYear}).";
+            } else {
+                // Jangan bandingkan 1-2 bulan dengan 3 bulan penuh secara mentah: sejajarkan pada bulan irisan yang setara
+                $currMatchedFob = '0.000000';
+                $prevMatchedFob = '0.000000';
+                $currMatchedBerat = '0.000000';
+                $prevMatchedBerat = '0.000000';
+
+                foreach ($sharedMonths as $m) {
+                    $currMatchedFob = bcadd($currMatchedFob, $nilaiCurrent[$m] ?? '0.000000', 6);
+                    $prevMatchedFob = bcadd($prevMatchedFob, $nilaiPrev[$m] ?? '0.000000', 6);
+                    $currMatchedBerat = bcadd($currMatchedBerat, $beratCurrent[$m] ?? '0.000000', 6);
+                    $prevMatchedBerat = bcadd($prevMatchedBerat, $beratPrev[$m] ?? '0.000000', 6);
+                }
+
+                $fobYoy = $this->calcBpsGrowth($currMatchedFob, $prevMatchedFob);
+                $volumeYoy = $this->calcBpsGrowth($currMatchedBerat, $prevMatchedBerat);
+                $isMatchedAdjusted = true;
+                $isPartial = true;
+                $missingInPrev = array_values(array_diff($currMonths, $sharedMonths));
+                $missingPrevNames = array_map(fn ($m) => $namaBulan[$m], $missingInPrev);
+                $sharedLabel = implode(', ', $sharedNames);
+                $missingPrevText = !empty($missingPrevNames)
+                    ? '; pembanding ' . $prevYear . ' untuk ' . implode(', ', $missingPrevNames) . ' belum tersedia'
+                    : '';
+                $note = "Data triwulan belum lengkap (cakupan {$tahun}: {$currCoverageText}{$missingPrevText}). Pertumbuhan YoY dihitung setara hanya untuk bulan {$sharedLabel}.";
+            }
+
+            $result[$q] = [
+                'triwulan' => $q,
+                'label' => "Triwulan {$roman[$q]} ({$namaBulan[$start]}–{$namaBulan[$end]})",
+                'short_label' => "Tw-{$roman[$q]}",
+                'has_curr_data' => ($currCount > 0),
+                'has_prev_data' => ($prevCount > 0),
+                'curr_fob' => ($currCount > 0) ? (float) $currFobFull : null,
+                'prev_fob' => ($prevCount > 0) ? (float) $prevFobFull : null,
+                'curr_netto' => ($currCount > 0) ? (float) $currBeratFull : null,
+                'prev_netto' => ($prevCount > 0) ? (float) $prevBeratFull : null,
+                'fob_yoy' => $fobYoy,
+                'volume_yoy' => $volumeYoy,
+                'curr_months' => array_map(fn ($m) => sprintf('%02d', $m), $currMonths),
+                'prev_months' => array_map(fn ($m) => sprintf('%02d', $m), $prevMonths),
+                'matched_months' => array_map(fn ($m) => sprintf('%02d', $m), $sharedMonths),
+                'is_complete' => ($currCount === 3 && $prevCount === 3),
+                'is_partial' => $isPartial,
+                'is_matched_months_adjusted' => $isMatchedAdjusted,
+                'comparison_note' => $note,
+            ];
+        }
+
+        return $result;
     }
 }

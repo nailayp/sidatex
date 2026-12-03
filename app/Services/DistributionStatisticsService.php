@@ -85,8 +85,8 @@ class DistributionStatisticsService
                 ->join('master_hs as h', 't.hs_id', '=', 'h.hs_id')
                 ->whereIn('t.batch_id', $batchIds)
                 ->where('t.tipe_sumber', 'distribusi')
-                ->where('t.tahun', $y)
-                ->where('t.bulan', $m)
+                ->where('t.tahun', sprintf('%04d', $y))
+                ->where('t.bulan', sprintf('%02d', $m))
                 ->whereRaw('LOWER(t.jenis_transaksi) = ?', [strtolower($jenisFilter)])
                 ->select([
                     DB::raw('COUNT(*) as row_count'),
@@ -106,8 +106,8 @@ class DistributionStatisticsService
                 ->join('master_hs as h', 't.hs_id', '=', 'h.hs_id')
                 ->whereIn('t.batch_id', $batchIds)
                 ->where('t.tipe_sumber', 'distribusi')
-                ->where('t.tahun', $y)
-                ->whereBetween('t.bulan', [1, $m])
+                ->where('t.tahun', sprintf('%04d', $y))
+                ->whereBetween('t.bulan', ['01', sprintf('%02d', $m)])
                 ->whereRaw('LOWER(t.jenis_transaksi) = ?', [strtolower($jenisFilter)])
                 ->select([
                     DB::raw('COUNT(*) as row_count'),
@@ -202,6 +202,7 @@ class DistributionStatisticsService
                 'mtom_nonmigas' => $calcMetricGrowth($hasCurrM, $currM->nilai_nonmigas ?? null, $hasPrevM, $prevM->nilai_nonmigas ?? null),
                 'mtom_migas' => $calcMetricGrowth($hasCurrM, $currM->nilai_migas ?? null, $hasPrevM, $prevM->nilai_migas ?? null),
                 'yony_total' => $calcMetricGrowth($hasCurrM, $currM->nilai_total ?? null, $hasPrevY, $prevY->nilai_total ?? null),
+                'yony_volume_total' => $calcMetricGrowth($hasCurrM, $currM->berat_total ?? null, $hasPrevY, $prevY->berat_total ?? null),
                 'yony_nonmigas' => $calcMetricGrowth($hasCurrM, $currM->nilai_nonmigas ?? null, $hasPrevY, $prevY->nilai_nonmigas ?? null),
                 'yony_migas' => $calcMetricGrowth($hasCurrM, $currM->nilai_migas ?? null, $hasPrevY, $prevY->nilai_migas ?? null),
                 'ctoc_total' => $calcMetricGrowth($hasValidCurrCumForGrowth, $currCum->nilai_total ?? null, $hasPrevCum, $prevCum->nilai_total ?? null),
@@ -292,12 +293,15 @@ class DistributionStatisticsService
     {
         $batchIds = $this->getReleasedBatchIds();
 
+        $tahunCode = sprintf('%04d', $tahun);
+        $bulanCode = sprintf('%02d', $bulan);
+
         $rows = DB::table('distribusi_transactions as t')
             ->join('master_hs as h', 't.hs_id', '=', 'h.hs_id')
             ->whereIn('t.batch_id', $batchIds)
             ->where('t.tipe_sumber', 'distribusi')
-            ->where('t.tahun', $tahun)
-            ->where('t.bulan', $bulan)
+            ->where('t.tahun', $tahunCode)
+            ->where('t.bulan', $bulanCode)
             ->whereRaw('LOWER(t.jenis_transaksi) = ?', ['ekspor'])
             ->select([
                 DB::raw("CASE 
@@ -342,13 +346,16 @@ class DistributionStatisticsService
     {
         $batchIds = $this->getReleasedBatchIds();
 
+        $tahunCode = sprintf('%04d', $tahun);
+        $bulanCode = sprintf('%02d', $bulan);
+
         // Top 3 Bab HS Nonmigas
         $top3 = DB::table('distribusi_transactions as t')
             ->join('master_hs as h', 't.hs_id', '=', 'h.hs_id')
             ->whereIn('t.batch_id', $batchIds)
             ->where('t.tipe_sumber', 'distribusi')
-            ->where('t.tahun', $tahun)
-            ->where('t.bulan', $bulan)
+            ->where('t.tahun', $tahunCode)
+            ->where('t.bulan', $bulanCode)
             ->whereRaw('LOWER(t.jenis_transaksi) = ?', ['ekspor'])
             ->where('h.oilgrp_code', 0)
             ->select([
@@ -367,8 +374,8 @@ class DistributionStatisticsService
             ->join('master_hs as h', 't.hs_id', '=', 'h.hs_id')
             ->whereIn('t.batch_id', $batchIds)
             ->where('t.tipe_sumber', 'distribusi')
-            ->where('t.tahun', $tahun)
-            ->where('t.bulan', $bulan)
+            ->where('t.tahun', $tahunCode)
+            ->where('t.bulan', $bulanCode)
             ->whereRaw('LOWER(t.jenis_transaksi) = ?', ['ekspor'])
             ->where('h.oilgrp_code', 0)
             ->select([
@@ -431,14 +438,16 @@ class DistributionStatisticsService
     {
         $jenisFilter = strtolower($jenis);
         $batchIds = $this->getReleasedBatchIds();
+        $tahunCode = sprintf('%04d', $tahun);
+        $bulanCode = sprintf('%02d', $bulan);
 
         $rows = DB::table('distribusi_transactions as t')
             ->join('master_hs as h', 't.hs_id', '=', 'h.hs_id')
             ->join('master_negara as n', 't.negara_id', '=', 'n.negara_id')
             ->whereIn('t.batch_id', $batchIds)
             ->where('t.tipe_sumber', 'distribusi')
-            ->where('t.tahun', $tahun)
-            ->where('t.bulan', $bulan)
+            ->where('t.tahun', $tahunCode)
+            ->where('t.bulan', $bulanCode)
             ->whereRaw('LOWER(t.jenis_transaksi) = ?', [$jenisFilter])
             ->where('h.oilgrp_code', 0)
             ->select([
@@ -457,8 +466,8 @@ class DistributionStatisticsService
             ->join('master_hs as h', 't.hs_id', '=', 'h.hs_id')
             ->whereIn('t.batch_id', $batchIds)
             ->where('t.tipe_sumber', 'distribusi')
-            ->where('t.tahun', $tahun)
-            ->where('t.bulan', $bulan)
+            ->where('t.tahun', $tahunCode)
+            ->where('t.bulan', $bulanCode)
             ->whereRaw('LOWER(t.jenis_transaksi) = ?', [$jenisFilter])
             ->where('h.oilgrp_code', 0)
             ->sum('t.nilai');
@@ -492,12 +501,15 @@ class DistributionStatisticsService
     {
         $batchIds = $this->getReleasedBatchIds();
 
+        $tahunCode = sprintf('%04d', $tahun);
+        $bulanCode = sprintf('%02d', $bulan);
+
         $rows = DB::table('distribusi_transactions as t')
             ->join('master_hs as h', 't.hs_id', '=', 'h.hs_id')
             ->whereIn('t.batch_id', $batchIds)
             ->where('t.tipe_sumber', 'distribusi')
-            ->where('t.tahun', $tahun)
-            ->where('t.bulan', $bulan)
+            ->where('t.tahun', $tahunCode)
+            ->where('t.bulan', $bulanCode)
             ->whereRaw('LOWER(t.jenis_transaksi) = ?', ['impor'])
             ->select([
                 DB::raw("COALESCE(h.bec_desc, 'Bahan Baku/Penolong') as golongan_bec"),
@@ -540,11 +552,13 @@ class DistributionStatisticsService
         // wajib memverifikasi keberadaan batch Distribusi Ekspor aktif berstatus RILIS (non-Trash)
         // pada periode (tahun, bulan) sebelum mengembalikan data asal wilayah.
         $releasedBatchIds = $this->getReleasedBatchIds();
+        $tahunCode = sprintf('%04d', $tahun);
+        $bulanCode = sprintf('%02d', $bulan);
         $hasReleasedEksporPeriod = !empty($releasedBatchIds) && DB::table('distribusi_transactions')
             ->whereIn('batch_id', $releasedBatchIds)
             ->where('tipe_sumber', 'distribusi')
-            ->where('tahun', $tahun)
-            ->where('bulan', $bulan)
+            ->where('tahun', $tahunCode)
+            ->where('bulan', $bulanCode)
             ->whereRaw('LOWER(jenis_transaksi) = ?', ['ekspor'])
             ->exists();
 
@@ -561,8 +575,8 @@ class DistributionStatisticsService
 
         $rows = DB::table('monthly_origin_trade_summaries as o')
             ->leftJoin('master_wilayah_bps as w', 'o.provorig', '=', 'w.kode_wilayah')
-            ->where('o.tahun', $tahun)
-            ->where('o.bulan', $bulan)
+            ->where('o.tahun', $tahunCode)
+            ->where('o.bulan', $bulanCode)
             ->where('o.jenis_transaksi', 'ekspor')
             ->select([
                 'o.provorig',

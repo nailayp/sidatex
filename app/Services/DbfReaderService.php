@@ -21,13 +21,17 @@ class DbfReaderService
      */
     public function isDbf(string $filePath): bool
     {
-        if (!file_exists($filePath) || !is_readable($filePath)) {
+        if (!file_exists($filePath)) {
             return false;
+        }
+
+        if (!is_readable($filePath)) {
+            throw new Exception("Berkas DBF sedang terkunci atau tidak memiliki izin akses baca oleh sistem operasi.");
         }
 
         $fp = @fopen($filePath, 'rb');
         if (!$fp) {
-            return false;
+            throw new Exception("Berkas DBF tidak dapat dibuka karena sedang dikunci oleh aplikasi lain (misalnya DBF Viewer atau Excel). Tutup aplikasi tersebut terlebih dahulu lalu coba lagi.");
         }
 
         $firstByte = ord(fread($fp, 1));
@@ -196,6 +200,71 @@ class DbfReaderService
     }
 
     /**
+     * Mem-parsing string numerik mentah menjadi struktur eksplisit yang membedakan:
+     * - 'null'    : kosong / tidak tersedia / null (JANGAN diubah menjadi 0)
+     * - 'ok'      : angka valid (termasuk 0 asli dan notasi ilmiah e/E)
+     * - 'invalid' : string bukan angka yang gagal diproses
+     *
+     * @param string|null $rawValue
+     * @param int $decimals
+     * @return array{status:string, value:?string, raw:?string}
+     */
+    public static function parseNullableDecimal(?string $rawValue, int $decimals = 6): array
+    {
+        if ($rawValue === null) {
+            return ['status' => 'null', 'value' => null, 'raw' => null];
+        }
+
+        $clean = trim($rawValue);
+        if ($clean === '') {
+            return ['status' => 'null', 'value' => null, 'raw' => ''];
+        }
+
+        $expanded = self::expandScientificDecimal($clean);
+        if ($expanded === null || !preg_match('/^-?(?:\d+\.?\d*|\.\d+)$/', $expanded)) {
+            return ['status' => 'invalid', 'value' => null, 'raw' => $clean];
+        }
+
+        return [
+            'status' => 'ok',
+            'value' => self::formatNormalizedDecimal($expanded, $decimals),
+            'raw' => $clean,
+        ];
+    }
+
+    /**
+     * Mem-parsing string angka dari sel Excel/spreadsheet (mendukung pemisah ribuan/desimal
+     * gaya Indonesia maupun AS) tanpa mengonversi null menjadi nol.
+     *
+     * @return array{status:string, value:?string, raw:?string}
+     */
+    public static function parseSpreadsheetNumeric(?string $rawValue, int $decimals = 6): array
+    {
+        if ($rawValue === null) {
+            return ['status' => 'null', 'value' => null, 'raw' => null];
+        }
+
+        $trimmed = trim($rawValue);
+        if ($trimmed === '') {
+            return ['status' => 'null', 'value' => null, 'raw' => ''];
+        }
+
+        $clean = str_replace([' ', "\xc2\xa0"], '', $trimmed);
+        if (str_contains($clean, '.') && str_contains($clean, ',')) {
+            if (strrpos($clean, ',') > strrpos($clean, '.')) {
+                $clean = str_replace('.', '', $clean);
+                $clean = str_replace(',', '.', $clean);
+            } else {
+                $clean = str_replace(',', '', $clean);
+            }
+        } elseif (str_contains($clean, ',')) {
+            $clean = str_replace(',', '.', $clean);
+        }
+
+        return self::parseNullableDecimal($clean, $decimals);
+    }
+
+    /**
      * Sanitasi dan normalisasi string angka desimal untuk penyimpanan presisi tinggi ke MySQL DECIMAL(20,6).
      * Bekerja murni pada level manipulasi string tanpa pernah mengonversi ke float.
      *
@@ -205,47 +274,79 @@ class DbfReaderService
      */
     public static function sanitizeDecimalString(?string $rawValue, int $decimals = 6): string
     {
-        if ($rawValue === null) {
-            return '0.' . str_repeat('0', $decimals);
+        $parsed = self::parseNullableDecimal($rawValue, $decimals);
+        if ($parsed['status'] === 'ok' && $parsed['value'] !== null) {
+            return $parsed['value'];
         }
 
-        $clean = trim($rawValue);
-        if ($clean === '' || !is_numeric($clean)) {
-            return '0.' . str_repeat('0', $decimals);
+        return '0.' . str_repeat('0', $decimals);
+    }
+
+    /**
+     * Mengubah notasi ilmiah (mis. 1.25E+4 atau 5.2e-3) menjadi string desimal tanpa float casting.
+     */
+    private static function expandScientificDecimal(string $value): ?string
+    {
+        $clean = trim($value);
+        if (!preg_match('/^([+-])?(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?\d+))?$/', $clean, $m)) {
+            return null;
         }
 
-        // Tangani jika ada tanda minus / negatif (tidak lazim di transaksi perdagangan, dinormalkan jika ada)
+        $sign = (($m[1] ?? '') === '-') ? '-' : '';
+        $intPart = $m[2] ?? '';
+        $fracPart = ($m[3] ?? '') !== '' ? $m[3] : ($m[4] ?? '');
+        $exp = isset($m[5]) && $m[5] !== '' ? (int) $m[5] : 0;
+
+        $digits = $intPart . $fracPart;
+        $decPos = strlen($intPart) + $exp;
+
+        if ($decPos <= 0) {
+            return $sign . '0.' . str_repeat('0', -$decPos) . $digits;
+        }
+
+        if ($decPos >= strlen($digits)) {
+            return $sign . $digits . str_repeat('0', $decPos - strlen($digits));
+        }
+
+        return $sign . substr($digits, 0, $decPos) . '.' . substr($digits, $decPos);
+    }
+
+    /**
+     * Memformat string desimal polos ke skala desimal tetap tanpa kehilangan presisi.
+     */
+    private static function formatNormalizedDecimal(string $plainDecimal, int $decimals): string
+    {
         $sign = '';
+        $clean = $plainDecimal;
         if (str_starts_with($clean, '-')) {
             $sign = '-';
             $clean = substr($clean, 1);
         }
 
-        // Pisahkan bagian integer dan pecahan
         if (str_contains($clean, '.')) {
             [$intPart, $fracPart] = explode('.', $clean, 2);
-            $intPart = ltrim($intPart, '0');
-            if ($intPart === '') {
-                $intPart = '0';
-            }
-
-            // Normalisasi panjang bagian desimal
-            $fracPart = rtrim($fracPart);
-            if (strlen($fracPart) > $decimals) {
-                $fracPart = substr($fracPart, 0, $decimals);
-            } else {
-                $fracPart = str_pad($fracPart, $decimals, '0', STR_PAD_RIGHT);
-            }
-
-            return $sign . $intPart . '.' . $fracPart;
+        } else {
+            $intPart = $clean;
+            $fracPart = '';
         }
 
-        // Angka integer murni tanpa desimal
-        $intPart = ltrim($clean, '0');
+        $intPart = ltrim($intPart, '0');
         if ($intPart === '') {
             $intPart = '0';
         }
 
-        return $sign . $intPart . '.' . str_repeat('0', $decimals);
+        $fracPart = rtrim($fracPart);
+        if (strlen($fracPart) > $decimals) {
+            $fracPart = substr($fracPart, 0, $decimals);
+        } else {
+            $fracPart = str_pad($fracPart, $decimals, '0', STR_PAD_RIGHT);
+        }
+
+        // Hindari representasi '-0.000000'
+        if ($sign === '-' && $intPart === '0' && trim($fracPart, '0') === '') {
+            $sign = '';
+        }
+
+        return $sign . $intPart . '.' . $fracPart;
     }
 }

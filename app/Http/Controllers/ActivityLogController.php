@@ -11,8 +11,7 @@ class ActivityLogController extends Controller
 {
     /**
      * Menampilkan riwayat log aktivitas pengguna SIDATEX.
-     * Sesuai ketentuan, data diambil langsung dari tabel activity_logs.
-     * Akses dibuka untuk pengguna terautentikasi (Super Admin & Pegawai).
+     * Hanya dapat diakses oleh Super Admin.
      */
     public function index(Request $request)
     {
@@ -21,13 +20,23 @@ class ActivityLogController extends Controller
             return redirect()->route('login');
         }
 
-        $isSuperAdmin = ($currentUser->role_id === 1 || ($currentUser->role && $currentUser->role->nama_role === 'Super Admin'));
-        $isPegawai = ($currentUser->role_id === 2 || ($currentUser->role && $currentUser->role->nama_role === 'Pegawai'));
-        $isViewerEksekutif = ($currentUser->role_id === 3 || ($currentUser->role && $currentUser->role->nama_role === 'Viewer Eksekutif'));
+        $isSuperAdmin = ((int) $currentUser->role_id === 1 || ($currentUser->role && strtolower(trim((string) $currentUser->role->nama_role)) === 'super admin'));
+        $isViewerEksekutif = ((int) $currentUser->role_id === 3 || ($currentUser->role && strtolower(trim((string) $currentUser->role->nama_role)) === 'viewer eksekutif'));
 
-        // viewer eksekutif: tidak memiliki hak akses melihat audit trail internal sistem
+        // Viewer Eksekutif: dialihkan ke dashboard sesuai kebijakan sebelumnya
         if ($isViewerEksekutif) {
             return redirect()->route('dashboard')->with('error', 'Akses ditolak. Viewer Eksekutif hanya memiliki akses pemantauan dashboard.');
+        }
+
+        // Pegawai BPS maupun role non-Super Admin lainnya dilarang mengakses Log Aktivitas
+        if (!$isSuperAdmin) {
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Akses ditolak. Halaman Log Aktivitas hanya dapat diakses oleh Super Admin.',
+                ], 403);
+            }
+            abort(403, 'Akses ditolak. Halaman Log Aktivitas hanya dapat diakses oleh Super Admin.');
         }
 
         $query = ActivityLog::with(['user.role'])
@@ -76,8 +85,18 @@ class ActivityLogController extends Controller
             ? (int) $request->input('per_page', 10)
             : 10;
 
-        $logs = $query->orderBy('activity_logs.created_at', 'desc')
-            ->orderBy('activity_logs.log_id', 'desc')
+        $sortBy = (string) $request->input('sort_by', 'created_at');
+        $sortDir = strtolower((string) $request->input('sort_dir', 'desc')) === 'asc' ? 'asc' : 'desc';
+
+        match ($sortBy) {
+            'pengguna' => $query->orderBy('users.name', $sortDir),
+            'aktivitas' => $query->orderBy('activity_logs.aktivitas', $sortDir),
+            'modul' => $query->orderBy('activity_logs.modul', $sortDir),
+            default => $query->orderBy('activity_logs.created_at', $sortDir),
+        };
+
+        $logs = $query
+            ->orderBy('activity_logs.log_id', $sortDir)
             ->paginate($perPage)
             ->withQueryString();
 
@@ -111,7 +130,9 @@ class ActivityLogController extends Controller
             'availableModules',
             'availableActivities',
             'totalLogsCount',
-            'isSuperAdmin'
+            'isSuperAdmin',
+            'sortBy',
+            'sortDir'
         ));
     }
 }

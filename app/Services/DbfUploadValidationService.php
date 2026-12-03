@@ -76,13 +76,15 @@ class DbfUploadValidationService
 
         $tahun = (int)$meta['tahun'];
         $bulan = (int)$meta['bulan'];
+        $tahunCode = sprintf('%04d', $tahun);
+        $bulanCode = sprintf('%02d', $bulan);
 
-        // Cek duplikasi batch aktif di database
+        // Cek duplikasi batch aktif di database dengan kode periode string ter-padding
         $existingBatch = DB::table('data_batches')
             ->where('tipe_sumber', $sourceType)
             ->whereRaw('LOWER(jenis_data) = ?', [$transactionType])
-            ->where('periode_tahun', $tahun)
-            ->where('periode_bulan', $bulan)
+            ->where('periode_tahun', $tahunCode)
+            ->where('periode_bulan', $bulanCode)
             ->whereNotIn('batch_id', function ($query) {
                 $query->select('batch_id')->from('trash')->whereNull('restored_at');
             })
@@ -231,14 +233,32 @@ class DbfUploadValidationService
                     $categoryErrors['wilayah']++;
                 }
             } elseif ($sourceType === 'neraca' && $transactionType === 'ekspor') {
-                $provOrig2 = trim((string)($row['provorig2'] ?? ''));
-                if ($provOrig2 !== '' && $provOrig2 !== '14') {
-                    $rowErrors[] = "PROVORIG2 '{$provOrig2}' bukan provinsi asal komoditas Riau (14).";
+                if (array_key_exists('provorig2', $row) && $row['provorig2'] !== null) {
+                    $provOrig2 = trim((string)$row['provorig2']);
+                    if ($provOrig2 === '' || $provOrig2 !== '14') {
+                        $rowErrors[] = "PROVORIG2 '{$provOrig2}' bukan provinsi asal komoditas Riau (14).";
+                        $categoryErrors['wilayah']++;
+                    }
+                } elseif (array_key_exists('provpod', $row) && $row['provpod'] !== null) {
+                    $provPod = trim((string)$row['provpod']);
+                    if ($provPod === '' || $provPod !== '14') {
+                        $rowErrors[] = "PROVPOD '{$provPod}' bukan provinsi wilayah Riau (14).";
+                        $categoryErrors['wilayah']++;
+                    }
+                } else {
+                    $rowErrors[] = "Kolom wilayah provinsi (PROVORIG2 / PROVPOD) tidak tersedia pada transaksi Neraca Ekspor.";
                     $categoryErrors['wilayah']++;
                 }
-                $provOrig = trim((string)($row['provorig'] ?? ''));
-                if ($provOrig !== '' && !isset($masterWilayahBps[$provOrig])) {
+
+                $provOrig = trim((string)($row['provorig'] ?? ($row['kabkota_code'] ?? '')));
+                if ($provOrig === '') {
+                    $rowErrors[] = "Kode Kab/Kota asal komoditas (PROVORIG) kosong pada transaksi Neraca Ekspor.";
+                    $categoryErrors['wilayah']++;
+                } elseif (!isset($masterWilayahBps[$provOrig])) {
                     $rowErrors[] = "Kab/Kota produsen '{$provOrig}' belum terdaftar di Master Wilayah.";
+                    $categoryErrors['wilayah']++;
+                } elseif (!str_starts_with($provOrig, '14')) {
+                    $rowErrors[] = "PROVORIG '{$provOrig}' bukan wilayah asal komoditas Riau (14).";
                     $categoryErrors['wilayah']++;
                 }
             } elseif ($sourceType === 'neraca' && $transactionType === 'impor') {
@@ -256,24 +276,52 @@ class DbfUploadValidationService
                 }
             }
 
-            // 6. Validasi Presisi Nilai Uang dan Berat Netto (String Decimal)
-            $nilaiStr = trim((string)($row['nilai_usd'] ?? '0.000000'));
-            $beratStr = trim((string)($row['berat_kg'] ?? '0.000000'));
+            // 6. Validasi Presisi Nilai Uang dan Berat Netto (bedakan 0 asli, null/kosong, dan gagal diproses)
+            $nilaiRawVal = $row['nilai_usd'] ?? null;
+            $beratRawVal = $row['berat_kg'] ?? null;
+            $nilaiStatus = $row['nilai_status'] ?? null;
+            $beratStatus = $row['berat_status'] ?? null;
 
-            if (!preg_match('/^-?\d+(\.\d+)?$/', $nilaiStr)) {
-                $rowErrors[] = "Nilai transaksi bukan format angka desimal valid ('{$nilaiStr}').";
+            $nilaiStr = null;
+            if ($nilaiStatus === 'null' || $nilaiRawVal === null || trim((string) $nilaiRawVal) === '') {
+                $nilaiStatus = 'null';
+                $rowErrors[] = "Nilai transaksi tidak tersedia / kosong (null).";
                 $categoryErrors['numerik']++;
-            } elseif (bccomp($nilaiStr, '0', 6) < 0) {
-                $rowErrors[] = "Nilai transaksi tidak boleh bernilai negatif ({$nilaiStr}).";
-                $categoryErrors['numerik']++;
+            } else {
+                $candidateNilai = trim((string) $nilaiRawVal);
+                if (!preg_match('/^-?\d+(\.\d+)?$/', $candidateNilai)) {
+                    $nilaiStatus = 'invalid';
+                    $rowErrors[] = "Nilai transaksi bukan format angka desimal valid ('{$candidateNilai}').";
+                    $categoryErrors['numerik']++;
+                } elseif (bccomp($candidateNilai, '0', 6) < 0) {
+                    $nilaiStatus = 'invalid';
+                    $rowErrors[] = "Nilai transaksi tidak boleh bernilai negatif ({$candidateNilai}).";
+                    $categoryErrors['numerik']++;
+                } else {
+                    $nilaiStatus = 'ok';
+                    $nilaiStr = $candidateNilai;
+                }
             }
 
-            if (!preg_match('/^-?\d+(\.\d+)?$/', $beratStr)) {
-                $rowErrors[] = "Berat netto bukan format angka desimal valid ('{$beratStr}').";
+            $beratStr = null;
+            if ($beratStatus === 'null' || $beratRawVal === null || trim((string) $beratRawVal) === '') {
+                $beratStatus = 'null';
+                $rowErrors[] = "Berat netto tidak tersedia / kosong (null).";
                 $categoryErrors['numerik']++;
-            } elseif (bccomp($beratStr, '0', 6) < 0) {
-                $rowErrors[] = "Berat netto tidak boleh bernilai negatif ({$beratStr}).";
-                $categoryErrors['numerik']++;
+            } else {
+                $candidateBerat = trim((string) $beratRawVal);
+                if (!preg_match('/^-?\d+(\.\d+)?$/', $candidateBerat)) {
+                    $beratStatus = 'invalid';
+                    $rowErrors[] = "Berat netto bukan format angka desimal valid ('{$candidateBerat}').";
+                    $categoryErrors['numerik']++;
+                } elseif (bccomp($candidateBerat, '0', 6) < 0) {
+                    $beratStatus = 'invalid';
+                    $rowErrors[] = "Berat netto tidak boleh bernilai negatif ({$candidateBerat}).";
+                    $categoryErrors['numerik']++;
+                } else {
+                    $beratStatus = 'ok';
+                    $beratStr = $candidateBerat;
+                }
             }
 
             // Keputusan Baris
@@ -344,10 +392,15 @@ class DbfUploadValidationService
                     'baris' => $totalRows,
                     'hs' => $hsCode,
                     'mapping_status' => $isUnmappedHs ? 'unmapped' : 'mapped',
+                    'is_mapped' => !$isUnmappedHs,
                     'negara' => ($row['negara_iso'] ?? '') ?: ($row['negara_kode'] ?? '-'),
                     'pelabuhan' => ($row['pelabuhan_locode'] ?? '') ?: ($row['pelabuhan_bps'] ?? '-'),
-                    'nilai' => $nilaiStr,
-                    'berat' => $beratStr,
+                    'nilai' => $nilaiStatus === 'ok' ? $nilaiStr : null,
+                    'berat' => $beratStatus === 'ok' ? $beratStr : null,
+                    'nilai_status' => $nilaiStatus,
+                    'berat_status' => $beratStatus,
+                    'nilai_raw' => $nilaiRawVal,
+                    'berat_raw' => $beratRawVal,
                     'status' => $isRowValid ? 'VALID' : 'ERROR',
                     'pesan' => implode('; ', $rowErrors),
                 ];

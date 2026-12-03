@@ -104,8 +104,10 @@ class BrsAggregationService
             $now = now();
 
             foreach ($rowsByPeriod as $periodData) {
-                $tahun = $periodData['tahun'];
-                $bulan = $periodData['bulan'];
+                $tahun = (int) $periodData['tahun'];
+                $bulan = (int) $periodData['bulan'];
+                $tahunCode = sprintf('%04d', $tahun);
+                $bulanCode = sprintf('%02d', $bulan);
                 $periodRows = $periodData['rows'];
 
                 // Bersihkan baris mart pada scope periode spesifik milik batch aktif.
@@ -115,15 +117,15 @@ class BrsAggregationService
                 DB::table('brs_indicator_summaries')
                     ->where('tipe_sumber', $sourceType)
                     ->where('jenis_transaksi', $transactionType)
-                    ->where('tahun', $tahun)
-                    ->where('bulan', $bulan)
+                    ->where('tahun', $tahunCode)
+                    ->where('bulan', $bulanCode)
                     ->delete();
 
                 DB::table('monthly_trade_summaries')
                     ->where('tipe_sumber', $sourceType)
                     ->where('jenis_transaksi', $transactionType)
-                    ->where('tahun', $tahun)
-                    ->where('bulan', $bulan)
+                    ->where('tahun', $tahunCode)
+                    ->where('bulan', $bulanCode)
                     ->where(function ($q) {
                         $q->whereNotNull('batch_id')
                             ->orWhere('pelabuhan_key', '>', 0);
@@ -192,8 +194,8 @@ class BrsAggregationService
                             'status_visibilitas' => $statusVisibilitas,
                             'tipe_sumber' => $sourceType,
                             'jenis_transaksi' => $transactionType,
-                            'tahun' => $tahun,
-                            'bulan' => $bulan,
+                            'tahun' => $tahunCode,
+                            'bulan' => $bulanCode,
                             'hs_id' => $hsId,
                             'hs2' => $hs2,
                             'hs_code_raw' => $hsCodeRaw !== '' ? $hsCodeRaw : null,
@@ -315,10 +317,12 @@ class BrsAggregationService
         }
 
         $jenisLower = strtolower(trim($jenisTransaksi));
+        $tahunCode = sprintf('%04d', $tahun);
+        $bulanCode = sprintf('%02d', $bulan);
 
         DB::table('monthly_origin_trade_summaries')
-            ->where('tahun', $tahun)
-            ->where('bulan', $bulan)
+            ->where('tahun', $tahunCode)
+            ->where('bulan', $bulanCode)
             ->where('jenis_transaksi', $jenisLower)
             ->delete();
 
@@ -338,8 +342,8 @@ class BrsAggregationService
             ->leftJoin('master_hs as h', 't.hs_id', '=', 'h.hs_id')
             ->whereIn('t.batch_id', $activeRilisBatchIds)
             ->where('t.tipe_sumber', 'distribusi')
-            ->where('t.tahun', $tahun)
-            ->where('t.bulan', $bulan)
+            ->where('t.tahun', $tahunCode)
+            ->where('t.bulan', $bulanCode)
             ->whereRaw('LOWER(t.jenis_transaksi) = ?', [$jenisLower])
             ->whereNotNull('t.provorig')
             ->where('t.provorig', '!=', '')
@@ -364,8 +368,8 @@ class BrsAggregationService
 
             if (!isset($grouped[$key])) {
                 $grouped[$key] = [
-                    'tahun' => $tahun,
-                    'bulan' => $bulan,
+                    'tahun' => $tahunCode,
+                    'bulan' => $bulanCode,
                     'jenis_transaksi' => $jenisLower,
                     'provorig' => $provorig,
                     'is_riau' => $isRiau,
@@ -559,8 +563,8 @@ class BrsAggregationService
                 'status_visibilitas' => $statusVisibilitas,
                 'tipe_sumber' => $sourceType,
                 'jenis_transaksi' => $transactionType,
-                'tahun' => $tahun,
-                'bulan' => $bulan,
+                'tahun' => sprintf('%04d', $tahun),
+                'bulan' => sprintf('%02d', $bulan),
                 'periode_tipe' => 'BULANAN',
                 'kategori_dimensi' => $katDim,
                 'kode_dimensi' => (string) $kdDim,
@@ -762,11 +766,14 @@ class BrsAggregationService
             ? ['RILIS']
             : ['RILIS', 'PRIVATE'];
 
+        $tahunCode = sprintf('%04d', $tahun);
+        $bulanCode = sprintf('%02d', $bulan);
+
         $rec = DB::table('brs_indicator_summaries')
             ->where('tipe_sumber', $sourceType)
             ->where('jenis_transaksi', $transactionType)
-            ->where('tahun', $tahun)
-            ->where('bulan', $bulan)
+            ->where('tahun', $tahunCode)
+            ->where('bulan', $bulanCode)
             ->where('kategori_dimensi', 'TOTAL')
             ->where('kode_dimensi', 'TOTAL')
             ->whereIn('status_visibilitas', $allowedStatuses)
@@ -779,8 +786,8 @@ class BrsAggregationService
         $sum = DB::table('monthly_trade_summaries')
             ->where('tipe_sumber', $sourceType)
             ->where('jenis_transaksi', $transactionType)
-            ->where('tahun', $tahun)
-            ->where('bulan', $bulan)
+            ->where('tahun', $tahunCode)
+            ->where('bulan', $bulanCode)
             ->whereIn('status_visibilitas', $allowedStatuses)
             ->sum('total_nilai');
 

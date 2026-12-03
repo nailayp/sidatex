@@ -2,12 +2,18 @@
 
 namespace App\Models;
 
+use App\Enums\BatchStatus;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class DataBatch extends Model
 {
+    public const ALLOWED_STATUSES = [BatchStatus::PRIVATE->value, BatchStatus::RILIS->value];
+    public const ALLOWED_SOURCES = ['distribusi', 'neraca'];
+    public const ALLOWED_TRANSACTIONS = ['Ekspor', 'Impor'];
+
     // Menggunakan tabel data_batches.
     protected $table = 'data_batches';
 
@@ -18,12 +24,20 @@ class DataBatch extends Model
     protected $fillable = [
         'nama_file',
         'jenis_data',
+        'periode_tahun',
+        'periode_bulan',
+        'tipe_sumber',
         'ukuran_file',
         'status',
         'uploaded_by',
         'uploaded_at',
         'released_by',
         'released_at',
+    ];
+
+    protected $casts = [
+        'periode_tahun' => 'string',
+        'periode_bulan' => 'string',
     ];
 
     /**
@@ -72,5 +86,19 @@ class DataBatch extends Model
     public function comments(): HasMany
     {
         return $this->hasMany(Comment::class, 'batch_id', 'batch_id');
+    }
+
+    public function scopeRilis(Builder $query): Builder
+    {
+        return $query->where('status', BatchStatus::RILIS->value);
+    }
+
+    public function scopeVisibleForUser(Builder $query, ?User $user): Builder
+    {
+        if ($user && in_array((int) ($user->role_id ?? 0), [1, 3], true)) {
+            return $query->whereIn('status', self::ALLOWED_STATUSES);
+        }
+
+        return $query->where('status', BatchStatus::RILIS->value);
     }
 }

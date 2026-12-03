@@ -97,9 +97,11 @@ class ExportDistributionDbfParser implements DbfParserInterface
             $provOrig = trim((string)($row['PROVORIG'] ?? ''));
             $kategoriBarang = trim((string)($row['KETERANGAN'] ?? 'NonMigas'));
 
-            // Presisi numerik mutlak: gunakan sanitizeDecimalString bebas float
-            $nettoKg = DbfReaderService::sanitizeDecimalString((string)($row['NETTO'] ?? '0'), 6);
-            $fobUsd = DbfReaderService::sanitizeDecimalString((string)($row['FOB'] ?? '0'), 6);
+            // Presisi numerik mutlak: bedakan 0 asli, null/kosong, dan nilai gagal diproses
+            $nettoParsed = DbfReaderService::parseNullableDecimal($row['NETTO'] ?? null, 6);
+            $fobParsed = DbfReaderService::parseNullableDecimal($row['FOB'] ?? null, 6);
+            $nettoKg = ($nettoParsed['status'] === 'ok') ? $nettoParsed['value'] : ($nettoParsed['status'] === 'invalid' ? $nettoParsed['raw'] : null);
+            $fobUsd = ($fobParsed['status'] === 'ok') ? $fobParsed['value'] : ($fobParsed['status'] === 'invalid' ? $fobParsed['raw'] : null);
 
             yield [
                 'raw' => $row,
@@ -116,6 +118,8 @@ class ExportDistributionDbfParser implements DbfParserInterface
                 'kategori_barang' => $kategoriBarang,
                 'berat_kg' => $nettoKg,
                 'nilai_usd' => $fobUsd,
+                'berat_status' => $nettoParsed['status'],
+                'nilai_status' => $fobParsed['status'],
                 'jenis_transaksi' => 'ekspor',
                 'tipe_sumber' => 'distribusi',
             ];

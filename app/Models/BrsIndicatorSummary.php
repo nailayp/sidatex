@@ -40,8 +40,8 @@ class BrsIndicatorSummary extends Model
      */
     protected $casts = [
         'batch_id' => 'integer',
-        'tahun' => 'integer',
-        'bulan' => 'integer',
+        'tahun' => 'string',
+        'bulan' => 'string',
         'nilai_usd' => 'string',
         'nilai_juta_usd' => 'string',
         'volume_ribu_ton' => 'string',

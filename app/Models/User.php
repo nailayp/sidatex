@@ -18,6 +18,9 @@ use Illuminate\Notifications\Notifiable;
     'nama',
     'email',
     'username',
+    'sso_id',
+    'auth_provider',
+    'sso_synced_at',
     'password',
     'is_active',
 ])]
@@ -31,6 +34,14 @@ class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
+
+    /**
+     * Memeriksa apakah pengguna menggunakan autentikasi lokal SIDATEX.
+     */
+    public function usesLocalAuthentication(): bool
+    {
+        return ($this->auth_provider ?? 'local') === 'local' || !empty($this->password);
+    }
 
     /**
      * Relasi ke role untuk menentukan hak akses pengguna.
@@ -79,6 +90,7 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'sso_synced_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
         ];

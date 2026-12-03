@@ -58,7 +58,7 @@ class AnalisisController extends Controller
                 $sub->select('batch_id')->from('trash')->whereNull('restored_at');
             })
             ->where('distribusi_transactions.jenis_transaksi', $jenis)
-            ->where('distribusi_transactions.tahun', $tahun);
+            ->where('distribusi_transactions.tahun', sprintf('%04d', $tahun));
 
         $grandTotalFob = (clone $baseQuery)->sum('distribusi_transactions.nilai') ?: 1.0;
 

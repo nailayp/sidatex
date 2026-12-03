@@ -9,11 +9,14 @@ use Generator;
 
 /**
  * Parser khusus berkas DBF Ekspor Neraca (PROVORIG-based / Asal Produsen Komoditas Riau).
- * Struktur sumber: 13 kolom (YEAR, MTH, KODE_HS, HS2, PEL_MUAT, PROVORIG2, PROVORIG, NGRTUJUAN, NEGARA, PELABUHAN, NETTO, FOB, KETERANGAN).
+ * Mendukung 2 variasi header BPS resmi:
+ * - Format v1 (Jan–Mei 2026): YEAR, MTH, KODE_HS, HS2, PEL_MUAT, PROVPOD,   PROVORIG, NGRTUJUAN, NEGARA, PELABUHAN, NETTO, FOB, KETERANGAN
+ * - Format v2 (Jun 2026+):    YEAR, MTH, KODE_HS, HS2, PEL_MUAT, PROVORIG2, PROVORIG, NGRTUJUAN, NEGARA, PELABUHAN, NETTO, FOB, KETERANGAN
  * Tabel Target: `neraca_transactions`.
  *
  * Perbedaan Domain vs Distribusi:
- * - PROVORIG2 adalah kode provinsi produsen asal barang (selalu 14).
+ * - PROVORIG adalah kode kab/kota asal barang (4 digit, misal 1471, 1405, 1473).
+ * - PROVORIG2 (v2) atau PROVPOD (v1) adalah kode provinsi asal Riau (2 digit, '14').
  * - PEL_MUAT dapat berada di luar provinsi Riau (misal: IDCGK Bandara Soekarno-Hatta Jakarta atau IDTPP Tanjung Priok).
  * - Transaksi Neraca mendukung kode HS unmapped (hs_code_raw disimpan, hs_id nullable, mapping_status = 'unmapped').
  */
@@ -38,12 +41,20 @@ class ExportNeracaDbfParser implements DbfParserInterface
         $meta = $this->dbfReader->getHeader($filePath);
         $fields = array_keys($meta['fields']);
 
-        $required = ['YEAR', 'MTH', 'KODE_HS', 'PEL_MUAT', 'PROVORIG2', 'PROVORIG', 'NGRTUJUAN', 'NETTO', 'FOB'];
+        $required = ['YEAR', 'MTH', 'KODE_HS', 'PEL_MUAT', 'PROVORIG', 'NGRTUJUAN', 'NETTO', 'FOB'];
         $missing = array_diff($required, $fields);
 
         if (!empty($missing)) {
             throw new Exception("Struktur berkas Ekspor Neraca tidak valid. Kolom wajib tidak ditemukan: " . implode(', ', $missing));
         }
+
+        $hasProvOrig2 = in_array('PROVORIG2', $fields, true);
+        $hasProvPod = in_array('PROVPOD', $fields, true);
+        if (!$hasProvOrig2 && !$hasProvPod) {
+            throw new Exception("Struktur berkas Ekspor Neraca tidak valid. Kolom wajib wilayah provinsi (PROVORIG2 atau PROVPOD) tidak ditemukan.");
+        }
+
+        $schemaVariant = $hasProvOrig2 ? 'provorig2_v2' : 'provpod_v1';
 
         $firstRows = iterator_to_array($this->parseStream($filePath, 5, 0, $originalFilename));
         $tahun = null;
@@ -69,6 +80,7 @@ class ExportNeracaDbfParser implements DbfParserInterface
             'format' => 'DBF',
             'modul' => 'neraca',
             'jenis_transaksi' => 'ekspor',
+            'schema_variant' => $schemaVariant,
             'tahun' => $tahun,
             'bulan' => $bulan,
             'total_baris' => $meta['num_records'],
@@ -95,19 +107,29 @@ class ExportNeracaDbfParser implements DbfParserInterface
             $negaraKode = trim((string)($row['NEGARA'] ?? ''));
             $negaraIso = trim((string)($row['NGRTUJUAN'] ?? ''));
 
-            // Wilayah Neraca Ekspor:
-            // PROVORIG2 = Provinsi produsen komoditas (selalu 14)
-            // PROVORIG  = Kab/Kota produsen asal barang di Riau (misal: 1471)
-            $provOrig2 = trim((string)($row['PROVORIG2'] ?? '14'));
+            // Wilayah Neraca Ekspor (pertahankan nilai aktual tanpa mengisi nilai perkiraan):
+            // Format v2 (Jun 2026+): PROVORIG2 = kode provinsi (14), PROVORIG = kode kab/kota asal (misal 1471)
+            // Format v1 (Jan–Mei 2026): PROVPOD = kode provinsi (14), PROVORIG = kode kab/kota asal (misal 1471)
+            $hasProvOrig2 = array_key_exists('PROVORIG2', $row);
+            $hasProvPod = array_key_exists('PROVPOD', $row);
+            $provOrig2 = $hasProvOrig2 ? trim((string)$row['PROVORIG2']) : null;
+            $provPod = $hasProvPod ? trim((string)$row['PROVPOD']) : null;
             $provOrig = trim((string)($row['PROVORIG'] ?? ''));
+
+            $schemaVariant = $hasProvOrig2 ? 'provorig2_v2' : ($hasProvPod ? 'provpod_v1' : 'unknown');
+            $provinsiCode = $hasProvOrig2 ? $provOrig2 : $provPod;
+
             $kategoriBarang = trim((string)($row['KETERANGAN'] ?? 'NonMigas'));
 
-            // Presisi numerik mutlak: gunakan sanitizeDecimalString bebas float
-            $nettoKg = DbfReaderService::sanitizeDecimalString((string)($row['NETTO'] ?? '0'), 6);
-            $fobUsd = DbfReaderService::sanitizeDecimalString((string)($row['FOB'] ?? '0'), 6);
+            // Presisi numerik mutlak: bedakan 0 asli, null/kosong, dan nilai gagal diproses
+            $nettoParsed = DbfReaderService::parseNullableDecimal($row['NETTO'] ?? null, 6);
+            $fobParsed = DbfReaderService::parseNullableDecimal($row['FOB'] ?? null, 6);
+            $nettoKg = ($nettoParsed['status'] === 'ok') ? $nettoParsed['value'] : ($nettoParsed['status'] === 'invalid' ? $nettoParsed['raw'] : null);
+            $fobUsd = ($fobParsed['status'] === 'ok') ? $fobParsed['value'] : ($fobParsed['status'] === 'invalid' ? $fobParsed['raw'] : null);
 
             yield [
                 'raw' => $row,
+                'schema_variant' => $schemaVariant,
                 'hs_code_raw' => $hsRaw,
                 'hs_code' => $hsCode,
                 'hs2' => substr($hsCode, 0, 2),
@@ -117,11 +139,16 @@ class ExportNeracaDbfParser implements DbfParserInterface
                 'pelabuhan_locode' => $pelabuhanLocode,
                 'negara_kode' => $negaraKode,
                 'negara_iso' => $negaraIso,
-                'provinsi_id_code' => $provOrig2, // Wilayah produsen Riau
-                'kabkota_code' => $provOrig,     // Kab/Kota produsen Riau
+                'provinsi_id_code' => $provinsiCode,
+                'kabkota_code' => $provOrig,
+                'provorig' => $provOrig,
+                'provorig2' => $provOrig2,
+                'provpod' => $provPod,
                 'kategori_barang' => $kategoriBarang,
                 'berat_kg' => $nettoKg,
                 'nilai_usd' => $fobUsd,
+                'berat_status' => $nettoParsed['status'],
+                'nilai_status' => $fobParsed['status'],
                 'jenis_transaksi' => 'ekspor',
                 'tipe_sumber' => 'neraca',
                 'kode_kppbc' => null, // Ekspor tidak memiliki kolom KPPBC

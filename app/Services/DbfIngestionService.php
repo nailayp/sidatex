@@ -16,7 +16,7 @@ use Illuminate\Support\Str;
  * Service terpadu untuk Data Ingestion berkas DBF SIDATEX.
  * Menangani alur 5-Fase:
  * 1. Staging Berkas & Fingerprint SHA-256
- * 2. Inisialisasi Batch DRAFT & Chunk Insert Transaksi (500 baris)
+ * 2. Inisialisasi Batch PRIVATE & Chunk Insert Transaksi (500 baris)
  * 3. Pemindahan Berkas Fisik ke Arsip Permanen
  * 4. Finalisasi Status Batch (PRIVATE / RILIS) & Log Aktivitas (dengan Kompensasi Aman)
  * 5. Pembersihan Staging (Cleanup)
@@ -44,8 +44,8 @@ class DbfIngestionService
      * @param string $sourceType 'distribusi' atau 'neraca'
      * @param string $transactionType 'ekspor' atau 'impor'
      * @param int $userId ID Super Admin
-     * @param string $targetStatus 'PRIVATE', 'DRAFT', atau 'RILIS'
-     * @param bool $overwriteDuplicate Izin menimpa batch periode yang sama (hanya jika DRAFT/PRIVATE)
+     * @param string $targetStatus 'PRIVATE' atau 'RILIS'
+     * @param bool $overwriteDuplicate Izin menimpa batch periode yang sama (hanya jika PRIVATE)
      * @return array
      * @throws Exception
      */
@@ -60,16 +60,13 @@ class DbfIngestionService
     ): array {
         $sourceType = strtolower(trim($sourceType));
         $transactionType = strtolower(trim($transactionType));
-        $targetStatus = strtoupper(trim($targetStatus));
+        $targetStatus = \App\Enums\BatchStatus::normalize($targetStatus);
 
         if (!in_array($sourceType, ['distribusi', 'neraca'])) {
             throw new Exception("Sumber data '{$sourceType}' tidak valid. Harus 'distribusi' atau 'neraca'.");
         }
         if (!in_array($transactionType, ['ekspor', 'impor'])) {
             throw new Exception("Jenis transaksi '{$transactionType}' tidak valid. Harus 'ekspor' atau 'impor'.");
-        }
-        if (!in_array($targetStatus, ['PRIVATE', 'DRAFT', 'RILIS'])) {
-            $targetStatus = 'PRIVATE';
         }
 
         if (!file_exists($sourceTempPath) || !is_readable($sourceTempPath)) {
@@ -112,6 +109,8 @@ class DbfIngestionService
 
             $tahun = (int)$validation['tahun'];
             $bulan = (int)$validation['bulan'];
+            $tahunCode = sprintf('%04d', $tahun);
+            $bulanCode = sprintf('%02d', $bulan);
 
             // ─────────────────────────────────────────────────────────────────
             // CEK DUPLIKASI PERIODE: TIDAK BOLEH DITIMPA SAMA SEKALI
@@ -119,8 +118,8 @@ class DbfIngestionService
             $existingBatch = DB::table('data_batches')
                 ->where('tipe_sumber', $sourceType)
                 ->whereRaw('LOWER(jenis_data) = ?', [$transactionType])
-                ->where('periode_tahun', $tahun)
-                ->where('periode_bulan', $bulan)
+                ->where('periode_tahun', $tahunCode)
+                ->where('periode_bulan', $bulanCode)
                 ->whereNotIn('batch_id', function ($query) {
                     $query->select('batch_id')->from('trash')->whereNull('restored_at');
                 })
@@ -131,7 +130,7 @@ class DbfIngestionService
             }
 
             // ─────────────────────────────────────────────────────────────────
-            // FASE 2: INISIALISASI BATCH SEMENTARA (DRAFT) & CHUNK INSERT
+            // FASE 2: INISIALISASI BATCH PRIVATE & CHUNK INSERT
             // ─────────────────────────────────────────────────────────────────
             $targetTable = ($sourceType === 'distribusi') ? 'distribusi_transactions' : 'neraca_transactions';
             $batchId = null;
@@ -145,6 +144,9 @@ class DbfIngestionService
             $masterNegaraIso = DB::table('master_negara')->whereNotNull('nation')->pluck('negara_id', 'nation')->toArray();
             $allPelabuhans = DB::table('master_pelabuhan')->get();
             $masterKabkota = DB::table('master_kabkota')->pluck('kabkota_id', 'kode_kabkota')->toArray();
+            if (!isset($masterKabkota['1473']) && isset($masterKabkota['1472'])) {
+                $masterKabkota['1473'] = $masterKabkota['1472'];
+            }
 
             $parser = $this->validationService->resolveParser($sourceType, $transactionType);
             $now = now();
@@ -152,15 +154,15 @@ class DbfIngestionService
             DB::beginTransaction();
 
             try {
-                // Buat batch baru dengan status awal DRAFT (terisolasi mutlak dari dashboard)
+                // Buat batch baru dengan status awal PRIVATE (terisolasi dari dashboard Pegawai)
                 $batchId = DB::table('data_batches')->insertGetId([
                     'nama_file' => $originalFilename,
                     'jenis_data' => ucfirst($transactionType),
-                    'periode_tahun' => $tahun,
-                    'periode_bulan' => $bulan,
+                    'periode_tahun' => $tahunCode,
+                    'periode_bulan' => $bulanCode,
                     'tipe_sumber' => $sourceType,
                     'ukuran_file' => (string)$fileSizeMb,
-                    'status' => 'DRAFT',
+                    'status' => 'PRIVATE',
                     'uploaded_by' => $userId,
                     'uploaded_at' => $now,
                     'released_by' => null,
@@ -189,9 +191,17 @@ class DbfIngestionService
                     $pelId = $matchedPort ? $matchedPort->pelabuhan_id : null;
 
                     $kabkotaId = null;
-                    $origCode = trim((string)($row['provorig'] ?? ''));
+                    $origCode = trim((string)($row['provorig'] ?? ($row['kabkota_code'] ?? '')));
                     if ($origCode !== '' && isset($masterKabkota[$origCode])) {
                         $kabkotaId = $masterKabkota[$origCode];
+                    }
+
+                    if (
+                        !isset($row['nilai_usd'], $row['berat_kg'])
+                        || !preg_match('/^-?\d+(\.\d+)?$/', (string) $row['nilai_usd'])
+                        || !preg_match('/^-?\d+(\.\d+)?$/', (string) $row['berat_kg'])
+                    ) {
+                        throw new Exception("Nilai transaksi atau berat netto kosong/tidak valid pada salah satu baris DBF.");
                     }
 
                     $nilaiStr = (string)$row['nilai_usd'];
@@ -208,8 +218,8 @@ class DbfIngestionService
                             'pelabuhan_id' => $pelId,
                             'jenis_transaksi' => ucfirst($transactionType),
                             'tipe_sumber' => 'distribusi',
-                            'bulan' => $bulan,
-                            'tahun' => $tahun,
+                            'bulan' => $bulanCode,
+                            'tahun' => $tahunCode,
                             'berat' => $beratStr,
                             'nilai' => $nilaiStr,
                             'created_at' => $now,
@@ -232,8 +242,8 @@ class DbfIngestionService
                             'nama_kppbc' => $row['nama_kppbc'] ?? null,
                             'jenis_transaksi' => ucfirst($transactionType),
                             'tipe_sumber' => 'neraca',
-                            'bulan' => $bulan,
-                            'tahun' => $tahun,
+                            'bulan' => $bulanCode,
+                            'tahun' => $tahunCode,
                             'berat' => $beratStr,
                             'nilai' => $nilaiStr,
                             'created_at' => $now,

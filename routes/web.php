@@ -9,7 +9,6 @@ use App\Http\Controllers\FilteringController;
 use App\Http\Controllers\AnalisisController;
 use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\CommentController;
-use App\Http\Controllers\ExportPptController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -43,6 +42,8 @@ Route::middleware('auth')->group(function () {
     // --- DASHBOARD UTAMA ---
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/dashboard/metrics', [DashboardController::class, 'metrics'])->name('dashboard.metrics');
+    Route::get('/dashboard/export/pdf', [DashboardController::class, 'exportPdf'])->name('dashboard.export.pdf');
+    Route::get('/dashboard/export/excel', [DashboardController::class, 'exportExcel'])->name('dashboard.export.excel');
 
     // Rute pendukung/alias & API data
     Route::get('/dashboard/data', [DashboardController::class, 'data'])->name('dashboard.data');
@@ -53,6 +54,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/upload-data', [UploadController::class, 'index'])->name('upload-data');
         Route::post('/upload-data/process', [UploadController::class, 'store'])->name('upload.process');
         Route::post('/upload-data/preview', [ExcelPreviewController::class, 'preview'])->name('upload.preview');
+        Route::get('/upload-data/check-batch-status', [UploadController::class, 'checkBatchStatus'])->name('upload.check-status');
 
         // --- UPLOAD & PREVIEW KHUSUS NERACA (Tahap 2R) ---
         Route::get('/neraca/upload', [\App\Http\Controllers\NeracaController::class, 'uploadView'])->name('neraca.upload');
@@ -60,18 +62,23 @@ Route::middleware('auth')->group(function () {
         Route::get('/neraca/upload/rows', [\App\Http\Controllers\NeracaController::class, 'paginatedPreview'])->name('neraca.upload.rows');
 
         // --- PENGELOLAAN BATCH & TRASH (Khusus Super Admin) ---
+        Route::post('/manajemen-data/bulk-delete', [UploadController::class, 'bulkDestroy'])->name('manajemen-data.bulk-delete');
         Route::post('/manajemen-data/{batchId}/toggle-release', [UploadController::class, 'toggleRelease'])->name('manajemen-data.toggle-release');
         Route::post('/manajemen-data/{batchId}/update', [UploadController::class, 'update'])->name('manajemen-data.update');
         Route::post('/manajemen-data/{batchId}/delete', [UploadController::class, 'destroy'])->name('manajemen-data.destroy');
         Route::get('/trash-data', [UploadController::class, 'trash'])->name('trash-data');
+        Route::post('/trash-data/bulk-restore', [UploadController::class, 'bulkRestore'])->name('trash-data.bulk-restore');
+        Route::post('/trash-data/bulk-force-delete', [UploadController::class, 'bulkForceDelete'])->name('trash-data.bulk-force-delete');
         Route::post('/manajemen-data/{batchId}/restore', [UploadController::class, 'restore'])->name('manajemen-data.restore');
         Route::post('/manajemen-data/{batchId}/force-delete', [UploadController::class, 'forceDelete'])->name('manajemen-data.force-delete');
     });
 
     // --- MODUL MANAJEMEN DATA & UNDUH EXCEL ---
-    // Halaman list manajemen data dan unduh Excel batch yang telah dirilis dapat diakses pengguna terautentikasi
+    // Halaman list manajemen data, detail batch, daftar batch Excel, dan unduh Excel transaksi batch
     Route::get('/manajemen-data', [UploadController::class, 'manajemen'])->name('manajemen-data');
-    Route::get('/manajemen-data/{batchId}/export', [UploadController::class, 'export'])->name('manajemen-data.export');
+    Route::get('/manajemen-data/export-list', [UploadController::class, 'exportBatchList'])->name('manajemen-data.export-list');
+    Route::get('/manajemen-data/{batchId}', [UploadController::class, 'show'])->whereNumber('batchId')->name('manajemen-data.show');
+    Route::get('/manajemen-data/{batchId}/export', [UploadController::class, 'export'])->whereNumber('batchId')->name('manajemen-data.export');
 
     // --- MODUL FILTERING DATA ---
     Route::get('/filtering-data', [FilteringController::class, 'index'])->name('filtering-data');
@@ -85,9 +92,6 @@ Route::middleware('auth')->group(function () {
     Route::get('/comments/batch/{batchId}', [CommentController::class, 'getByBatch'])->name('comments.batch');
     Route::post('/comments', [CommentController::class, 'store'])->name('comments.store');
     Route::delete('/comments/{commentId}', [CommentController::class, 'destroy'])->name('comments.destroy');
-
-    // --- EKSPOR POWERPOINT (BRS) ---
-    Route::get('/export/powerpoint/{batchId}', [ExportPptController::class, 'export'])->name('export.powerpoint');
 
     // --- DASHBOARD TERPADU SIDATEX (Single Dashboard Route & Sub-Sources) ---
     Route::get('/distribusi/dashboard', function (\Illuminate\Http\Request $request) {

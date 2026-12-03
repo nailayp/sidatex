@@ -4,6 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Services\StatisticsCalculationService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Reader\Exception as ReaderException;
 
@@ -21,7 +24,10 @@ class ExcelPreviewController extends Controller
      */
     public function preview(Request $request)
     {
-        $currentUser = \Illuminate\Support\Facades\Auth::user();
+        @set_time_limit(300);
+        @ini_set('memory_limit', '512M');
+
+        $currentUser = Auth::user();
         $isSuperAdmin = $currentUser && ($currentUser->role_id === 1 || ($currentUser->role && $currentUser->role->nama_role === 'Super Admin'));
 
         if (!$isSuperAdmin) {
@@ -105,12 +111,12 @@ class ExcelPreviewController extends Controller
                     $summariesQuery = \Illuminate\Support\Facades\DB::table('monthly_trade_summaries as mts')
                         ->where('mts.jenis_transaksi', $jenisCapitalized)
                         ->where('mts.tipe_sumber', 'distribusi')
-                        ->whereIn('mts.tahun', [$tahun, $tahun - 1])
+                        ->whereIn('mts.tahun', [sprintf('%04d', $tahun), sprintf('%04d', $tahun - 1)])
                         ->where(function ($q) {
-                            $q->where('mts.tahun', '<', 2026)
+                            $q->where('mts.tahun', '<', '2026')
                               ->orWhere(function ($q2) {
-                                  $q2->where('mts.tahun', 2026)
-                                     ->where('mts.bulan', '<', 7);
+                                  $q2->where('mts.tahun', '2026')
+                                     ->where('mts.bulan', '<', '07');
                               })
                               ->orWhere('mts.pelabuhan_key', '>', 0);
                         });
@@ -135,7 +141,7 @@ class ExcelPreviewController extends Controller
                         ->where('b.status', 'RILIS')
                         ->where('b.tipe_sumber', 'neraca')
                         ->where('t.jenis_transaksi', $jenisCapitalized)
-                        ->whereIn('t.tahun', [$tahun, $tahun - 1])
+                        ->whereIn('t.tahun', [sprintf('%04d', $tahun), sprintf('%04d', $tahun - 1)])
                         ->whereNotIn('t.batch_id', function ($query) {
                             $query->select('batch_id')->from('trash')->whereNull('restored_at');
                         })
@@ -354,10 +360,19 @@ class ExcelPreviewController extends Controller
                     'unmapped' => $unmapped,
                 ];
 
+                $previewToken = $this->stagePreviewFile(
+                    $file->getRealPath(),
+                    $file->getClientOriginalName(),
+                    'dbf',
+                    $sumberStr,
+                    $jenisStr
+                );
+
                 // Kembalikan format serasi untuk frontend SIDATEX dan API integration test
                 return response()->json([
                     'success' => true,
                     'format' => 'DBF',
+                    'preview_token' => $previewToken,
                     'sumber_data' => $sumberStr,
                     'jenis_data' => $request->input('jenis_data_final'),
                     'nama_file' => $file->getClientOriginalName(),
@@ -378,10 +393,16 @@ class ExcelPreviewController extends Controller
                         'baris_invalid' => $meta['baris_invalid'],
                         'total_nilai_usd' => (float)$kpi['total_nilai_usd'],
                         'total_berat_kg' => (float)$kpi['total_berat_kg'],
+                        'total_nilai_usd_exact' => $kpi['total_nilai_usd'],
+                        'total_berat_kg_exact' => $kpi['total_berat_kg'],
                         'total_nilai_juta_usd' => $kpi['total_nilai_juta_usd'],
                         'total_berat_ribu_ton' => $kpi['total_berat_ribu_ton'],
                         'migas_nilai_usd' => (float)$kpi['migas_nilai_usd'],
                         'non_migas_nilai_usd' => (float)$kpi['non_migas_nilai_usd'],
+                        'migas_nilai_usd_exact' => $kpi['migas_nilai_usd'],
+                        'non_migas_nilai_usd_exact' => $kpi['non_migas_nilai_usd'],
+                        'migas_berat_kg' => (float)($kpi['migas_berat_kg'] ?? 0),
+                        'non_migas_berat_kg' => (float)($kpi['non_migas_berat_kg'] ?? 0),
                         'ringkasan_error' => $meta['ringkasan_error'] ?? [],
                         'errors' => $detailedErrors,
                         'preview_sample' => $sampleRows,
@@ -512,46 +533,145 @@ class ExcelPreviewController extends Controller
                 ], 422);
             }
 
-            // Validasi keberadaan kode HS dan Kode Negara pada Master Data
-            $hsColKey = null;
-            $ngrColKey = null;
-            foreach ($headers as $colKey => $colHeader) {
-                if (in_array($colHeader, ['KODE HS', 'HS', 'HS_CODE', 'KODEHS'])) {
-                    $hsColKey = $colKey;
+            // Petakan kolom kunci untuk validasi master dan ringkasan pratinjau
+            $findCol = function (array $candidates) use ($headers): ?string {
+                foreach ($candidates as $cand) {
+                    foreach ($headers as $colKey => $colHeader) {
+                        if ($colHeader === $cand) {
+                            return $colKey;
+                        }
+                    }
                 }
-                if (in_array($colHeader, ['KODE_NGR', 'NEGARA', 'KODE_NEGARA', 'NGR'])) {
-                    $ngrColKey = $colKey;
-                }
-            }
+                return null;
+            };
 
-            // Ambil sampel data untuk diperiksa ke master
-            $masterHsList = \Illuminate\Support\Facades\DB::table('master_hs')->pluck('hs_code')->flip()->toArray();
-            $masterNgrList = \Illuminate\Support\Facades\DB::table('master_negara')->pluck('kode_negara')->flip()->toArray();
+            $hsColKey = $findCol(['KODE HS', 'HS', 'HS_CODE', 'KODEHS']);
+            $ngrColKey = $findCol(['KODE_NGR', 'NEGARA', 'KODE_NEGARA', 'NGR']);
+            $pelColKey = $findCol(['PELABUHAN', 'KODE_PELABUHAN', 'PORT']);
+            $nettoColKey = $findCol(['NETTO (KG)', 'BERAT', 'NETTO', 'WEIGHT']);
+            $nilaiColKey = $findCol(['FOB (US$)', 'CIF (US$)', 'NILAI', 'FOB', 'CIF', 'VAL', 'VALUE']);
+            $tahunColKey = $findCol(['TAHUN', 'THN', 'YEAR']);
+            $bulanColKey = $findCol(['BULAN', 'BLN', 'MONTH']);
+            $uraianColKey = $findCol(['URAIAN', 'KOMODITAS', 'COMMODITY', 'DESKRIPSI', 'HS_DESC']);
+
+            // Ambil data master untuk validasi 50 baris awal & label pratinjau
+            $masterHsRows = \Illuminate\Support\Facades\DB::table('master_hs')->select('hs_code', 'hs2_desc', 'comm_desc')->get();
+            $masterHsList = [];
+            $masterHsDesc = [];
+            foreach ($masterHsRows as $mh) {
+                $masterHsList[$mh->hs_code] = true;
+                $masterHsDesc[$mh->hs_code] = $mh->comm_desc ?: ($mh->hs2_desc ?: 'Komoditas Perdagangan');
+            }
+            $masterNegaraMap = \Illuminate\Support\Facades\DB::table('master_negara')->pluck('nama_negara', 'kode_negara')->toArray();
 
             $errorPreview = [];
             $rowCounter = 1;
-            foreach ($rows as $rIdx => $rData) {
-                if ($rIdx === 1) continue; // lewati header
-                $rowCounter++;
-                if ($rowCounter > 50) break; // cek 50 baris pertama untuk preview instan
+            $validExcelRows = 0;
+            $invalidExcelRows = 0;
+            $totalExcelNilai = '0.000000';
+            $totalExcelBerat = '0.000000';
+            $excelSampleRows = [];
+            $detectedTahun = null;
+            $detectedBulan = null;
+            $excelErrors = [];
 
-                if ($hsColKey && isset($rData[$hsColKey])) {
-                    $rawHs = preg_replace('/[^0-9]/', '', (string)$rData[$hsColKey]);
-                    $sub8 = substr($rawHs, 0, 8);
-                    $sub6 = substr($rawHs, 0, 6);
-                    if ($rawHs !== '' && !isset($masterHsList[$rawHs]) && !isset($masterHsList[$sub8]) && !isset($masterHsList[$sub6])) {
-                        $errorPreview[] = "Baris {$rowCounter}: Kode HS '{$rData[$hsColKey]}' tidak ditemukan pada Master HS. Periksa kembali kode pada file Excel atau pastikan Master HS sudah diperbarui.";
+            foreach ($rows as $rIdx => $rData) {
+                if ($rIdx === 1) {
+                    continue; // lewati header
+                }
+                if (implode('', array_map(fn ($v) => trim((string) $v), $rData)) === '') {
+                    continue; // lewati baris kosong penuh di spreadsheet
+                }
+                $rowCounter++;
+
+                if ($detectedTahun === null && $tahunColKey && isset($rData[$tahunColKey]) && is_numeric(trim((string) $rData[$tahunColKey]))) {
+                    $tInt = (int) trim((string) $rData[$tahunColKey]);
+                    $detectedTahun = ($tInt >= 20 && $tInt <= 29) ? (2000 + $tInt) : $tInt;
+                }
+                if ($detectedBulan === null && $bulanColKey && isset($rData[$bulanColKey]) && is_numeric(trim((string) $rData[$bulanColKey]))) {
+                    $detectedBulan = (int) trim((string) $rData[$bulanColKey]);
+                }
+
+                $rawHsCell = $hsColKey && isset($rData[$hsColKey]) ? trim((string) $rData[$hsColKey]) : '';
+                $rawNgrCell = $ngrColKey && isset($rData[$ngrColKey]) ? trim((string) $rData[$ngrColKey]) : '';
+                $hsNorm = $rawHsCell !== '' ? preg_replace('/[^0-9]/', '', $rawHsCell) : '';
+                $ngrPad = $rawNgrCell !== '' ? str_pad($rawNgrCell, 3, '0', STR_PAD_LEFT) : '';
+
+                // Validasi 50 baris pertama ke Master HS & Master Negara
+                if ($rowCounter <= 50) {
+                    if ($hsNorm !== '' && !isset($masterHsList[$hsNorm]) && !isset($masterHsList[substr($hsNorm, 0, 8)]) && !isset($masterHsList[substr($hsNorm, 0, 6)])) {
+                        $errorPreview[] = "Baris {$rowCounter}: Kode HS '{$rawHsCell}' tidak ditemukan pada Master HS. Periksa kembali kode pada file Excel atau pastikan Master HS sudah diperbarui.";
+                        break;
+                    }
+                    if ($rawNgrCell !== '' && !isset($masterNegaraMap[$rawNgrCell]) && !isset($masterNegaraMap[$ngrPad])) {
+                        $errorPreview[] = "Baris {$rowCounter}: Kode negara '{$rawNgrCell}' tidak ditemukan pada Master Negara.";
                         break;
                     }
                 }
 
-                if ($ngrColKey && isset($rData[$ngrColKey])) {
-                    $rawNgr = trim((string)$rData[$ngrColKey]);
-                    $rawNgrPad = str_pad($rawNgr, 3, '0', STR_PAD_LEFT);
-                    if ($rawNgr !== '' && !isset($masterNgrList[$rawNgr]) && !isset($masterNgrList[$rawNgrPad])) {
-                        $errorPreview[] = "Baris {$rowCounter}: Kode negara '{$rData[$ngrColKey]}' tidak ditemukan pada Master Negara.";
-                        break;
+                $nilaiRawCell = $nilaiColKey ? ($rData[$nilaiColKey] ?? null) : null;
+                $beratRawCell = $nettoColKey ? ($rData[$nettoColKey] ?? null) : null;
+                $nilaiParsed = \App\Services\DbfReaderService::parseSpreadsheetNumeric($nilaiRawCell === null ? null : (string) $nilaiRawCell, 6);
+                $beratParsed = \App\Services\DbfReaderService::parseSpreadsheetNumeric($beratRawCell === null ? null : (string) $beratRawCell, 6);
+
+                $rowErrs = [];
+                if ($nilaiParsed['status'] === 'null') {
+                    $rowErrs[] = 'Nilai transaksi kosong (null).';
+                } elseif ($nilaiParsed['status'] === 'invalid' || bccomp((string) $nilaiParsed['value'], '0', 6) < 0) {
+                    $nilaiParsed['status'] = 'invalid';
+                    $nilaiParsed['value'] = null;
+                    $rowErrs[] = "Nilai transaksi tidak valid ('" . ($nilaiParsed['raw'] ?? '') . "').";
+                }
+
+                if ($beratParsed['status'] === 'null') {
+                    $rowErrs[] = 'Berat netto kosong (null).';
+                } elseif ($beratParsed['status'] === 'invalid' || bccomp((string) $beratParsed['value'], '0', 6) < 0) {
+                    $beratParsed['status'] = 'invalid';
+                    $beratParsed['value'] = null;
+                    $rowErrs[] = "Berat netto tidak valid ('" . ($beratParsed['raw'] ?? '') . "').";
+                }
+
+                $isRowValid = empty($rowErrs);
+                if ($isRowValid) {
+                    $validExcelRows++;
+                    $totalExcelNilai = bcadd($totalExcelNilai, (string) $nilaiParsed['value'], 6);
+                    $totalExcelBerat = bcadd($totalExcelBerat, (string) $beratParsed['value'], 6);
+                } else {
+                    $invalidExcelRows++;
+                    if (count($excelErrors) < 30) {
+                        $excelErrors[] = [
+                            'baris' => $rowCounter - 1,
+                            'alasan' => implode('; ', $rowErrs),
+                        ];
                     }
+                }
+
+                if (count($excelSampleRows) < 15) {
+                    $hs8 = str_pad($hsNorm, 8, '0', STR_PAD_LEFT);
+                    $isMappedHs = isset($masterHsList[$hsNorm]) || isset($masterHsList[substr($hsNorm, 0, 8)]) || isset($masterHsList[substr($hsNorm, 0, 6)]);
+                    $komoditasLabel = ($uraianColKey && !empty($rData[$uraianColKey]))
+                        ? trim((string) $rData[$uraianColKey])
+                        : ($masterHsDesc[$hs8] ?? ($masterHsDesc[substr($hsNorm, 0, 8)] ?? 'Komoditas Perdagangan'));
+                    $negLabel = $masterNegaraMap[$rawNgrCell] ?? ($masterNegaraMap[$ngrPad] ?? ($rawNgrCell !== '' ? $rawNgrCell : '—'));
+                    $pelLabel = ($pelColKey && !empty($rData[$pelColKey])) ? trim((string) $rData[$pelColKey]) : '—';
+
+                    $excelSampleRows[] = [
+                        'baris' => $rowCounter - 1,
+                        'hs' => $rawHsCell !== '' ? $rawHsCell : '—',
+                        'komoditas' => $komoditasLabel,
+                        'mapping_status' => $isMappedHs ? 'mapped' : 'unmapped',
+                        'is_mapped' => $isMappedHs,
+                        'negara' => $negLabel,
+                        'pelabuhan' => $pelLabel,
+                        'nilai_usd' => $nilaiParsed['status'] === 'ok' ? $nilaiParsed['value'] : null,
+                        'berat_kg' => $beratParsed['status'] === 'ok' ? $beratParsed['value'] : null,
+                        'nilai_status' => $nilaiParsed['status'],
+                        'berat_status' => $beratParsed['status'],
+                        'nilai_raw' => $nilaiParsed['raw'],
+                        'berat_raw' => $beratParsed['raw'],
+                        'status' => $isRowValid ? 'VALID' : 'ERROR',
+                        'pesan' => implode('; ', $rowErrs),
+                    ];
                 }
             }
 
@@ -563,8 +683,11 @@ class ExcelPreviewController extends Controller
                 ], 422);
             }
 
-            // Hitung baris data, tidak termasuk header.
-            $jumlahBaris = max(count($rows) - 1, 0);
+            // Hitung baris data non-kosong yang benar-benar diproses.
+            $jumlahBaris = $validExcelRows + $invalidExcelRows;
+            $sumberExcel = strtolower($request->input('sumber_data_final', 'distribusi')) ?: 'distribusi';
+            $totalNilaiJuta = round((float) bcdiv($totalExcelNilai, '1000000', 6), 2);
+            $totalBeratRibu = round((float) bcdiv($totalExcelBerat, '1000000', 6), 2);
 
             // Ambil beberapa baris pertama untuk ditampilkan sebagai pratinjau.
             $dataPreview = array_slice(array_values($rows), 1, 10);
@@ -573,15 +696,16 @@ class ExcelPreviewController extends Controller
             $historicalMonthly = [];
             $currentYear = (int)date('Y');
             $histYears = [$currentYear, $currentYear - 1, $currentYear - 2];
+            $histYearCodes = array_map(fn ($yr) => sprintf('%04d', $yr), $histYears);
             $histRecordsQuery = \Illuminate\Support\Facades\DB::table('monthly_trade_summaries as mts')
                 ->where('mts.jenis_transaksi', ucfirst(strtolower($jenisData)))
                 ->where('mts.tipe_sumber', 'distribusi')
-                ->whereIn('mts.tahun', $histYears)
+                ->whereIn('mts.tahun', $histYearCodes)
                 ->where(function ($q) {
-                    $q->where('mts.tahun', '<', 2026)
+                    $q->where('mts.tahun', '<', '2026')
                       ->orWhere(function ($q2) {
-                          $q2->where('mts.tahun', 2026)
-                             ->where('mts.bulan', '<', 7);
+                          $q2->where('mts.tahun', '2026')
+                             ->where('mts.bulan', '<', '07');
                       })
                       ->orWhere('mts.pelabuhan_key', '>', 0);
                 });
@@ -601,14 +725,48 @@ class ExcelPreviewController extends Controller
 
             $spreadsheet->disconnectWorksheets();
 
+            $excelExt = in_array($ext, ['xlsx', 'xls'], true) ? $ext : 'xlsx';
+            $previewToken = $this->stagePreviewFile(
+                $file->getRealPath(),
+                $file->getClientOriginalName(),
+                $excelExt,
+                $sumberExcel,
+                strtolower($jenisData)
+            );
+
             return response()->json([
                 'success' => true,
+                'format' => 'EXCEL',
+                'preview_token' => $previewToken,
+                'sumber_data' => $sumberExcel,
                 'jenis_data' => $jenisData,
                 'nama_file' => $file->getClientOriginalName(),
                 'nama_sheet' => $namaSheetDitemukan ?? $jenisData,
+                'tahun' => $detectedTahun,
+                'bulan' => $detectedBulan,
                 'jumlah_baris' => $jumlahBaris,
+                'total_nilai' => $totalNilaiJuta,
+                'total_berat' => $totalBeratRibu,
                 'kolom' => array_values($headerTersedia),
                 'data_preview' => $dataPreview,
+                'data' => [
+                    'nama_file' => $file->getClientOriginalName(),
+                    'sumber_data' => $sumberExcel,
+                    'jenis_transaksi' => strtolower($jenisData),
+                    'tahun' => $detectedTahun,
+                    'bulan' => $detectedBulan,
+                    'total_baris' => $jumlahBaris,
+                    'baris_valid' => $validExcelRows,
+                    'baris_invalid' => $invalidExcelRows,
+                    'total_nilai_usd' => (float) $totalExcelNilai,
+                    'total_berat_kg' => (float) $totalExcelBerat,
+                    'total_nilai_usd_exact' => $totalExcelNilai,
+                    'total_berat_kg_exact' => $totalExcelBerat,
+                    'total_nilai_juta_usd' => $totalNilaiJuta,
+                    'total_berat_ribu_ton' => $totalBeratRibu,
+                    'errors' => $excelErrors,
+                    'preview_sample' => $excelSampleRows,
+                ],
                 'historical_monthly' => $historicalMonthly,
                 'message' => 'Struktur file Excel berhasil diperiksa.',
             ]);
@@ -624,6 +782,58 @@ class ExcelPreviewController extends Controller
                 'success' => false,
                 'message' => 'Terjadi kesalahan saat membaca file Excel.',
             ], 500);
+        }
+    }
+
+    /**
+     * Menyimpan salinan berkas hasil preview ke staging terisolasi agar tahap simpan
+     * tidak gagal bila berkas asli dibuka/dikunci aplikasi lain (mis. DBF Viewer).
+     */
+    private function stagePreviewFile(
+        string $realPath,
+        string $originalName,
+        string $ext,
+        string $sumberData,
+        string $jenisData
+    ): ?string {
+        try {
+            $disk = Storage::disk('local');
+            $existingTokens = session('upload_preview_tokens', []);
+            $cutoff = time() - 7200;
+
+            foreach ($existingTokens as $oldToken => $meta) {
+                if (($meta['created_at'] ?? 0) < $cutoff) {
+                    if (!empty($meta['relative_path']) && $disk->exists($meta['relative_path'])) {
+                        $disk->delete($meta['relative_path']);
+                    }
+                    unset($existingTokens[$oldToken]);
+                }
+            }
+
+            $token = (string) Str::uuid();
+            $safeExt = preg_replace('/[^a-z0-9]/', '', strtolower($ext)) ?: 'bin';
+            $relativePath = "temp_staging/preview_{$token}.{$safeExt}";
+            $contents = @file_get_contents($realPath);
+            if ($contents === false) {
+                return null;
+            }
+
+            $disk->put($relativePath, $contents);
+            $existingTokens[$token] = [
+                'relative_path' => $relativePath,
+                'original_name' => basename($originalName),
+                'ext' => $safeExt,
+                'sumber_data' => strtolower($sumberData),
+                'jenis_data' => strtolower($jenisData),
+                'size_bytes' => strlen($contents),
+                'user_id' => Auth::id(),
+                'created_at' => time(),
+            ];
+            session(['upload_preview_tokens' => $existingTokens]);
+
+            return $token;
+        } catch (\Throwable $e) {
+            return null;
         }
     }
 }

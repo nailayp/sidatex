@@ -21,10 +21,12 @@ class CommentController extends Controller
         $isSuperAdmin = ($roleId === 1);
         $isViewerEksekutif = ($roleId === 3);
 
-        if ($requireWrite && !$isSuperAdmin && !$isViewerEksekutif) {
+        // Pegawai BPS (Role 2) maupun role lain di luar Super Admin & Viewer Eksekutif
+        // tidak diperbolehkan melihat, menambahkan, maupun menghapus catatan/komentar.
+        if (!$isSuperAdmin && !$isViewerEksekutif) {
             return [null, response()->json([
                 'success' => false,
-                'message' => 'Akses ditolak. Hanya Super Admin dan Viewer Eksekutif yang dapat menambahkan komentar.',
+                'message' => 'Akses ditolak. Fitur catatan verifikasi hanya tersedia untuk Super Admin dan Viewer Eksekutif.',
             ], 403)];
         }
 
@@ -54,22 +56,10 @@ class CommentController extends Controller
             return [$batch, null];
         }
 
-        if ($isViewerEksekutif) {
-            if (!in_array($status, ['RILIS', 'PRIVATE'], true)) {
-                return [null, response()->json([
-                    'success' => false,
-                    'message' => 'Akses ditolak. Viewer Eksekutif tidak dapat mengakses batch berstatus DRAFT.',
-                ], 403)];
-            }
-
-            return [$batch, null];
-        }
-
-        // Pegawai BPS (Role 2): hanya baca pada batch berstatus RILIS
-        if ($status !== 'RILIS') {
+        if (!in_array($status, ['RILIS', 'PRIVATE'], true)) {
             return [null, response()->json([
                 'success' => false,
-                'message' => 'Akses ditolak. Anda hanya berwenang melihat komentar pada batch berstatus RILIS.',
+                'message' => 'Akses ditolak. Viewer Eksekutif hanya dapat mengakses batch berstatus RILIS atau PRIVATE.',
             ], 403)];
         }
 
@@ -194,13 +184,22 @@ class CommentController extends Controller
             return response()->json(['success' => false, 'message' => 'Silakan login terlebih dahulu.'], 401);
         }
 
+        $isSuperAdmin = ((int) $currentUser->role_id === 1);
+        $isViewerEksekutif = ((int) $currentUser->role_id === 3);
+
+        if (!$isSuperAdmin && !$isViewerEksekutif) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Akses ditolak. Anda tidak berwenang menghapus komentar.',
+            ], 403);
+        }
+
         $comment = DB::table('comments')->where('comment_id', (int) $commentId)->first();
 
         if (!$comment) {
             return response()->json(['success' => false, 'message' => 'Komentar tidak ditemukan.'], 404);
         }
 
-        $isSuperAdmin = ((int) $currentUser->role_id === 1);
         $isOwner = ((int) $comment->user_id === (int) $currentUser->id);
 
         if (!$isSuperAdmin && !$isOwner) {
