@@ -58,6 +58,8 @@ class ComprehensiveAuditAndSecurityTest extends TestCase
 
         $tahun = 2091;
         $bulan = 2;
+        $tahunCode = '2091';
+        $bulanCode = '02';
         $jenisTransaksi = 'Ekspor';
         $tipeSumber = 'distribusi';
 
@@ -67,8 +69,8 @@ class ComprehensiveAuditAndSecurityTest extends TestCase
                 'nama_file' => 'sentinel_active_2091_02.dbf',
                 'jenis_data' => $jenisTransaksi,
                 'tipe_sumber' => $tipeSumber,
-                'periode_tahun' => $tahun,
-                'periode_bulan' => $bulan,
+                'periode_tahun' => $tahunCode,
+                'periode_bulan' => $bulanCode,
                 'ukuran_file' => '0.10',
                 'status' => 'RILIS',
                 'uploaded_by' => 1,
@@ -83,8 +85,8 @@ class ComprehensiveAuditAndSecurityTest extends TestCase
                 'nama_file' => 'sentinel_trashed_2091_02.dbf',
                 'jenis_data' => $jenisTransaksi,
                 'tipe_sumber' => $tipeSumber,
-                'periode_tahun' => $tahun,
-                'periode_bulan' => $bulan,
+                'periode_tahun' => $tahunCode,
+                'periode_bulan' => $bulanCode,
                 'ukuran_file' => '0.10',
                 'status' => 'RILIS',
                 'uploaded_by' => 1,
@@ -105,8 +107,8 @@ class ComprehensiveAuditAndSecurityTest extends TestCase
                     'provorig' => '1401',
                     'jenis_transaksi' => $jenisTransaksi,
                     'tipe_sumber' => $tipeSumber,
-                    'bulan' => $bulan,
-                    'tahun' => $tahun,
+                    'bulan' => $bulanCode,
+                    'tahun' => $tahunCode,
                     'berat' => '2500.000000',
                     'nilai' => '150000.123456',
                     'created_at' => now(),
@@ -121,8 +123,8 @@ class ComprehensiveAuditAndSecurityTest extends TestCase
                     'provorig' => '1401',
                     'jenis_transaksi' => $jenisTransaksi,
                     'tipe_sumber' => $tipeSumber,
-                    'bulan' => $bulan,
-                    'tahun' => $tahun,
+                    'bulan' => $bulanCode,
+                    'tahun' => $tahunCode,
                     'berat' => '9999.000000',
                     'nilai' => '888888.654321',
                     'created_at' => now(),
@@ -145,14 +147,14 @@ class ComprehensiveAuditAndSecurityTest extends TestCase
             // Nilai transaksi aktif periode tersebut harus sama persis dengan total agregasi periode terkait
             $expectedTotalNilai = (string) DB::table('distribusi_transactions')
                 ->where('batch_id', $activeBatchId)
-                ->where('tahun', $tahun)
-                ->where('bulan', $bulan)
+                ->where('tahun', $tahunCode)
+                ->where('bulan', $bulanCode)
                 ->where('jenis_transaksi', $jenisTransaksi)
                 ->sum('nilai');
 
             $actualTotalNilai = (string) DB::table('monthly_trade_summaries')
-                ->where('tahun', $tahun)
-                ->where('bulan', $bulan)
+                ->where('tahun', $tahunCode)
+                ->where('bulan', $bulanCode)
                 ->where('jenis_transaksi', $jenisTransaksi)
                 ->where('tipe_sumber', $tipeSumber)
                 ->sum('total_nilai');
@@ -180,14 +182,13 @@ class ComprehensiveAuditAndSecurityTest extends TestCase
         $response->assertSee('Log Aktivitas Sistem');
     }
 
-    public function test_pegawai_can_access_activity_logs(): void
+    public function test_pegawai_is_blocked_from_activity_logs(): void
     {
         $pegawai = User::where('role_id', 2)->first();
         $this->assertNotNull($pegawai);
 
         $response = $this->actingAs($pegawai)->get(route('activity-logs'));
-        $response->assertStatus(200);
-        $response->assertSee('Log Aktivitas Sistem');
+        $response->assertStatus(403);
     }
 
     public function test_viewer_eksekutif_is_blocked_from_activity_logs(): void

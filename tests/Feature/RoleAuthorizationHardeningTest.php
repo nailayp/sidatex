@@ -89,8 +89,13 @@ class RoleAuthorizationHardeningTest extends TestCase
         $resLogs = $this->actingAs($viewer)->get(route('activity-logs'));
         $this->assertTrue(in_array($resLogs->getStatusCode(), [302, 403]));
 
-        $resPptx = $this->actingAs($viewer)->get(route('export.powerpoint', ['batchId' => 9999]));
-        $resPptx->assertStatus(403);
+        $resToggle = $this->actingAs($viewer)->postJson(route('manajemen-data.toggle-release', ['batchId' => 9999]));
+        $resToggle->assertStatus(403);
+
+        $resBulkDel = $this->actingAs($viewer)->postJson(route('manajemen-data.bulk-delete'), ['batch_ids' => [9999]]);
+        $resBulkDel->assertStatus(403);
+
+        $this->actingAs($viewer)->get('/export/powerpoint/9999')->assertStatus(404);
     }
 
     /**

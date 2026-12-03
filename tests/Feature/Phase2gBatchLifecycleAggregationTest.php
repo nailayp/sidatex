@@ -43,8 +43,8 @@ class Phase2gBatchLifecycleAggregationTest extends TestCase
             'nama_file' => 'sentinel_toggle_dist_2094_01.dbf',
             'jenis_data' => 'Ekspor',
             'tipe_sumber' => 'distribusi',
-            'periode_tahun' => 2094,
-            'periode_bulan' => 1,
+            'periode_tahun' => '2094',
+            'periode_bulan' => '01',
             'ukuran_file' => '0.15',
             'status' => 'PRIVATE',
             'uploaded_by' => $superAdmin->id,
@@ -65,8 +65,8 @@ class Phase2gBatchLifecycleAggregationTest extends TestCase
             'provorig' => '1401',
             'jenis_transaksi' => 'Ekspor',
             'tipe_sumber' => 'distribusi',
-            'bulan' => 1,
-            'tahun' => 2094,
+            'bulan' => '01',
+            'tahun' => '2094',
             'berat' => '500.250000',
             'nilai' => '25000.750000',
             'created_at' => now(),
@@ -78,7 +78,7 @@ class Phase2gBatchLifecycleAggregationTest extends TestCase
         // Sebelum rilis: Tier-1 & Tier-2 PRIVATE, Origin Mart 0 baris (khusus RILIS)
         $this->assertSame('PRIVATE', DB::table('monthly_trade_summaries')->where('batch_id', $batchId)->value('status_visibilitas'));
         $this->assertSame('PRIVATE', DB::table('brs_indicator_summaries')->where('batch_id', $batchId)->value('status_visibilitas'));
-        $this->assertSame(0, DB::table('monthly_origin_trade_summaries')->where('tahun', 2094)->where('bulan', 1)->count());
+        $this->assertSame(0, DB::table('monthly_origin_trade_summaries')->where('tahun', '2094')->where('bulan', '01')->count());
 
         // Toggle PRIVATE -> RILIS
         $resRelease = $this->actingAs($superAdmin)->postJson("/manajemen-data/{$batchId}/toggle-release");
@@ -94,7 +94,7 @@ class Phase2gBatchLifecycleAggregationTest extends TestCase
             0,
             DB::table('brs_indicator_summaries')->where('batch_id', $batchId)->where('status_visibilitas', '!=', 'RILIS')->count()
         );
-        $this->assertGreaterThan(0, DB::table('monthly_origin_trade_summaries')->where('tahun', 2094)->where('bulan', 1)->count());
+        $this->assertGreaterThan(0, DB::table('monthly_origin_trade_summaries')->where('tahun', '2094')->where('bulan', '01')->count());
 
         // Toggle RILIS -> PRIVATE
         $resRetract = $this->actingAs($superAdmin)->postJson("/manajemen-data/{$batchId}/toggle-release");
@@ -126,8 +126,8 @@ class Phase2gBatchLifecycleAggregationTest extends TestCase
             'nama_file' => 'sentinel_dist_iso_2094_02.dbf',
             'jenis_data' => 'Ekspor',
             'tipe_sumber' => 'distribusi',
-            'periode_tahun' => 2094,
-            'periode_bulan' => 2,
+            'periode_tahun' => '2094',
+            'periode_bulan' => '02',
             'ukuran_file' => '0.10',
             'status' => 'RILIS',
             'uploaded_by' => $superAdmin->id,
@@ -148,8 +148,8 @@ class Phase2gBatchLifecycleAggregationTest extends TestCase
             'provorig' => '1402',
             'jenis_transaksi' => 'Ekspor',
             'tipe_sumber' => 'distribusi',
-            'bulan' => 2,
-            'tahun' => 2094,
+            'bulan' => '02',
+            'tahun' => '2094',
             'berat' => '900.000000',
             'nilai' => '90000.000000',
             'created_at' => now(),
@@ -161,8 +161,8 @@ class Phase2gBatchLifecycleAggregationTest extends TestCase
             'nama_file' => 'sentinel_neraca_iso_2094_02.dbf',
             'jenis_data' => 'Ekspor',
             'tipe_sumber' => 'neraca',
-            'periode_tahun' => 2094,
-            'periode_bulan' => 2,
+            'periode_tahun' => '2094',
+            'periode_bulan' => '02',
             'ukuran_file' => '0.10',
             'status' => 'RILIS',
             'uploaded_by' => $superAdmin->id,
@@ -185,8 +185,8 @@ class Phase2gBatchLifecycleAggregationTest extends TestCase
                 'pelabuhan_id' => null,
                 'jenis_transaksi' => 'Ekspor',
                 'tipe_sumber' => 'neraca',
-                'bulan' => 2,
-                'tahun' => 2094,
+                'bulan' => '02',
+                'tahun' => '2094',
                 'berat' => '400.123456',
                 'nilai' => '45000.654321',
                 'created_at' => now(),
@@ -202,8 +202,8 @@ class Phase2gBatchLifecycleAggregationTest extends TestCase
                 'pelabuhan_id' => null,
                 'jenis_transaksi' => 'Ekspor',
                 'tipe_sumber' => 'neraca',
-                'bulan' => 2,
-                'tahun' => 2094,
+                'bulan' => '02',
+                'tahun' => '2094',
                 'berat' => '100.000000',
                 'nilai' => '5000.000000',
                 'created_at' => now(),
@@ -215,7 +215,7 @@ class Phase2gBatchLifecycleAggregationTest extends TestCase
         $aggService->aggregateBatch($distBatchId, 'RILIS');
         $aggService->aggregateBatch($neracaBatchId, 'RILIS');
 
-        $originCountBefore = DB::table('monthly_origin_trade_summaries')->where('tahun', 2094)->where('bulan', 2)->count();
+        $originCountBefore = DB::table('monthly_origin_trade_summaries')->where('tahun', '2094')->where('bulan', '02')->count();
         $this->assertGreaterThan(0, $originCountBefore);
 
         // Destroy Neraca -> mart Neraca terhapus, snapshot akurat = 2, Origin Mart Distribusi UTUH
@@ -229,7 +229,7 @@ class Phase2gBatchLifecycleAggregationTest extends TestCase
 
         $this->assertSame(0, DB::table('monthly_trade_summaries')->where('batch_id', $neracaBatchId)->count());
         $this->assertSame(0, DB::table('brs_indicator_summaries')->where('batch_id', $neracaBatchId)->count());
-        $this->assertSame($originCountBefore, DB::table('monthly_origin_trade_summaries')->where('tahun', 2094)->where('bulan', 2)->count());
+        $this->assertSame($originCountBefore, DB::table('monthly_origin_trade_summaries')->where('tahun', '2094')->where('bulan', '02')->count());
         $this->assertGreaterThan(0, DB::table('monthly_trade_summaries')->where('batch_id', $distBatchId)->count());
 
         // Double-trash harus mengembalikan 409 Conflict
@@ -240,8 +240,8 @@ class Phase2gBatchLifecycleAggregationTest extends TestCase
             'nama_file' => 'sentinel_conflict_neraca_2094_02.dbf',
             'jenis_data' => 'Ekspor',
             'tipe_sumber' => 'neraca',
-            'periode_tahun' => 2094,
-            'periode_bulan' => 2,
+            'periode_tahun' => '2094',
+            'periode_bulan' => '02',
             'ukuran_file' => '0.10',
             'status' => 'PRIVATE',
             'uploaded_by' => $superAdmin->id,
@@ -266,7 +266,7 @@ class Phase2gBatchLifecycleAggregationTest extends TestCase
 
         $this->assertSame(0, bccomp('50000.654321', $restoredTier1Sum, 6));
         $this->assertSame(0, bccomp('50000.654321', $restoredTier2Total, 6));
-        $this->assertSame($originCountBefore, DB::table('monthly_origin_trade_summaries')->where('tahun', 2094)->where('bulan', 2)->count());
+        $this->assertSame($originCountBefore, DB::table('monthly_origin_trade_summaries')->where('tahun', '2094')->where('bulan', '02')->count());
     }
 
     public function test_update_jenis_and_force_delete_sync_neraca_transactions_and_purge_all_tiers(): void
@@ -283,8 +283,8 @@ class Phase2gBatchLifecycleAggregationTest extends TestCase
             'nama_file' => 'sentinel_update_neraca_2094_03.dbf',
             'jenis_data' => 'Ekspor',
             'tipe_sumber' => 'neraca',
-            'periode_tahun' => 2094,
-            'periode_bulan' => 3,
+            'periode_tahun' => '2094',
+            'periode_bulan' => '03',
             'ukuran_file' => '0.10',
             'status' => 'PRIVATE',
             'uploaded_by' => $superAdmin->id,
@@ -304,8 +304,8 @@ class Phase2gBatchLifecycleAggregationTest extends TestCase
             'pelabuhan_id' => null,
             'jenis_transaksi' => 'Ekspor',
             'tipe_sumber' => 'neraca',
-            'bulan' => 3,
-            'tahun' => 2094,
+            'bulan' => '03',
+            'tahun' => '2094',
             'berat' => '321.000000',
             'nilai' => '12345.000000',
             'created_at' => now(),
@@ -375,8 +375,8 @@ class Phase2gBatchLifecycleAggregationTest extends TestCase
                 'provorig' => '1401',
                 'jenis_transaksi' => 'Ekspor',
                 'tipe_sumber' => 'distribusi',
-                'bulan' => 1,
-                'tahun' => 2095,
+                'bulan' => '01',
+                'tahun' => '2095',
                 'berat' => '111.000001',
                 'nilai' => '1000.111111',
                 'created_at' => now(),
@@ -391,8 +391,8 @@ class Phase2gBatchLifecycleAggregationTest extends TestCase
                 'provorig' => '1401',
                 'jenis_transaksi' => 'Ekspor',
                 'tipe_sumber' => 'distribusi',
-                'bulan' => 2,
-                'tahun' => 2095,
+                'bulan' => '02',
+                'tahun' => '2095',
                 'berat' => '222.000002',
                 'nilai' => '2000.222222',
                 'created_at' => now(),
@@ -406,13 +406,13 @@ class Phase2gBatchLifecycleAggregationTest extends TestCase
         $this->assertSame('3000.333333', $res['total_nilai_usd']);
         $this->assertSame(
             '1000.111111',
-            bcadd((string) DB::table('monthly_trade_summaries')->where('batch_id', $multiBatchId)->where('tahun', 2095)->where('bulan', 1)->sum('total_nilai'), '0', 6)
+            bcadd((string) DB::table('monthly_trade_summaries')->where('batch_id', $multiBatchId)->where('tahun', '2095')->where('bulan', '01')->sum('total_nilai'), '0', 6)
         );
         $this->assertSame(
             '2000.222222',
-            bcadd((string) DB::table('monthly_trade_summaries')->where('batch_id', $multiBatchId)->where('tahun', 2095)->where('bulan', 2)->sum('total_nilai'), '0', 6)
+            bcadd((string) DB::table('monthly_trade_summaries')->where('batch_id', $multiBatchId)->where('tahun', '2095')->where('bulan', '02')->sum('total_nilai'), '0', 6)
         );
-        $this->assertSame(0, DB::table('monthly_trade_summaries')->where('batch_id', $multiBatchId)->where('tahun', 0)->count());
+        $this->assertSame(0, DB::table('monthly_trade_summaries')->where('batch_id', $multiBatchId)->where('tahun', '0000')->count());
 
         $aggService->removeBatchAggregation($multiBatchId);
         $this->assertSame(0, DB::table('monthly_trade_summaries')->where('batch_id', $multiBatchId)->count());
@@ -439,8 +439,8 @@ class Phase2gBatchLifecycleAggregationTest extends TestCase
             'nama_file' => 'sentinel_update_origin_2094_04.dbf',
             'jenis_data' => 'Ekspor',
             'tipe_sumber' => 'distribusi',
-            'periode_tahun' => 2094,
-            'periode_bulan' => 4,
+            'periode_tahun' => '2094',
+            'periode_bulan' => '04',
             'ukuran_file' => '0.10',
             'status' => 'RILIS',
             'uploaded_by' => $superAdmin->id,
@@ -461,8 +461,8 @@ class Phase2gBatchLifecycleAggregationTest extends TestCase
             'provorig' => '1401',
             'jenis_transaksi' => 'Ekspor',
             'tipe_sumber' => 'distribusi',
-            'bulan' => 4,
-            'tahun' => 2094,
+            'bulan' => '04',
+            'tahun' => '2094',
             'berat' => '750.123456',
             'nilai' => '33333.654321',
             'created_at' => now(),
@@ -473,11 +473,11 @@ class Phase2gBatchLifecycleAggregationTest extends TestCase
 
         $this->assertGreaterThan(
             0,
-            DB::table('monthly_origin_trade_summaries')->where('tahun', 2094)->where('bulan', 4)->where('jenis_transaksi', 'ekspor')->count()
+            DB::table('monthly_origin_trade_summaries')->where('tahun', '2094')->where('bulan', '04')->where('jenis_transaksi', 'ekspor')->count()
         );
         $this->assertSame(
             0,
-            DB::table('monthly_origin_trade_summaries')->where('tahun', 2094)->where('bulan', 4)->where('jenis_transaksi', 'impor')->count()
+            DB::table('monthly_origin_trade_summaries')->where('tahun', '2094')->where('bulan', '04')->where('jenis_transaksi', 'impor')->count()
         );
 
         // Ubah jenis_data Ekspor -> Impor pada batch RILIS Distribusi
@@ -489,12 +489,12 @@ class Phase2gBatchLifecycleAggregationTest extends TestCase
         // Origin summary 'ekspor' lama harus 0 (tidak boleh tersisa), dan 'impor' baru terisi presisi 6 desimal
         $this->assertSame(
             0,
-            DB::table('monthly_origin_trade_summaries')->where('tahun', 2094)->where('bulan', 4)->where('jenis_transaksi', 'ekspor')->count(),
+            DB::table('monthly_origin_trade_summaries')->where('tahun', '2094')->where('bulan', '04')->where('jenis_transaksi', 'ekspor')->count(),
             'Baris monthly_origin_trade_summaries jenis lama (ekspor) wajib bersih tuntas saat update jenis_data.'
         );
         $imporOriginSum = (string) DB::table('monthly_origin_trade_summaries')
-            ->where('tahun', 2094)
-            ->where('bulan', 4)
+            ->where('tahun', '2094')
+            ->where('bulan', '04')
             ->where('jenis_transaksi', 'impor')
             ->sum('total_nilai');
         $this->assertSame(0, bccomp('33333.654321', $imporOriginSum, 6));
@@ -516,8 +516,8 @@ class Phase2gBatchLifecycleAggregationTest extends TestCase
             'nama_file' => 'sentinel_col_ekspor_2094_05.dbf',
             'jenis_data' => 'Ekspor',
             'tipe_sumber' => 'distribusi',
-            'periode_tahun' => 2094,
-            'periode_bulan' => 5,
+            'periode_tahun' => '2094',
+            'periode_bulan' => '05',
             'ukuran_file' => '0.10',
             'status' => 'RILIS',
             'uploaded_by' => $superAdmin->id,
@@ -533,8 +533,8 @@ class Phase2gBatchLifecycleAggregationTest extends TestCase
             'nama_file' => 'sentinel_col_impor_2094_05.dbf',
             'jenis_data' => 'Impor',
             'tipe_sumber' => 'distribusi',
-            'periode_tahun' => 2094,
-            'periode_bulan' => 5,
+            'periode_tahun' => '2094',
+            'periode_bulan' => '05',
             'ukuran_file' => '0.10',
             'status' => 'RILIS',
             'uploaded_by' => $superAdmin->id,
@@ -556,8 +556,8 @@ class Phase2gBatchLifecycleAggregationTest extends TestCase
                 'provorig' => '1401',
                 'jenis_transaksi' => 'Ekspor',
                 'tipe_sumber' => 'distribusi',
-                'bulan' => 5,
-                'tahun' => 2094,
+                'bulan' => '05',
+                'tahun' => '2094',
                 'berat' => '100.000000',
                 'nilai' => '10000.000000',
                 'created_at' => now(),
@@ -572,8 +572,8 @@ class Phase2gBatchLifecycleAggregationTest extends TestCase
                 'provorig' => '1401',
                 'jenis_transaksi' => 'Impor',
                 'tipe_sumber' => 'distribusi',
-                'bulan' => 5,
-                'tahun' => 2094,
+                'bulan' => '05',
+                'tahun' => '2094',
                 'berat' => '200.000000',
                 'nilai' => '20000.000000',
                 'created_at' => now(),

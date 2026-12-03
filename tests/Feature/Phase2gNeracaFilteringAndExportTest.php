@@ -4,8 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Services\FastExcelExporter;
-use App\Services\PowerPointExportService;
+use App\Support\ExportTempDirectory;
 use Illuminate\Support\Facades\DB;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -57,8 +59,8 @@ class Phase2gNeracaFilteringAndExportTest extends TestCase
             'nama_file' => 'sentinel_filter_dist_2093.dbf',
             'jenis_data' => 'Ekspor',
             'tipe_sumber' => 'distribusi',
-            'periode_tahun' => 2093,
-            'periode_bulan' => 1,
+            'periode_tahun' => '2093',
+            'periode_bulan' => '01',
             'ukuran_file' => '0.10',
             'status' => 'RILIS',
             'uploaded_by' => $superAdmin->id,
@@ -78,8 +80,8 @@ class Phase2gNeracaFilteringAndExportTest extends TestCase
             'pelabuhan_id' => $pelabuhan->pelabuhan_id,
             'jenis_transaksi' => 'Ekspor',
             'tipe_sumber' => 'distribusi',
-            'bulan' => 1,
-            'tahun' => 2093,
+            'bulan' => '01',
+            'tahun' => '2093',
             'berat' => '1000.000000',
             'nilai' => '55555.000000',
             'created_at' => now(),
@@ -91,8 +93,8 @@ class Phase2gNeracaFilteringAndExportTest extends TestCase
             'nama_file' => 'sentinel_filter_neraca_rilis_2093.dbf',
             'jenis_data' => 'Ekspor',
             'tipe_sumber' => 'neraca',
-            'periode_tahun' => 2093,
-            'periode_bulan' => 1,
+            'periode_tahun' => '2093',
+            'periode_bulan' => '01',
             'ukuran_file' => '0.10',
             'status' => 'RILIS',
             'uploaded_by' => $superAdmin->id,
@@ -116,8 +118,8 @@ class Phase2gNeracaFilteringAndExportTest extends TestCase
                 'pelabuhan_id' => $pelabuhan->pelabuhan_id,
                 'jenis_transaksi' => 'Ekspor',
                 'tipe_sumber' => 'neraca',
-                'bulan' => 1,
-                'tahun' => 2093,
+                'bulan' => '01',
+                'tahun' => '2093',
                 'berat' => '200.123456',
                 'nilai' => '10000.123456',
                 'created_at' => now(),
@@ -134,8 +136,8 @@ class Phase2gNeracaFilteringAndExportTest extends TestCase
                 'pelabuhan_id' => null,
                 'jenis_transaksi' => 'Ekspor',
                 'tipe_sumber' => 'neraca',
-                'bulan' => 1,
-                'tahun' => 2093,
+                'bulan' => '01',
+                'tahun' => '2093',
                 'berat' => '50.000000',
                 'nilai' => '2500.500000',
                 'created_at' => now(),
@@ -148,8 +150,8 @@ class Phase2gNeracaFilteringAndExportTest extends TestCase
             'nama_file' => 'sentinel_filter_neraca_private_2093.dbf',
             'jenis_data' => 'Ekspor',
             'tipe_sumber' => 'neraca',
-            'periode_tahun' => 2093,
-            'periode_bulan' => 1,
+            'periode_tahun' => '2093',
+            'periode_bulan' => '01',
             'ukuran_file' => '0.10',
             'status' => 'PRIVATE',
             'uploaded_by' => $superAdmin->id,
@@ -171,8 +173,8 @@ class Phase2gNeracaFilteringAndExportTest extends TestCase
             'pelabuhan_id' => null,
             'jenis_transaksi' => 'Ekspor',
             'tipe_sumber' => 'neraca',
-            'bulan' => 1,
-            'tahun' => 2093,
+            'bulan' => '01',
+            'tahun' => '2093',
             'berat' => '300.000000',
             'nilai' => '75000.000000',
             'created_at' => now(),
@@ -184,8 +186,8 @@ class Phase2gNeracaFilteringAndExportTest extends TestCase
             'nama_file' => 'sentinel_filter_neraca_trash_2093.dbf',
             'jenis_data' => 'Ekspor',
             'tipe_sumber' => 'neraca',
-            'periode_tahun' => 2093,
-            'periode_bulan' => 1,
+            'periode_tahun' => '2093',
+            'periode_bulan' => '01',
             'ukuran_file' => '0.10',
             'status' => 'RILIS',
             'uploaded_by' => $superAdmin->id,
@@ -207,8 +209,8 @@ class Phase2gNeracaFilteringAndExportTest extends TestCase
             'pelabuhan_id' => null,
             'jenis_transaksi' => 'Ekspor',
             'tipe_sumber' => 'neraca',
-            'bulan' => 1,
-            'tahun' => 2093,
+            'bulan' => '01',
+            'tahun' => '2093',
             'berat' => '999.000000',
             'nilai' => '999999.000000',
             'created_at' => now(),
@@ -257,8 +259,8 @@ class Phase2gNeracaFilteringAndExportTest extends TestCase
             'nama_file' => 'sentinel_export_neraca_impor_2093.dbf',
             'jenis_data' => 'Impor',
             'tipe_sumber' => 'neraca',
-            'periode_tahun' => 2093,
-            'periode_bulan' => 2,
+            'periode_tahun' => '2093',
+            'periode_bulan' => '02',
             'ukuran_file' => '0.10',
             'status' => 'RILIS',
             'uploaded_by' => 1,
@@ -281,15 +283,15 @@ class Phase2gNeracaFilteringAndExportTest extends TestCase
             'pelabuhan_id' => null,
             'jenis_transaksi' => 'Impor',
             'tipe_sumber' => 'neraca',
-            'bulan' => 2,
-            'tahun' => 2093,
+            'bulan' => '02',
+            'tahun' => '2093',
             'berat' => '5432.109876',
             'nilai' => '12345.678901',
             'created_at' => now(),
             'updated_at' => now(),
         ]);
 
-        $tempXlsx = tempnam(sys_get_temp_dir(), 'p2g2a_xlsx_') . '.xlsx';
+        $tempXlsx = ExportTempDirectory::createTempFile('p2g2a_xlsx_', 'xlsx');
         $this->tempFiles[] = $tempXlsx;
 
         $exporter = new FastExcelExporter();
@@ -301,27 +303,36 @@ class Phase2gNeracaFilteringAndExportTest extends TestCase
         $zip = new ZipArchive();
         $this->assertTrue($zip->open($tempXlsx) === true);
         $sheetXml = $zip->getFromName('xl/worksheets/sheet1.xml');
+        $stylesXml = $zip->getFromName('xl/styles.xml');
+        $coreXml = $zip->getFromName('docProps/core.xml');
         $zip->close();
 
         $this->assertIsString($sheetXml);
-        $this->assertStringContainsString('CIF (US$)', $sheetXml, 'Header kolom nilai untuk Impor wajib CIF (US$).');
-        $this->assertStringContainsString('77776666', $sheetXml, 'Kode HS unmapped Neraca harus tampil di Excel.');
-        $this->assertStringContainsString('BARANG IMPOR UNMAPPED', $sheetXml);
-        $this->assertStringContainsString('<v>5432.109876</v>', $sheetXml, 'Presisi 6 desimal berat harus dipertahankan.');
-        $this->assertStringContainsString('<v>12345.678901</v>', $sheetXml, 'Presisi 6 desimal nilai harus dipertahankan.');
+        $this->assertIsString($stylesXml);
+        $this->assertStringContainsString('<cellStyleXfs', $stylesXml, 'Workbook PhpSpreadsheet wajib mendefinisikan cellStyleXfs agar valid di Microsoft Excel.');
+        $this->assertIsString($coreXml);
+
+        $wb = IOFactory::load($tempXlsx);
+        $sh = $wb->getActiveSheet();
+        $this->assertSame('CIF (US$)', (string) $sh->getCell('P5')->getValue(), 'Header kolom nilai untuk Impor wajib CIF (US$).');
+        $this->assertSame('77776666', (string) $sh->getCell('E6')->getValue(), 'Kode HS unmapped Neraca harus tampil di Excel.');
+        $this->assertSame(DataType::TYPE_STRING, $sh->getCell('E6')->getDataType());
+        $this->assertSame('BARANG IMPOR UNMAPPED', (string) $sh->getCell('F6')->getValue());
+        $this->assertEqualsWithDelta(5432.109876, (float) $sh->getCell('O6')->getValue(), 0.000001, 'Presisi 6 desimal berat harus dipertahankan.');
+        $this->assertEqualsWithDelta(12345.678901, (float) $sh->getCell('P6')->getValue(), 0.000001, 'Presisi 6 desimal nilai harus dipertahankan.');
     }
 
-    public function test_powerpoint_export_service_supports_neraca_impor_with_cif_label(): void
+    public function test_dashboard_pdf_and_excel_exports_support_neraca_impor_with_cif_label(): void
     {
         $negara = DB::table('master_negara')->first();
         $this->assertNotNull($negara);
 
         $neracaImporId = DB::table('data_batches')->insertGetId([
-            'nama_file' => 'sentinel_pptx_neraca_impor_2093.dbf',
+            'nama_file' => 'sentinel_export_neraca_impor_2093.dbf',
             'jenis_data' => 'Impor',
             'tipe_sumber' => 'neraca',
-            'periode_tahun' => 2093,
-            'periode_bulan' => 3,
+            'periode_tahun' => '2093',
+            'periode_bulan' => '03',
             'ukuran_file' => '0.10',
             'status' => 'RILIS',
             'uploaded_by' => 1,
@@ -343,28 +354,41 @@ class Phase2gNeracaFilteringAndExportTest extends TestCase
             'pelabuhan_id' => null,
             'jenis_transaksi' => 'Impor',
             'tipe_sumber' => 'neraca',
-            'bulan' => 3,
-            'tahun' => 2093,
+            'bulan' => '03',
+            'tahun' => '2093',
             'berat' => '2500000.000000',
             'nilai' => '12340000.000000',
             'created_at' => now(),
             'updated_at' => now(),
         ]);
 
-        $pptSvc = new PowerPointExportService();
-        $tempPptx = $pptSvc->generateBrsSlideDeck($neracaImporId);
-        $this->tempFiles[] = $tempPptx;
+        $admin = User::where('role_id', 1)->firstOrFail();
 
-        $this->assertFileExists($tempPptx);
+        $resPdf = $this->actingAs($admin)->get(route('dashboard.export.pdf', [
+            'tipe_sumber' => 'neraca',
+            'jenis' => 'Impor',
+            'tahun' => '2093',
+            'bulan' => '3',
+            'periode_mode' => 'bulanan',
+            'chart' => 'tren_nilai',
+        ]));
+        $resPdf->assertStatus(200);
+        $this->assertStringStartsWith('%PDF', $resPdf->getContent());
 
-        $zip = new ZipArchive();
-        $this->assertTrue($zip->open($tempPptx) === true);
-        $slide2Xml = $zip->getFromName('ppt/slides/slide2.xml');
-        $zip->close();
-
-        $this->assertIsString($slide2Xml);
-        $this->assertStringContainsString('TOTAL NILAI CIF', $slide2Xml);
-        $this->assertStringContainsString('12.34 Juta', $slide2Xml);
-        $this->assertStringContainsString('2.5 Ribu Ton', $slide2Xml);
+        $resExcel = $this->actingAs($admin)->get(route('dashboard.export.excel', [
+            'tipe_sumber' => 'neraca',
+            'jenis' => 'Impor',
+            'tahun' => '2093',
+            'bulan' => '3',
+            'periode_mode' => 'bulanan',
+            'table' => 'negara_detail',
+        ]));
+        $resExcel->assertStatus(200);
+        $excelPath = $resExcel->getFile()->getPathname();
+        $wb = IOFactory::load($excelPath);
+        $sh = $wb->getActiveSheet();
+        $this->assertSame('Nilai CIF (US$)', (string) $sh->getCell('C6')->getValue());
+        $this->assertEqualsWithDelta(12340000.0, (float) $sh->getCell('C7')->getValue(), 0.000001);
+        $this->assertEqualsWithDelta(2500000.0, (float) $sh->getCell('D7')->getValue(), 0.000001);
     }
 }

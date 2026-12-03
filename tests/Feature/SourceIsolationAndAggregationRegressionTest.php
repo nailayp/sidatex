@@ -74,8 +74,8 @@ class SourceIsolationAndAggregationRegressionTest extends TestCase
             ->where('status', 'PRIVATE')
             ->where('tipe_sumber', 'distribusi')
             ->where('jenis_data', 'Ekspor')
-            ->where('periode_tahun', 2026)
-            ->where('periode_bulan', 8)
+            ->where('periode_tahun', '2026')
+            ->where('periode_bulan', '08')
             ->pluck('batch_id')
             ->toArray();
 
@@ -241,12 +241,12 @@ class SourceIsolationAndAggregationRegressionTest extends TestCase
         $summaries = DB::table('monthly_trade_summaries')
             ->where('jenis_transaksi', 'Ekspor')
             ->where('tipe_sumber', 'distribusi')
-            ->where('tahun', 2026)
+            ->where('tahun', '2026')
             ->where(function ($q) {
-                $q->where('tahun', '<', 2026)
+                $q->where('tahun', '<', '2026')
                   ->orWhere(function ($q2) {
-                      $q2->where('tahun', 2026)
-                         ->where('bulan', '<', 7);
+                      $q2->where('tahun', '2026')
+                         ->where('bulan', '<', '07');
                   })
                   ->orWhere('pelabuhan_key', '>', 0);
             })

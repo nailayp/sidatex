@@ -86,7 +86,7 @@ class Phase2gGroup7ActivityLogsAndFilteringTest extends TestCase
         $response->assertSee('Testing Pegawai Log');
     }
 
-    public function test_activity_logs_pegawai_sees_only_own_logs(): void
+    public function test_activity_logs_pegawai_is_forbidden(): void
     {
         $admin = $this->getTestUser(1);
         $pegawai = $this->getTestUser(2);
@@ -111,9 +111,9 @@ class Phase2gGroup7ActivityLogsAndFilteringTest extends TestCase
         ]);
 
         $response = $this->actingAs($pegawai)->get(route('activity-logs'));
-        $response->assertStatus(200);
-        $response->assertSee('Pegawai Personal Action 888');
-        $response->assertDontSee('Secret Admin Operation 999');
+        $response->assertStatus(403);
+        $this->assertStringNotContainsString('Secret Admin Operation 999', $response->getContent());
+        $this->assertStringNotContainsString('Pegawai Personal Action 888', $response->getContent());
     }
 
     public function test_activity_logs_viewer_eksekutif_is_redirected(): void
@@ -472,5 +472,87 @@ class Phase2gGroup7ActivityLogsAndFilteringTest extends TestCase
             $response->assertStatus(200);
             $this->assertEquals($perPage, $response->json('data.per_page'));
         }
+    }
+
+    public function test_paginated_tables_support_allowlisted_sorting_while_preserving_filters(): void
+    {
+        $admin = $this->getTestUser(1);
+
+        $batchId = DB::table('data_batches')->insertGetId([
+            'nama_file' => 'test_sort_filtering.dbf',
+            'jenis_data' => 'Ekspor',
+            'tipe_sumber' => 'distribusi',
+            'periode_tahun' => 2099,
+            'periode_bulan' => 4,
+            'ukuran_file' => '0.50',
+            'status' => 'RILIS',
+            'uploaded_by' => 1,
+            'uploaded_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $this->createdBatchIds[] = $batchId;
+
+        DB::table('distribusi_transactions')->insert([
+            [
+                'batch_id' => $batchId,
+                'hs_id' => 1,
+                'negara_id' => 1,
+                'provinsi_id' => 4,
+                'pelabuhan_id' => 1,
+                'provorig' => '1401',
+                'jenis_transaksi' => 'Ekspor',
+                'tipe_sumber' => 'distribusi',
+                'bulan' => 4,
+                'tahun' => 2099,
+                'berat' => '300.000000',
+                'nilai' => '9000.000000',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'batch_id' => $batchId,
+                'hs_id' => 1,
+                'negara_id' => 1,
+                'provinsi_id' => 4,
+                'pelabuhan_id' => 1,
+                'provorig' => '1401',
+                'jenis_transaksi' => 'Ekspor',
+                'tipe_sumber' => 'distribusi',
+                'bulan' => 4,
+                'tahun' => 2099,
+                'berat' => '100.000000',
+                'nilai' => '2500.000000',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+        ]);
+
+        $resAsc = $this->actingAs($admin)->getJson(route('filtering-data.query', [
+            'tipe_sumber' => 'distribusi',
+            'tahun' => 2099,
+            'sort_by' => 'nilai',
+            'sort_dir' => 'asc',
+            'per_page' => 10,
+        ]));
+        $resAsc->assertStatus(200);
+        $this->assertEquals(2500.0, (float) $resAsc->json('data.data.0.nilai'));
+        $this->assertEquals(9000.0, (float) $resAsc->json('data.data.1.nilai'));
+
+        $resDesc = $this->actingAs($admin)->getJson(route('filtering-data.query', [
+            'tipe_sumber' => 'distribusi',
+            'tahun' => 2099,
+            'sort_by' => 'nilai',
+            'sort_dir' => 'desc',
+            'per_page' => 10,
+        ]));
+        $resDesc->assertStatus(200);
+        $this->assertEquals(9000.0, (float) $resDesc->json('data.data.0.nilai'));
+        $this->assertEquals(2500.0, (float) $resDesc->json('data.data.1.nilai'));
+
+        $this->actingAs($admin)->get(route('filtering-data'))->assertStatus(200)->assertSee('data-sdx-server-sort="nilai"', false);
+        $this->actingAs($admin)->get(route('manajemen-data', ['sort_by' => 'nama_file', 'sort_dir' => 'asc']))->assertStatus(200)->assertSee('data-sdx-server-sort="nama_file"', false);
+        $this->actingAs($admin)->get(route('activity-logs', ['sort_by' => 'modul', 'sort_dir' => 'asc']))->assertStatus(200)->assertSee('data-sdx-server-sort="modul"', false);
+        $this->actingAs($admin)->get(route('trash-data', ['sort_by' => 'nama_file', 'sort_dir' => 'asc']))->assertStatus(200);
     }
 }

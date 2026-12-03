@@ -27,9 +27,9 @@ class DbfIngestionComprehensiveTest extends TestCase
         try {
             // Hapus sementara batch eksisting untuk periode 9/2026 agar ingestion dapat diuji murni
             DB::table('distribusi_transactions')->whereIn('batch_id', function ($q) {
-                $q->select('batch_id')->from('data_batches')->where('tipe_sumber', 'distribusi')->where('periode_tahun', 2026)->where('periode_bulan', 9)->where('jenis_data', 'Ekspor');
+                $q->select('batch_id')->from('data_batches')->where('tipe_sumber', 'distribusi')->where('periode_tahun', '2026')->where('periode_bulan', '09')->where('jenis_data', 'Ekspor');
             })->delete();
-            DB::table('data_batches')->where('tipe_sumber', 'distribusi')->where('periode_tahun', 2026)->where('periode_bulan', 9)->where('jenis_data', 'Ekspor')->delete();
+            DB::table('data_batches')->where('tipe_sumber', 'distribusi')->where('periode_tahun', '2026')->where('periode_bulan', '09')->where('jenis_data', 'Ekspor')->delete();
 
             $neracaBefore = DB::table('neraca_transactions')->count();
 
@@ -89,9 +89,9 @@ class DbfIngestionComprehensiveTest extends TestCase
         DB::beginTransaction();
         try {
             DB::table('distribusi_transactions')->whereIn('batch_id', function ($q) {
-                $q->select('batch_id')->from('data_batches')->where('tipe_sumber', 'distribusi')->where('periode_tahun', 2026)->where('periode_bulan', 9)->where('jenis_data', 'Impor');
+                $q->select('batch_id')->from('data_batches')->where('tipe_sumber', 'distribusi')->where('periode_tahun', '2026')->where('periode_bulan', '09')->where('jenis_data', 'Impor');
             })->delete();
-            DB::table('data_batches')->where('tipe_sumber', 'distribusi')->where('periode_tahun', 2026)->where('periode_bulan', 9)->where('jenis_data', 'Impor')->delete();
+            DB::table('data_batches')->where('tipe_sumber', 'distribusi')->where('periode_tahun', '2026')->where('periode_bulan', '09')->where('jenis_data', 'Impor')->delete();
 
             $service = app(DbfIngestionService::class);
             $result = $service->ingest(
@@ -138,9 +138,9 @@ class DbfIngestionComprehensiveTest extends TestCase
         DB::beginTransaction();
         try {
             DB::table('neraca_transactions')->whereIn('batch_id', function ($q) {
-                $q->select('batch_id')->from('data_batches')->where('tipe_sumber', 'neraca')->where('periode_tahun', 2026)->where('periode_bulan', 9)->where('jenis_data', 'Ekspor');
+                $q->select('batch_id')->from('data_batches')->where('tipe_sumber', 'neraca')->where('periode_tahun', '2026')->where('periode_bulan', '09')->where('jenis_data', 'Ekspor');
             })->delete();
-            DB::table('data_batches')->where('tipe_sumber', 'neraca')->where('periode_tahun', 2026)->where('periode_bulan', 9)->where('jenis_data', 'Ekspor')->delete();
+            DB::table('data_batches')->where('tipe_sumber', 'neraca')->where('periode_tahun', '2026')->where('periode_bulan', '09')->where('jenis_data', 'Ekspor')->delete();
 
             $distBefore = DB::table('distribusi_transactions')->count();
             $neracaBefore = DB::table('neraca_transactions')->count();
@@ -198,9 +198,9 @@ class DbfIngestionComprehensiveTest extends TestCase
         DB::beginTransaction();
         try {
             DB::table('neraca_transactions')->whereIn('batch_id', function ($q) {
-                $q->select('batch_id')->from('data_batches')->where('tipe_sumber', 'neraca')->where('periode_tahun', 2026)->where('periode_bulan', 8)->where('jenis_data', 'Impor');
+                $q->select('batch_id')->from('data_batches')->where('tipe_sumber', 'neraca')->where('periode_tahun', '2026')->where('periode_bulan', '08')->where('jenis_data', 'Impor');
             })->delete();
-            DB::table('data_batches')->where('tipe_sumber', 'neraca')->where('periode_tahun', 2026)->where('periode_bulan', 8)->where('jenis_data', 'Impor')->delete();
+            DB::table('data_batches')->where('tipe_sumber', 'neraca')->where('periode_tahun', '2026')->where('periode_bulan', '08')->where('jenis_data', 'Impor')->delete();
 
             $service = app(DbfIngestionService::class);
             $result = $service->ingest(

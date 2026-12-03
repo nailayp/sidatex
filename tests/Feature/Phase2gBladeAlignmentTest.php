@@ -99,6 +99,7 @@ function makeElement(id, tag = 'div', initialValue = '') {
         },
         set innerHTML(v) {
             this._innerHTML = String(v ?? '');
+            this._text = this._innerHTML.replace(/<[^>]+>/g, '');
             this.children = [];
         },
         classList: {
@@ -282,6 +283,7 @@ function makeElement(id, tag = 'div', initialValue = 'ALL') {
         },
         set innerHTML(v) {
             this._innerHTML = String(v ?? '');
+            this._text = this._innerHTML.replace(/<[^>]+>/g, '');
             this.children = [];
         },
         classList: {
@@ -701,15 +703,15 @@ JS;
         $this->assertStringContainsString('Data Ekspor Belum Tersedia', $rPeg['tables']['tradeBalance'][0]);
         $this->assertStringContainsString('Data Impor Belum Tersedia', $rPeg['tables']['tradeBalance'][1]);
 
-        // 2. Live Admin Full Complete: seluruh 4 KPI growth & 3 bulan Surplus tampil normal
+        // 2. Live Admin Full Complete: seluruh KPI growth & 3 bulan Surplus tampil normal
         $rAdm = $byName->get('live_admin_full_complete');
         $this->assertTrue($rAdm['payloadUnchanged']);
-        $this->assertSame('+3,77%', $rAdm['kpis']['mtom']['text']);
-        $this->assertSame('+22,58%', $rAdm['kpis']['qtoq']['text']);
-        $this->assertSame('+45,04%', $rAdm['kpis']['yony']['text']);
-        $this->assertSame('+6,96%', $rAdm['kpis']['ctoc']['text']);
+        $this->assertSame('▲ +3,77%', $rAdm['kpis']['mtom']['text']);
+        $this->assertSame('▲ +22,58%', $rAdm['kpis']['qtoq']['text']);
+        $this->assertSame('▲ +45,04%', $rAdm['kpis']['yony']['text']);
+        $this->assertSame('▲ +6,96%', $rAdm['kpis']['ctoc']['text']);
         $this->assertSame('SURPLUS', $rAdm['hero']['badgeText']);
-        $this->assertSame('#15803d', $rAdm['hero']['badgeColor']);
+        $this->assertSame('#008D36', $rAdm['hero']['badgeColor']);
         $this->assertCount(3, $rAdm['tables']['tradeBalance']);
         $this->assertStringContainsString('Surplus', $rAdm['tables']['tradeBalance'][0]);
 

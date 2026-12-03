@@ -38,11 +38,14 @@ class Phase2gDistributionGrowthAuditTest extends TestCase
         $pelabuhan = DB::table('master_pelabuhan')->first();
         $now = now();
 
+        $tahunCode = sprintf('%04d', $tahun);
+        $bulanCode = sprintf('%02d', $bulan);
+
         $batchId = (int) DB::table('data_batches')->insertGetId([
             'nama_file' => "sentinel_2g5_{$jenis}_{$tahun}_{$bulan}_{$status}_" . uniqid() . '.DBF',
             'jenis_data' => $jenis,
-            'periode_tahun' => $tahun,
-            'periode_bulan' => $bulan,
+            'periode_tahun' => $tahunCode,
+            'periode_bulan' => $bulanCode,
             'tipe_sumber' => 'distribusi',
             'ukuran_file' => '0.01',
             'status' => $status,
@@ -68,8 +71,8 @@ class Phase2gDistributionGrowthAuditTest extends TestCase
                 'pelabuhan_id' => $pelabuhan->pelabuhan_id,
                 'jenis_transaksi' => $jenis,
                 'tipe_sumber' => 'distribusi',
-                'bulan' => $bulan,
-                'tahun' => $tahun,
+                'bulan' => $bulanCode,
+                'tahun' => $tahunCode,
                 'berat' => $spec['berat'] ?? '1000.000000',
                 'nilai' => $spec['nilai'],
                 'created_at' => $now,

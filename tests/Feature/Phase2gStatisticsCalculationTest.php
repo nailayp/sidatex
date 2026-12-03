@@ -32,11 +32,14 @@ class Phase2gStatisticsCalculationTest extends TestCase
         $pelabuhan = DB::table('master_pelabuhan')->first();
         $now = now();
 
+        $tahunCode = sprintf('%04d', $tahun);
+        $bulanCode = sprintf('%02d', $bulan);
+
         $batchId = (int) DB::table('data_batches')->insertGetId([
             'nama_file' => "sentinel_{$sourceType}_{$jenis}_{$tahun}_{$bulan}_{$status}_" . uniqid() . '.DBF',
             'jenis_data' => $jenis,
-            'periode_tahun' => $tahun,
-            'periode_bulan' => $bulan,
+            'periode_tahun' => $tahunCode,
+            'periode_bulan' => $bulanCode,
             'tipe_sumber' => $sourceType,
             'ukuran_file' => '0.01',
             'status' => $status,
@@ -58,8 +61,8 @@ class Phase2gStatisticsCalculationTest extends TestCase
             'pelabuhan_id' => $pelabuhan->pelabuhan_id,
             'jenis_transaksi' => $jenis,
             'tipe_sumber' => $sourceType,
-            'bulan' => $bulan,
-            'tahun' => $tahun,
+            'bulan' => $bulanCode,
+            'tahun' => $tahunCode,
             'berat' => $berat,
             'nilai' => $nilai,
             'created_at' => $now,
@@ -78,8 +81,8 @@ class Phase2gStatisticsCalculationTest extends TestCase
             'status_visibilitas' => ($status === 'RILIS') ? 'RILIS' : 'PRIVATE',
             'tipe_sumber' => $sourceType,
             'jenis_transaksi' => $jenis,
-            'tahun' => $tahun,
-            'bulan' => $bulan,
+            'tahun' => $tahunCode,
+            'bulan' => $bulanCode,
             'hs_id' => $hs->hs_id,
             'hs2' => $hs->hs2,
             'mapping_status' => 'mapped',
@@ -353,8 +356,8 @@ class Phase2gStatisticsCalculationTest extends TestCase
             // Buat batch PRIVATE (bukan RILIS) + sisipkan baris langsung ke monthly_origin_trade_summaries
             $this->insertSyntheticBatchAndMart('distribusi', 'Ekspor', $year, 4, 'PRIVATE', '9000000.000000');
             DB::table('monthly_origin_trade_summaries')->insert([
-                'tahun' => $year,
-                'bulan' => 4,
+                'tahun' => sprintf('%04d', $year),
+                'bulan' => '04',
                 'jenis_transaksi' => 'ekspor',
                 'provorig' => '1471',
                 'is_riau' => true,
@@ -385,8 +388,8 @@ class Phase2gStatisticsCalculationTest extends TestCase
             // Batch RILIS yang berada di Trash juga wajib diblokir oleh read-side guard
             $this->insertSyntheticBatchAndMart('distribusi', 'Ekspor', $year, 5, 'RILIS', '7000000.000000', '4000.000000', true, false);
             DB::table('monthly_origin_trade_summaries')->insert([
-                'tahun' => $year,
-                'bulan' => 5,
+                'tahun' => sprintf('%04d', $year),
+                'bulan' => '05',
                 'jenis_transaksi' => 'ekspor',
                 'provorig' => '1471',
                 'is_riau' => true,
@@ -406,8 +409,8 @@ class Phase2gStatisticsCalculationTest extends TestCase
             // Batch RILIS aktif (bukan Trash) tetap dapat dibaca dengan normal
             $this->insertSyntheticBatchAndMart('distribusi', 'Ekspor', $year, 6, 'RILIS', '8000000.000000');
             DB::table('monthly_origin_trade_summaries')->insert([
-                'tahun' => $year,
-                'bulan' => 6,
+                'tahun' => sprintf('%04d', $year),
+                'bulan' => '06',
                 'jenis_transaksi' => 'ekspor',
                 'provorig' => '1471',
                 'is_riau' => true,

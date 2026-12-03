@@ -25,13 +25,13 @@ class DistributionModuleTest extends TestCase
         try {
             // Simulasi in-transaction status RILIS untuk batch distribusi 9/2026 agar formula BRS dapat diverifikasi
             DB::table('data_batches')
-                ->where('periode_tahun', 2026)
-                ->where('periode_bulan', 9)
+                ->where('periode_tahun', '2026')
+                ->where('periode_bulan', '09')
                 ->where('tipe_sumber', 'distribusi')
                 ->update(['status' => 'RILIS']);
 
             DB::table('trash')->whereIn('batch_id', function ($q) {
-                $q->select('batch_id')->from('data_batches')->where('periode_tahun', 2026)->where('periode_bulan', 9);
+                $q->select('batch_id')->from('data_batches')->where('periode_tahun', '2026')->where('periode_bulan', '09');
             })->update(['restored_at' => now()]);
 
             // Sinkronkan origin mart di dalam transaksi rollback (karena batch #71 PRIVATE tidak lagi membocorkan origin mart)

@@ -24,6 +24,8 @@ class TradeAggregationAndActivityLogsTest extends TestCase
 
         $tahun = 2091;
         $bulan = 1;
+        $tahunCode = '2091';
+        $bulanCode = '01';
         $jenis = 'Ekspor';
 
         DB::beginTransaction();
@@ -32,8 +34,8 @@ class TradeAggregationAndActivityLogsTest extends TestCase
                 'nama_file' => 'sentinel_idempotency_2091_01.dbf',
                 'jenis_data' => $jenis,
                 'tipe_sumber' => 'distribusi',
-                'periode_tahun' => $tahun,
-                'periode_bulan' => $bulan,
+                'periode_tahun' => $tahunCode,
+                'periode_bulan' => $bulanCode,
                 'ukuran_file' => '0.10',
                 'status' => 'RILIS',
                 'uploaded_by' => 1,
@@ -54,8 +56,8 @@ class TradeAggregationAndActivityLogsTest extends TestCase
                     'provorig' => '1401',
                     'jenis_transaksi' => $jenis,
                     'tipe_sumber' => 'distribusi',
-                    'bulan' => $bulan,
-                    'tahun' => $tahun,
+                    'bulan' => $bulanCode,
+                    'tahun' => $tahunCode,
                     'berat' => '1234.567891',
                     'nilai' => '98765.432109',
                     'created_at' => now(),
@@ -70,8 +72,8 @@ class TradeAggregationAndActivityLogsTest extends TestCase
                     'provorig' => '1401',
                     'jenis_transaksi' => $jenis,
                     'tipe_sumber' => 'distribusi',
-                    'bulan' => $bulan,
-                    'tahun' => $tahun,
+                    'bulan' => $bulanCode,
+                    'tahun' => $tahunCode,
                     'berat' => '500.111109',
                     'nilai' => '1000.567891',
                     'created_at' => now(),
@@ -85,8 +87,8 @@ class TradeAggregationAndActivityLogsTest extends TestCase
 
             $totalNilaiAgg1 = (string) DB::table('monthly_trade_summaries')
                 ->where('tipe_sumber', 'distribusi')
-                ->where('tahun', $tahun)
-                ->where('bulan', $bulan)
+                ->where('tahun', $tahunCode)
+                ->where('bulan', $bulanCode)
                 ->where('jenis_transaksi', $jenis)
                 ->sum('total_nilai');
 
@@ -96,8 +98,8 @@ class TradeAggregationAndActivityLogsTest extends TestCase
 
             $totalNilaiAgg2 = (string) DB::table('monthly_trade_summaries')
                 ->where('tipe_sumber', 'distribusi')
-                ->where('tahun', $tahun)
-                ->where('bulan', $bulan)
+                ->where('tahun', $tahunCode)
+                ->where('bulan', $bulanCode)
                 ->where('jenis_transaksi', $jenis)
                 ->sum('total_nilai');
 
@@ -110,8 +112,8 @@ class TradeAggregationAndActivityLogsTest extends TestCase
             // 3. Bandingkan dengan perhitungan langsung dari tabel distribusi_transactions yang aktif
             $totalNilaiRaw = (string) DB::table('distribusi_transactions')
                 ->where('batch_id', $batchId)
-                ->where('tahun', $tahun)
-                ->where('bulan', $bulan)
+                ->where('tahun', $tahunCode)
+                ->where('bulan', $bulanCode)
                 ->where('jenis_transaksi', $jenis)
                 ->sum('nilai');
 

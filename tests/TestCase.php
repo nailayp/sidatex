@@ -26,6 +26,27 @@ abstract class TestCase extends BaseTestCase
     protected function initializeSqliteInMemory(): void
     {
         if (DB::connection()->getDriverName() === 'sqlite' && Config::get('database.connections.sqlite.database') === ':memory:') {
+            $usesRefreshDb = in_array(
+                \Illuminate\Foundation\Testing\RefreshDatabase::class,
+                class_uses_recursive(static::class),
+                true
+            );
+            if ($usesRefreshDb) {
+                DB::purge('sqlite');
+                return;
+            }
+
+            if (self::$sharedSqlitePdo !== null) {
+                try {
+                    $hasUsers = self::$sharedSqlitePdo->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='users'")->fetchColumn();
+                    if (!$hasUsers) {
+                        self::$sharedSqlitePdo = null;
+                    }
+                } catch (\Throwable $e) {
+                    self::$sharedSqlitePdo = null;
+                }
+            }
+
             if (self::$sharedSqlitePdo === null) {
                 \Illuminate\Support\Facades\Artisan::call('migrate');
 
@@ -132,8 +153,8 @@ abstract class TestCase extends BaseTestCase
                     'pelabuhan_key' => 0,
                     'jenis_transaksi' => 'Ekspor',
                     'tipe_sumber' => 'distribusi',
-                    'bulan' => 9,
-                    'tahun' => 2026,
+                    'bulan' => '09',
+                    'tahun' => '2026',
                     'total_berat' => 1000.000000,
                     'total_nilai' => 5000.000000,
                     'jumlah_transaksi' => 10,
@@ -141,6 +162,15 @@ abstract class TestCase extends BaseTestCase
                     'created_at' => now(),
                     'updated_at' => now(),
                 ]);
+
+                // Normalisasi data periode fixture lama agar tersimpan sebagai kode VARCHAR(2)/VARCHAR(4)
+                $rawPdo = DB::connection()->getPdo();
+                $rawPdo->exec("UPDATE data_batches SET periode_bulan = printf('%02d', CAST(periode_bulan AS INTEGER)) WHERE periode_bulan IS NOT NULL AND TRIM(periode_bulan) != ''");
+                $rawPdo->exec("UPDATE data_batches SET periode_tahun = printf('%04d', CAST(periode_tahun AS INTEGER)) WHERE periode_tahun IS NOT NULL AND TRIM(periode_tahun) != ''");
+                foreach (['distribusi_transactions', 'neraca_transactions', 'monthly_trade_summaries', 'monthly_origin_trade_summaries', 'brs_indicator_summaries'] as $tbl) {
+                    $rawPdo->exec("UPDATE \"{$tbl}\" SET bulan = printf('%02d', CAST(bulan AS INTEGER)) WHERE bulan IS NOT NULL AND TRIM(bulan) != ''");
+                    $rawPdo->exec("UPDATE \"{$tbl}\" SET tahun = printf('%04d', CAST(tahun AS INTEGER)) WHERE tahun IS NOT NULL AND TRIM(tahun) != ''");
+                }
 
                 self::$sharedSqlitePdo = DB::connection()->getPdo();
             } else {

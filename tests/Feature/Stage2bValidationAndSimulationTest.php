@@ -21,8 +21,8 @@ class Stage2bValidationAndSimulationTest extends TestCase
         DB::beginTransaction();
         try {
             DB::table('monthly_trade_summaries')
-                ->where('tahun', 2030)
-                ->where('bulan', 1)
+                ->where('tahun', '2030')
+                ->where('bulan', '01')
                 ->delete();
 
             // Insert baris dengan pelabuhan_id NULL dan pelabuhan_key 0
@@ -34,8 +34,8 @@ class Stage2bValidationAndSimulationTest extends TestCase
                 'pelabuhan_id' => null,
                 'pelabuhan_key' => 0,
                 'jenis_transaksi' => 'Ekspor',
-                'bulan' => 1,
-                'tahun' => 2030,
+                'bulan' => '01',
+                'tahun' => '2030',
                 'total_berat' => 500.0,
                 'total_nilai' => 25000.0,
                 'jumlah_transaksi' => 1,
@@ -53,8 +53,8 @@ class Stage2bValidationAndSimulationTest extends TestCase
                 'pelabuhan_id' => null,
                 'pelabuhan_key' => 0,
                 'jenis_transaksi' => 'Ekspor',
-                'bulan' => 1,
-                'tahun' => 2030,
+                'bulan' => '01',
+                'tahun' => '2030',
                 'total_berat' => 300.0,
                 'total_nilai' => 15000.0,
                 'jumlah_transaksi' => 1,
@@ -98,8 +98,8 @@ class Stage2bValidationAndSimulationTest extends TestCase
             );
 
             $originCount = DB::table('monthly_origin_trade_summaries')
-                ->where('tahun', (int) $batch->periode_tahun)
-                ->where('bulan', (int) $batch->periode_bulan)
+                ->where('tahun', sprintf('%04d', (int) $batch->periode_tahun))
+                ->where('bulan', sprintf('%02d', (int) $batch->periode_bulan))
                 ->where('jenis_transaksi', 'ekspor')
                 ->count();
             $this->assertGreaterThan(0, $originCount);
@@ -139,13 +139,16 @@ class Stage2bValidationAndSimulationTest extends TestCase
 
         DB::beginTransaction();
         try {
+            $tahunCode = sprintf('%04d', $tahun);
+            $bulanCode = sprintf('%02d', $bulan);
+
             // Buat batch Neraca RILIS dan batch Distribusi PRIVATE pada periode sentinel yang sama
             $neracaBatchId = DB::table('data_batches')->insertGetId([
                 'nama_file' => 'sentinel_neraca_rilis_2091_03.dbf',
                 'jenis_data' => 'Ekspor',
                 'tipe_sumber' => 'neraca',
-                'periode_tahun' => $tahun,
-                'periode_bulan' => $bulan,
+                'periode_tahun' => $tahunCode,
+                'periode_bulan' => $bulanCode,
                 'ukuran_file' => '0.10',
                 'status' => 'RILIS',
                 'uploaded_by' => 1,
@@ -160,8 +163,8 @@ class Stage2bValidationAndSimulationTest extends TestCase
                 'nama_file' => 'sentinel_dist_private_2091_03.dbf',
                 'jenis_data' => 'Ekspor',
                 'tipe_sumber' => 'distribusi',
-                'periode_tahun' => $tahun,
-                'periode_bulan' => $bulan,
+                'periode_tahun' => $tahunCode,
+                'periode_bulan' => $bulanCode,
                 'ukuran_file' => '0.10',
                 'status' => 'PRIVATE',
                 'uploaded_by' => 1,
@@ -182,8 +185,8 @@ class Stage2bValidationAndSimulationTest extends TestCase
                 'pelabuhan_id' => $pelabuhan->pelabuhan_id,
                 'jenis_transaksi' => 'Ekspor',
                 'tipe_sumber' => 'neraca',
-                'bulan' => $bulan,
-                'tahun' => $tahun,
+                'bulan' => $bulanCode,
+                'tahun' => $tahunCode,
                 'berat' => '3100.500000',
                 'nilai' => '450000.250000',
                 'created_at' => now(),
@@ -199,8 +202,8 @@ class Stage2bValidationAndSimulationTest extends TestCase
                 'provorig' => '1401',
                 'jenis_transaksi' => 'Ekspor',
                 'tipe_sumber' => 'distribusi',
-                'bulan' => $bulan,
-                'tahun' => $tahun,
+                'bulan' => $bulanCode,
+                'tahun' => $tahunCode,
                 'berat' => '9900.000000',
                 'nilai' => '777777.000000',
                 'created_at' => now(),
@@ -211,16 +214,16 @@ class Stage2bValidationAndSimulationTest extends TestCase
             $service->recalculatePeriod($tahun, $bulan, 'Ekspor', 'neraca');
 
             $aggNeracaVal = (string) DB::table('monthly_trade_summaries')
-                ->where('tahun', $tahun)
-                ->where('bulan', $bulan)
+                ->where('tahun', $tahunCode)
+                ->where('bulan', $bulanCode)
                 ->where('jenis_transaksi', 'Ekspor')
                 ->where('tipe_sumber', 'neraca')
                 ->sum('total_nilai');
 
             $txNeracaVal = (string) DB::table('neraca_transactions')
                 ->where('batch_id', $neracaBatchId)
-                ->where('tahun', $tahun)
-                ->where('bulan', $bulan)
+                ->where('tahun', $tahunCode)
+                ->where('bulan', $bulanCode)
                 ->sum('nilai');
 
             // Total agregasi Neraca harus sama persis dengan batch Neraca tanpa tercampur batch Distribusi PRIVATE

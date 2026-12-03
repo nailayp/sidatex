@@ -3,7 +3,15 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Services\DbfIngestionService;
+use App\Services\DbfReaderService;
 use App\Services\DbfUploadValidationService;
+use App\Services\Parsers\ExportDistributionDbfParser;
+use App\Services\Parsers\ExportNeracaDbfParser;
+use App\Services\Parsers\ImportDistributionDbfParser;
+use App\Services\Parsers\ImportNeracaDbfParser;
+use App\Services\TradeAggregationService;
+use Generator;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -212,5 +220,222 @@ class DbfPreviewAndValidationStage2b3Test extends TestCase
         $this->assertSame($distCountBefore, $distCountAfter, 'Tabel distribusi_transactions tidak boleh berubah saat preview.');
         $this->assertSame($neracaCountBefore, $neracaCountAfter, 'Tabel neraca_transactions tidak boleh berubah saat preview.');
         $this->assertSame($batchCountBefore, $batchCountAfter, 'Tabel data_batches tidak boleh bertambah saat preview.');
+    }
+
+    /**
+     * 5. Bulan satu digit ('09') wajib terdeteksi pada duplikasi preview dan ditolak saat ingestion.
+     */
+    public function test_dbf_validation_and_ingestion_detects_and_prevents_single_digit_month_09_duplication(): void
+    {
+        $admin = User::where('role_id', 1)->firstOrFail();
+        $pathExp = base_path('referensi_bps/ekspor_distribusi/14_Atap_ekspor_2609_POD_based.DBF');
+        $this->assertFileExists($pathExp);
+
+        DB::beginTransaction();
+        try {
+            $activeSepBatch = DB::table('data_batches')
+                ->where('tipe_sumber', 'distribusi')
+                ->whereRaw('LOWER(jenis_data) = ?', ['ekspor'])
+                ->where('periode_tahun', '2026')
+                ->where('periode_bulan', '09')
+                ->whereNotIn('batch_id', function ($query) {
+                    $query->select('batch_id')->from('trash')->whereNull('restored_at');
+                })
+                ->first();
+
+            if (!$activeSepBatch) {
+                $insertedId = DB::table('data_batches')->insertGetId([
+                    'nama_file' => 'batch_sep_2026_existing.dbf',
+                    'jenis_data' => 'Ekspor',
+                    'periode_tahun' => '2026',
+                    'periode_bulan' => '09',
+                    'tipe_sumber' => 'distribusi',
+                    'ukuran_file' => '0.10',
+                    'status' => 'PRIVATE',
+                    'uploaded_by' => $admin->id,
+                    'uploaded_at' => now(),
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+                $activeSepBatch = DB::table('data_batches')->where('batch_id', $insertedId)->first();
+            }
+
+            $this->assertSame('2026', $activeSepBatch->periode_tahun);
+            $this->assertSame('09', $activeSepBatch->periode_bulan);
+
+            $validationService = app(DbfUploadValidationService::class);
+            $preview = $validationService->validateAndPreview(
+                $pathExp,
+                '14_Atap_ekspor_2609_POD_based.DBF',
+                'distribusi',
+                'ekspor'
+            );
+
+            $this->assertSame(2026, $preview['tahun']);
+            $this->assertSame(9, $preview['bulan']);
+            $this->assertNotNull($preview['duplikasi_batch'], 'Batch periode 2026/09 wajib terdeteksi sebagai duplikat pada preview.');
+            $this->assertSame((int) $activeSepBatch->batch_id, (int) $preview['duplikasi_batch']['batch_id']);
+            $this->assertSame($activeSepBatch->nama_file, $preview['duplikasi_batch']['nama_file']);
+
+            $batchCountBefore = DB::table('data_batches')->count();
+            $ingestionService = app(DbfIngestionService::class);
+
+            $duplicateBlocked = false;
+            try {
+                $ingestionService->ingest(
+                    $pathExp,
+                    '14_Atap_ekspor_2609_POD_based.DBF',
+                    'distribusi',
+                    'ekspor',
+                    (int) $admin->id,
+                    'PRIVATE',
+                    false
+                );
+            } catch (\Exception $e) {
+                $duplicateBlocked = true;
+                $this->assertStringContainsString('sudah pernah', $e->getMessage());
+            }
+
+            $this->assertTrue($duplicateBlocked, 'Ingestion wajib menolak duplikasi periode bulan 09 tahun 2026.');
+            $this->assertSame($batchCountBefore, DB::table('data_batches')->count());
+        } finally {
+            DB::rollBack();
+        }
+    }
+
+    /**
+     * 6. Bulan dua digit ('11') dan tahun empat digit ('2026') wajib terdeteksi dan dicegah duplikasinya.
+     */
+    public function test_dbf_validation_and_ingestion_detects_and_prevents_two_digit_month_and_four_digit_year_duplication(): void
+    {
+        $admin = User::where('role_id', 1)->firstOrFail();
+        $sampleHs = DB::table('master_hs')->first();
+        $sampleNegara = DB::table('master_negara')->first();
+        $samplePelabuhan = DB::table('master_pelabuhan')->first();
+        $this->assertNotNull($sampleHs);
+        $this->assertNotNull($sampleNegara);
+        $this->assertNotNull($samplePelabuhan);
+
+        $tempDbf = tempnam(sys_get_temp_dir(), 'sidatex_dbf_1126_');
+        $this->assertNotFalse($tempDbf);
+        file_put_contents($tempDbf, 'DUMMY_DBF_HEADER');
+
+        DB::beginTransaction();
+        try {
+            $existingBatchId = DB::table('data_batches')->insertGetId([
+                'nama_file' => 'batch_nov_2026_existing.dbf',
+                'jenis_data' => 'Ekspor',
+                'periode_tahun' => '2026',
+                'periode_bulan' => '11',
+                'tipe_sumber' => 'distribusi',
+                'ukuran_file' => '0.05',
+                'status' => 'RILIS',
+                'uploaded_by' => $admin->id,
+                'uploaded_at' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            $stubExportParser = new class (
+                app(DbfReaderService::class),
+                $sampleHs->hs_code,
+                $sampleNegara->kode_negara,
+                $samplePelabuhan->kode_pelabuhan
+            ) extends ExportDistributionDbfParser {
+                public function __construct(
+                    DbfReaderService $dbfReader,
+                    private readonly string $hsCode,
+                    private readonly string $negaraKode,
+                    private readonly string $pelabuhanKode
+                ) {
+                    parent::__construct($dbfReader);
+                }
+
+                public function inspect(string $filePath, ?string $originalFilename = null): array
+                {
+                    return [
+                        'format' => 'DBF',
+                        'modul' => 'distribusi',
+                        'jenis_transaksi' => 'ekspor',
+                        'tahun' => 2026,
+                        'bulan' => 11,
+                        'total_baris' => 1,
+                        'fields' => ['YEAR', 'MTH', 'KODE_HS', 'NEGARA', 'PELABUHAN', 'NETTO', 'FOB'],
+                        'sample_rows' => [],
+                    ];
+                }
+
+                public function parseStream(string $filePath, ?int $limit = null, int $offset = 0, ?string $originalFilename = null): Generator
+                {
+                    yield [
+                        'raw' => ['YEAR' => 2026, 'MTH' => 11],
+                        'hs_code' => $this->hsCode,
+                        'hs2' => substr($this->hsCode, 0, 2),
+                        'tahun' => 2026,
+                        'bulan' => 11,
+                        'pelabuhan_bps' => $this->pelabuhanKode,
+                        'pelabuhan_locode' => '',
+                        'negara_kode' => $this->negaraKode,
+                        'negara_iso' => '',
+                        'provpod' => '14',
+                        'provorig' => '1471',
+                        'kategori_barang' => 'NonMigas',
+                        'berat_kg' => '1000.000000',
+                        'nilai_usd' => '2500.000000',
+                        'jenis_transaksi' => 'ekspor',
+                        'tipe_sumber' => 'distribusi',
+                    ];
+                }
+            };
+
+            $validationService = new DbfUploadValidationService(
+                $stubExportParser,
+                app(ImportDistributionDbfParser::class),
+                app(ExportNeracaDbfParser::class),
+                app(ImportNeracaDbfParser::class)
+            );
+
+            $preview = $validationService->validateAndPreview(
+                $tempDbf,
+                '14_Atap_ekspor_2611_POD_based.DBF',
+                'distribusi',
+                'ekspor'
+            );
+
+            $this->assertSame(2026, $preview['tahun']);
+            $this->assertSame(11, $preview['bulan']);
+            $this->assertNotNull($preview['duplikasi_batch'], 'Batch periode 2026/11 wajib terdeteksi sebagai duplikat pada preview.');
+            $this->assertSame($existingBatchId, (int) $preview['duplikasi_batch']['batch_id']);
+
+            $batchCountBefore = DB::table('data_batches')->count();
+            $ingestionService = new DbfIngestionService(
+                $validationService,
+                app(TradeAggregationService::class)
+            );
+
+            $duplicateBlocked = false;
+            try {
+                $ingestionService->ingest(
+                    $tempDbf,
+                    '14_Atap_ekspor_2611_POD_based.DBF',
+                    'distribusi',
+                    'ekspor',
+                    (int) $admin->id,
+                    'PRIVATE',
+                    false
+                );
+            } catch (\Exception $e) {
+                $duplicateBlocked = true;
+                $this->assertStringContainsString('sudah pernah', $e->getMessage());
+            }
+
+            $this->assertTrue($duplicateBlocked, 'Ingestion wajib menolak duplikasi periode bulan 11 tahun 2026.');
+            $this->assertSame($batchCountBefore, DB::table('data_batches')->count());
+        } finally {
+            DB::rollBack();
+            if (file_exists($tempDbf)) {
+                @unlink($tempDbf);
+            }
+        }
     }
 }

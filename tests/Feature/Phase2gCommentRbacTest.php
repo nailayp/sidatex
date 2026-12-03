@@ -122,11 +122,10 @@ class Phase2gCommentRbacTest extends TestCase
         [$draftId] = $this->seedBatchWithComment('DRAFT', $admin->id, 'SECRET_DRAFT_MARKER_992');
         [$trashedId] = $this->seedBatchWithComment('RILIS', $admin->id, 'SECRET_TRASH_MARKER_993', true);
 
-        // Read allowed ONLY on active RILIS
-        $this->actingAs($pegawai)
-            ->getJson(route('comments.batch', ['batchId' => $rilisId]))
-            ->assertStatus(200)
-            ->assertSee('PUBLIC_NOTE_OK');
+        // Read DENIED on ALL batches including RILIS for Pegawai BPS — and secret markers NEVER leaked
+        $resRilis = $this->actingAs($pegawai)->getJson(route('comments.batch', ['batchId' => $rilisId]));
+        $resRilis->assertStatus(403);
+        $this->assertStringNotContainsString('PUBLIC_NOTE_OK', $resRilis->getContent());
 
         // Read DENIED on PRIVATE, DRAFT, Trash — and secret markers NEVER leaked
         $resPriv = $this->actingAs($pegawai)->getJson(route('comments.batch', ['batchId' => $privateId]));
