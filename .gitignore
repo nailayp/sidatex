@@ -20,6 +20,7 @@
 /public/storage
 /storage/*.key
 /storage/backups/
+/storage/fonts/
 /storage/*.sql
 *.sql
 *.sqlite*
@@ -42,3 +43,10 @@ CLAUDE.local-backup.md
 *.xlsx
 *.xls
 /scratch_check.txt
+
+# Abaikan draf/revisi lama manual book & laporan validasi internal di komputer lokal (pertahankan versi final)
+/docs/manual-book/*
+!/docs/manual-book/Manual_Book_SIDATEX_Final_Revisi_3.md
+!/docs/manual-book/Manual_Book_SIDATEX_Final_Revisi_3.pdf
+!/docs/manual-book/screenshots/
+/documentation/diagrams/Laporan_Validasi_Diagram_SIDATEX.md
