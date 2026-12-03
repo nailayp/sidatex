@@ -67,6 +67,7 @@
                     <div class="h4 mb-1 font-weight-bold text-gray-800" id="cardEksporTotal">—</div>
                     <div class="small mt-2" id="cardEksporGrowth">
                         <span class="text-muted">M-to-M: </span><strong id="growthEksporMtoM" style="color: #64748b;">—</strong> | 
+                        <span class="text-muted">Vol YoY: </span><strong id="growthEksporVolYoy" style="color: #64748b;">—</strong> |
                         <span class="text-muted">Kumulatif: </span><strong id="cardEksporCum">—</strong>
                     </div>
                 </div>
@@ -400,6 +401,7 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('cardEksporMigas').textContent = formatUsdJuta(expBulan.nilai_migas_juta);
         document.getElementById('cardEksporCum').textContent = formatUsdJuta(expCum.nilai_total_juta);
         applyGrowthDisplay(document.getElementById('growthEksporMtoM'), exp.pertumbuhan ? exp.pertumbuhan.mtom_total : null);
+        applyGrowthDisplay(document.getElementById('growthEksporVolYoy'), exp.pertumbuhan ? exp.pertumbuhan.yony_volume_total : null);
 
         // 2. KPI Impor
         const imp = res.impor || {};

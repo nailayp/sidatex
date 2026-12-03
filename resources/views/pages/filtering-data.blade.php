@@ -1,31 +1,36 @@
 @extends('layouts.app')
 
 @section('title', 'Penyaringan Data | SIDATEX BPS Riau')
+@section('page_breadcrumb', 'Analisis & Eksplorasi')
+@section('page_title', 'Filtering & Penelusuran Data')
+@section('page_context', 'Query Transaksi Granular')
 
 @push('styles')
 <style>
     .filtering-wrapper {
         min-height: calc(100vh - 120px);
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        font-family: inherit;
     }
     .page-heading {
-        background-color: #ffffff;
-        padding: 1.25rem 1.75rem;
-        border-radius: 12px;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+        background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+        padding: 1.35rem 1.75rem;
+        border-radius: 16px;
+        box-shadow: 0 2px 10px rgba(15, 30, 61, 0.04);
         margin-bottom: 1.5rem;
         border: 1px solid #e2e8f0;
+        border-top: 3px solid #1d4ed8;
     }
     .page-heading h1 {
-        font-size: 1.35rem;
-        font-weight: 700;
-        color: #1e293b;
-        margin: 0.2rem 0 0 0;
-        border-left: 4px solid #0284c7;
+        font-family: var(--sdx-font-display, 'Plus Jakarta Sans', sans-serif);
+        font-size: 1.38rem;
+        font-weight: 800;
+        color: #0f1e3d;
+        margin: 0.25rem 0 0 0;
+        border-left: 4px solid #1d4ed8;
         padding-left: 1rem;
     }
     .eyebrow {
-        color: #0284c7;
+        color: #1d4ed8;
         font-size: 0.72rem;
         font-weight: 700;
         letter-spacing: 0.08em;
@@ -39,10 +44,10 @@
     }
     .filter-card {
         background: #ffffff;
-        border-radius: 12px;
+        border-radius: 14px;
         border: 1px solid #e2e8f0;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.04);
-        padding: 1.25rem 1.5rem;
+        box-shadow: 0 2px 8px rgba(15, 30, 61, 0.04);
+        padding: 1.35rem 1.5rem;
         margin-bottom: 1.5rem;
     }
     .filter-grid-4x2 {
@@ -101,9 +106,9 @@
         border-top: 1px solid #f1f5f9;
     }
     .btn-apply {
-        background: #0066cc;
+        background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%);
         color: white;
-        border: 1px solid #0052a3;
+        border: none;
         padding: 0 1.5rem;
         height: 38px;
         min-height: 38px;
@@ -115,9 +120,9 @@
         align-items: center;
         gap: 0.5rem;
         transition: all 0.15s ease;
-        box-shadow: 0 1px 2px rgba(0, 102, 204, 0.2);
+        box-shadow: 0 2px 6px rgba(29, 78, 216, 0.22);
     }
-    .btn-apply:hover { background: #0052a3; }
+    .btn-apply:hover { background: linear-gradient(135deg, #1e40af 0%, #1d4ed8 100%); transform: translateY(-1px); }
     .btn-reset {
         background: #ffffff;
         color: #475569;
@@ -160,9 +165,9 @@
         color: #1e293b;
     }
     .methodology-pill-btn.active {
-        background: #0066cc;
+        background: #1d4ed8;
         color: #ffffff;
-        box-shadow: 0 1px 2px rgba(0, 102, 204, 0.25);
+        box-shadow: 0 1px 3px rgba(29, 78, 216, 0.28);
     }
     .btn-table-action {
         display: inline-flex;
@@ -199,53 +204,54 @@
     }
     .table-container {
         background: #ffffff;
-        border-radius: 12px;
+        border-radius: 14px;
         border: 1px solid #e2e8f0;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+        box-shadow: 0 2px 8px rgba(15, 30, 61, 0.04);
         padding: 1.25rem 1.5rem 1.5rem;
         overflow-x: auto;
+    }
+    .table-container:focus-visible {
+        outline: 2px solid #1d4ed8;
+        outline-offset: 2px;
     }
     .data-table {
         width: 100%;
         border-collapse: separate;
-        border-spacing: 0 6px;
+        border-spacing: 0;
         text-align: left;
+        font-variant-numeric: tabular-nums;
     }
     .data-table th {
-        background: #f8fafc;
-        padding: 0.75rem 0.85rem;
-        font-size: 0.78rem;
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        background: #0f1e3d;
+        padding: 0.75rem 0.9rem;
+        font-size: 0.74rem;
         font-weight: 700;
-        color: #475569;
+        color: #f8fafc;
         text-transform: uppercase;
         letter-spacing: 0.04em;
-        border-top: 1px solid #e2e8f0;
-        border-bottom: 1px solid #e2e8f0;
+        border-bottom: 2px solid #0284c7;
         white-space: nowrap;
     }
+    .data-table th:first-child { border-top-left-radius: 8px; }
+    .data-table th:last-child { border-top-right-radius: 8px; }
     .data-table td {
-        background: #f8fafc;
-        padding: 0.75rem 0.85rem;
-        font-size: 0.85rem;
+        background: #ffffff;
+        padding: 0.75rem 0.9rem;
+        font-size: 0.84rem;
         color: #1e293b;
         vertical-align: middle;
         white-space: nowrap;
-        border-top: 1px solid #f1f5f9;
         border-bottom: 1px solid #f1f5f9;
+        transition: background-color 0.12s;
     }
-    .data-table td:first-child {
-        border-top-left-radius: 8px;
-        border-bottom-left-radius: 8px;
-        border-left: 1px solid #f1f5f9;
-    }
-    .data-table td:last-child {
-        border-top-right-radius: 8px;
-        border-bottom-right-radius: 8px;
-        border-right: 1px solid #f1f5f9;
+    .data-table tbody tr:nth-child(even) td {
+        background: #f8fafc;
     }
     .data-table tbody tr:hover td {
-        background: #ffffff;
-        box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+        background: #eff6ff;
     }
     .badge-status {
         font-size: 0.74rem;
@@ -254,7 +260,6 @@
         font-weight: 700;
     }
     .badge-rilis { background: #dcfce7; color: #15803d; border: 1px solid #86efac; }
-    .badge-draft { background: #fef9c3; color: #a16207; border: 1px solid #fde047; }
     .badge-private { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
 
     .btn-detail-link {
@@ -467,7 +472,7 @@
             <span style="color: #166534; font-weight: 700; font-size: 0.95rem;">Ringkasan Hasil Penelusuran</span>
             <div style="color: #4b5563; font-size: 0.85rem;" id="summaryText">Memuat ringkasan data...</div>
         </div>
-        <div style="display: flex; gap: 1.5rem;">
+        <div style="display: flex; gap: 1.25rem; align-items: center; flex-wrap: wrap;">
             <div>
                 <small style="color: #4b5563; font-weight: 600;">Total Nilai</small>
                 <div style="font-size: 1.15rem; font-weight: 800; color: #15803d;" id="sumFob">US$ 0,00</div>
@@ -480,20 +485,20 @@
     </div>
 
     <!-- Data Table Container -->
-    <div class="table-container">
-        <table class="data-table">
+    <div class="table-container" tabindex="0">
+        <table class="data-table" id="filteringDataTable">
             <thead>
                 <tr>
                     <th style="width: 45px; text-align: center;">No</th>
-                    <th>Periode</th>
-                    <th>Jenis</th>
-                    <th>Kode HS</th>
-                    <th style="max-width: 250px;">Uraian Komoditas</th>
-                    <th>Negara Mitra</th>
-                    <th>Pelabuhan</th>
-                    <th>Berat Netto (Kg)</th>
-                    <th>Nilai (US$)</th>
-                    <th>Status Batch</th>
+                    <th data-sdx-server-sort="periode" data-sdx-sort-active="desc" data-sdx-default-dir="desc">Periode</th>
+                    <th data-sdx-server-sort="jenis">Jenis</th>
+                    <th data-sdx-server-sort="hs_code">Kode HS</th>
+                    <th data-sdx-server-sort="komoditas" style="max-width: 250px;">Uraian Komoditas</th>
+                    <th data-sdx-server-sort="negara">Negara Mitra</th>
+                    <th data-sdx-server-sort="pelabuhan">Pelabuhan</th>
+                    <th data-sdx-server-sort="berat" data-sdx-default-dir="desc">Berat Netto (Kg)</th>
+                    <th data-sdx-server-sort="nilai" data-sdx-default-dir="desc">Nilai (US$)</th>
+                    <th data-sdx-server-sort="status">Status Batch</th>
                     <th style="width: 90px; text-align: center;">Aksi</th>
                 </tr>
             </thead>
@@ -515,17 +520,17 @@
 </div>
 
 <!-- Modal Detail Metadata Transaksi Lengkap -->
-<div id="modalCommodityDetail" class="commodity-modal-overlay">
-    <div class="commodity-modal-card" style="max-width: 620px;">
+<dialog id="modalCommodityDetail" class="sdx-dialog" closedby="any" aria-labelledby="modalCommodityTitle">
+    <div class="sdx-dialog-panel" style="max-width: 620px; width: 94vw; padding: 1.5rem 1.75rem;">
         <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.25rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.85rem;">
             <div>
-                <h3 style="margin: 0; font-size: 1.15rem; color: #0f172a; font-weight: 700; display: flex; align-items: center; gap: 8px;">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0066cc" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                <h3 id="modalCommodityTitle" style="margin: 0; font-size: 1.15rem; color: #0f1e3d; font-weight: 800; display: flex; align-items: center; gap: 8px;">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1d4ed8" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
                     Detail Metadata Transaksi
                 </h3>
-                <span id="detailHsCodeBadge" style="display: inline-block; font-size: 0.8rem; font-weight: 700; color: #0066cc; background: #e0f2fe; padding: 2px 8px; border-radius: 4px; margin-top: 4px;"></span>
+                <span id="detailHsCodeBadge" style="display: inline-block; font-size: 0.8rem; font-weight: 700; color: #1d4ed8; background: #eff6ff; border: 1px solid #bfdbfe; padding: 2px 9px; border-radius: 6px; margin-top: 6px;"></span>
             </div>
-            <button type="button" onclick="closeCommodityDetail()" style="background: none; border: none; font-size: 1.4rem; cursor: pointer; color: #94a3b8; line-height: 1;" title="Tutup Modal">&times;</button>
+            <button type="button" onclick="closeCommodityDetail()" aria-label="Tutup modal detail" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.25rem; cursor: pointer; color: #64748b; line-height: 1;">&times;</button>
         </div>
 
         <!-- Grid Metadata Transaksi -->
@@ -572,18 +577,54 @@
         </div>
 
         <div style="display: flex; justify-content: flex-end;">
-            <button type="button" onclick="closeCommodityDetail()" style="padding: 0.5rem 1.25rem; border: 1px solid #cbd5e1; background: #ffffff; color: #475569; border-radius: 6px; font-weight: 600; font-size: 0.85rem; cursor: pointer;">Tutup</button>
+            <button type="button" onclick="closeCommodityDetail()" class="sdx-btn sdx-btn-secondary">Tutup</button>
         </div>
     </div>
-</div>
+</dialog>
 @endsection
 
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const form = document.getElementById('filterForm');
+    const filteringTable = document.getElementById('filteringDataTable');
     let currentPage = 1;
     let currentTransactions = [];
+    let currentSortBy = 'periode';
+    let currentSortDir = 'desc';
+
+    function syncFilteringSortHeaders() {
+        if (!filteringTable) return;
+        filteringTable.querySelectorAll('th[data-sdx-server-sort]').forEach(th => {
+            const key = th.getAttribute('data-sdx-server-sort');
+            th.setAttribute('data-sdx-sort-active', key === currentSortBy ? currentSortDir : 'none');
+        });
+        window.SidatexUI?.syncSortHeaderIcons(filteringTable);
+    }
+
+    if (filteringTable) {
+        filteringTable.querySelectorAll('th[data-sdx-server-sort]').forEach(th => {
+            const triggerSort = () => {
+                const key = th.getAttribute('data-sdx-server-sort');
+                if (!key) return;
+                if (currentSortBy === key) {
+                    currentSortDir = currentSortDir === 'asc' ? 'desc' : 'asc';
+                } else {
+                    currentSortBy = key;
+                    currentSortDir = th.getAttribute('data-sdx-default-dir') || 'asc';
+                }
+                syncFilteringSortHeaders();
+                loadData(1);
+            };
+            th.addEventListener('click', triggerSort);
+            th.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    triggerSort();
+                }
+            });
+        });
+    }
 
     window.showTransactionDetail = function(index) {
         const item = currentTransactions[index];
@@ -592,9 +633,7 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('detailHsCodeBadge').textContent = 'Kode HS: ' + (item.hs_code || '—');
         document.getElementById('detailPeriodeJenis').textContent = `${item.bulan}/${item.tahun} • ${item.jenis_transaksi || '—'}`;
 
-        const badgeClass = (item.batch_status === 'RILIS')
-            ? 'badge-rilis'
-            : (item.batch_status === 'PRIVATE' ? 'badge-private' : 'badge-draft');
+        const badgeClass = (item.batch_status === 'RILIS') ? 'badge-rilis' : 'badge-private';
         document.getElementById('detailStatus').innerHTML = `<span class="badge-status ${badgeClass}">${item.batch_status}</span>`;
 
         document.getElementById('detailNegara').textContent = item.nama_negara || '—';
@@ -605,11 +644,21 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('detailHsChapter').textContent = item.hs2_desc || '—';
         document.getElementById('detailHsFullDesc').textContent = item.hs_desc || item.hs2_desc || 'Tidak ada deskripsi rinci master BPS.';
 
-        document.getElementById('modalCommodityDetail').style.display = 'flex';
+        const dlg = document.getElementById('modalCommodityDetail');
+        if (window.SidatexUI?.openDialog) {
+            window.SidatexUI.openDialog(dlg);
+        } else if (dlg.showModal) {
+            dlg.showModal();
+        }
     };
 
     window.closeCommodityDetail = function() {
-        document.getElementById('modalCommodityDetail').style.display = 'none';
+        const dlg = document.getElementById('modalCommodityDetail');
+        if (window.SidatexUI?.closeDialog) {
+            window.SidatexUI.closeDialog(dlg);
+        } else if (dlg.close) {
+            dlg.close();
+        }
     };
 
     function loadData(page = 1) {
@@ -617,6 +666,8 @@ document.addEventListener('DOMContentLoaded', function () {
         const formData = new FormData(form);
         const params = new URLSearchParams(formData);
         params.set('page', page);
+        params.set('sort_by', currentSortBy);
+        params.set('sort_dir', currentSortDir);
 
         document.getElementById('tableBody').innerHTML = `
             <tr><td colspan="11" style="text-align: center; padding: 2rem; color: #64748b;">Memuat data transaksi dari database...</td></tr>
@@ -626,7 +677,9 @@ document.addEventListener('DOMContentLoaded', function () {
             .then(res => res.json())
             .then(res => {
                 if (!res.success) {
-                    alert('Gagal mengambil data: ' + (res.message || ''));
+                    if (window.SidatexUI?.toast) {
+                        window.SidatexUI.toast('Gagal mengambil data: ' + (res.message || 'Terjadi kesalahan query.'), 'error');
+                    }
                     return;
                 }
 
@@ -651,9 +704,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 let no = (res.data.current_page - 1) * res.data.per_page + 1;
                 res.data.data.forEach((item, idx) => {
                     const tr = document.createElement('tr');
-                    const badgeClass = (item.batch_status === 'RILIS')
-                        ? 'badge-rilis'
-                        : (item.batch_status === 'PRIVATE' ? 'badge-private' : 'badge-draft');
+                    const badgeClass = (item.batch_status === 'RILIS') ? 'badge-rilis' : 'badge-private';
 
                     const desc = item.hs_desc || item.hs2_desc || '—';
 
@@ -794,6 +845,9 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('filterNegara').value = 'ALL';
         document.getElementById('filterPelabuhan').value = 'ALL';
         document.getElementById('filterPerPage').value = '10';
+        currentSortBy = 'periode';
+        currentSortDir = 'desc';
+        syncFilteringSortHeaders();
         loadData(1);
     };
 

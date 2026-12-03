@@ -1,24 +1,30 @@
 @extends('layouts.app')
 
 @section('title', 'Sampah Data | SIDATEX BPS Provinsi Riau')
+@section('page_breadcrumb', 'Administrasi Sistem')
+@section('page_title', 'Sampah Data Dokumen')
+@section('page_context', 'Pemulihan & Hapus Permanen')
 
 @push('styles')
 <style>
     .trash-container {
         min-height: calc(100vh - 120px);
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        font-family: inherit;
     }
 
     .trash-header-card {
-        background: #ffffff;
+        background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
         border: 1px solid #e2e8f0;
-        border-radius: 12px;
-        padding: 1.25rem 1.75rem;
+        border-top: 3px solid #ef4444;
+        border-radius: 16px;
+        padding: 1.35rem 1.75rem;
         margin-bottom: 1.5rem;
         display: flex;
         justify-content: space-between;
         align-items: center;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+        flex-wrap: wrap;
+        gap: 1rem;
+        box-shadow: 0 2px 10px rgba(15, 30, 61, 0.04);
     }
 
     .trash-header-title-box {
@@ -28,21 +34,24 @@
     }
 
     .trash-icon-badge {
-        width: 44px;
-        height: 44px;
+        width: 46px;
+        height: 46px;
         background: #fee2e2;
-        color: #ef4444;
-        border-radius: 10px;
+        color: #dc2626;
+        border: 1px solid #fecaca;
+        border-radius: 12px;
         display: flex;
         align-items: center;
         justify-content: center;
         font-size: 1.3rem;
+        flex-shrink: 0;
     }
 
     .trash-header-title-box h1 {
-        font-size: 1.4rem;
-        font-weight: 700;
-        color: #0f172a;
+        font-family: var(--sdx-font-display, 'Plus Jakarta Sans', sans-serif);
+        font-size: 1.38rem;
+        font-weight: 800;
+        color: #0f1e3d;
         margin: 0;
     }
 
@@ -76,8 +85,8 @@
     .trash-table-card {
         background: #ffffff;
         border: 1px solid #e2e8f0;
-        border-radius: 12px;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+        border-radius: 14px;
+        box-shadow: 0 2px 8px rgba(15, 30, 61, 0.04);
         overflow: hidden;
     }
 
@@ -88,26 +97,66 @@
     }
 
     .trash-table th {
-        background: #f8fafc;
-        color: #475569;
+        position: sticky;
+        top: 0;
+        z-index: 3;
+        background: #0f1e3d;
+        color: #f8fafc;
         font-weight: 700;
-        font-size: 0.8rem;
+        font-size: 0.74rem;
         text-transform: uppercase;
-        letter-spacing: 0.05em;
-        padding: 1rem 1.25rem;
-        border-bottom: 1px solid #e2e8f0;
+        letter-spacing: 0.04em;
+        padding: 0.85rem 1rem;
+        border-bottom: 2px solid #0284c7;
+        white-space: nowrap;
     }
 
     .trash-table td {
-        padding: 1rem 1.25rem;
+        padding: 0.85rem 1rem;
         border-bottom: 1px solid #f1f5f9;
-        color: #334155;
-        font-size: 0.9rem;
+        color: #1e293b;
+        font-size: 0.87rem;
         vertical-align: middle;
     }
 
     .trash-table tr:hover td {
-        background: #f8fafc;
+        background: #eff6ff;
+    }
+
+    .trash-col-actions,
+    .trash-cell-actions {
+        width: 96px;
+        min-width: 96px;
+        text-align: center;
+        white-space: nowrap;
+        position: sticky;
+        right: 0;
+        z-index: 2;
+        box-shadow: -4px 0 8px -4px rgba(15, 23, 42, 0.08);
+    }
+
+    th.trash-col-actions {
+        background: #0f1e3d;
+        z-index: 4;
+    }
+
+    td.trash-cell-actions {
+        background: #ffffff;
+    }
+
+    .trash-table tr:hover td.trash-cell-actions {
+        background: #eff6ff;
+    }
+
+    .trash-table tbody tr.row-selected td.trash-cell-actions {
+        background: #eff6ff;
+    }
+
+    .trash-row-actions {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
     }
 
     .trash-doc-title {
@@ -145,41 +194,53 @@
     .btn-action-restore {
         display: inline-flex;
         align-items: center;
-        gap: 0.35rem;
-        background: #0284c7;
-        color: #ffffff;
-        border: none;
-        padding: 0.45rem 0.85rem;
-        border-radius: 6px;
-        font-size: 0.8rem;
-        font-weight: 600;
+        justify-content: center;
+        width: 34px;
+        height: 34px;
+        padding: 0;
+        background: #f0fdf4;
+        color: #16a34a;
+        border: 1px solid #bbf7d0;
+        border-radius: 8px;
         cursor: pointer;
-        transition: background 0.2s;
+        transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
     }
 
     .btn-action-restore:hover {
-        background: #0369a1;
+        background: #16a34a;
+        color: #ffffff;
+        border-color: #16a34a;
+        transform: translateY(-1px);
+        box-shadow: 0 2px 6px rgba(22, 163, 74, 0.25);
     }
 
     .btn-action-delete {
         display: inline-flex;
         align-items: center;
-        gap: 0.35rem;
-        background: #fee2e2;
-        color: #b91c1c;
+        justify-content: center;
+        width: 34px;
+        height: 34px;
+        padding: 0;
+        background: #fef2f2;
+        color: #dc2626;
         border: 1px solid #fecaca;
-        padding: 0.45rem 0.85rem;
-        border-radius: 6px;
-        font-size: 0.8rem;
-        font-weight: 600;
+        border-radius: 8px;
         cursor: pointer;
-        transition: all 0.2s;
+        transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
     }
 
     .btn-action-delete:hover {
         background: #ef4444;
         color: #ffffff;
         border-color: #ef4444;
+        transform: translateY(-1px);
+        box-shadow: 0 2px 6px rgba(239, 68, 68, 0.25);
+    }
+
+    .btn-action-restore:focus-visible,
+    .btn-action-delete:focus-visible {
+        outline: 2px solid #0284c7;
+        outline-offset: 2px;
     }
 
     /* Modal Konfirmasi */
@@ -202,6 +263,261 @@
         padding: 1.75rem;
         box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
     }
+
+    .checkbox-box {
+        width: 17px;
+        height: 17px;
+        cursor: pointer;
+        accent-color: #0284c7;
+        vertical-align: middle;
+    }
+
+    .trash-table tbody tr.row-selected td {
+        background: #eff6ff;
+    }
+
+    .trash-table-scroll {
+        overflow-x: auto;
+    }
+
+    .trash-bulk-toolbar {
+        background: #eff6ff;
+        border-bottom: 1px solid #bfdbfe;
+        padding: 0.85rem 1.5rem;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+    }
+
+    .trash-bulk-toolbar[hidden],
+    .bulk-notice-banner[hidden] {
+        display: none !important;
+    }
+
+    .trash-bulk-info {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.65rem;
+        flex-wrap: wrap;
+    }
+
+    .bulk-count-pill {
+        display: inline-flex;
+        align-items: center;
+        background: #1d4ed8;
+        color: #ffffff;
+        padding: 0.28rem 0.75rem;
+        border-radius: 9999px;
+        font-size: 0.8rem;
+        font-weight: 700;
+    }
+
+    .trash-bulk-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.6rem;
+        flex-wrap: wrap;
+    }
+
+    .btn-bulk-cancel {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.48rem 0.95rem;
+        border-radius: 7px;
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        color: #334155;
+        font-size: 0.82rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+
+    .btn-bulk-cancel:hover:not(:disabled) {
+        background: #f1f5f9;
+        color: #0f172a;
+    }
+
+    .btn-bulk-restore {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.48rem 1rem;
+        border-radius: 7px;
+        border: 1px solid #0284c7;
+        background: #0284c7;
+        color: #ffffff;
+        font-size: 0.82rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+
+    .btn-bulk-restore:hover:not(:disabled) {
+        background: #0369a1;
+    }
+
+    .btn-bulk-force-delete {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.48rem 1rem;
+        border-radius: 7px;
+        border: 1px solid #dc2626;
+        background: #ef4444;
+        color: #ffffff;
+        font-size: 0.82rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+
+    .btn-bulk-force-delete:hover:not(:disabled) {
+        background: #dc2626;
+    }
+
+    .btn-bulk-cancel:disabled,
+    .btn-bulk-restore:disabled,
+    .btn-bulk-force-delete:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+
+    .bulk-notice-banner {
+        padding: 0.95rem 1.25rem;
+        border-radius: 8px;
+        margin-bottom: 1.25rem;
+        font-weight: 600;
+        font-size: 0.9rem;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        border-left: 4px solid;
+    }
+
+    .bulk-notice-success {
+        background: #ecfdf5;
+        border-color: #10b981;
+        color: #065f46;
+    }
+
+    .bulk-notice-warning {
+        background: #fffbeb;
+        border-color: #f59e0b;
+        color: #92400e;
+    }
+
+    .bulk-notice-error {
+        background: #fef2f2;
+        border-color: #ef4444;
+        color: #991b1b;
+    }
+
+    .bulk-notice-close {
+        background: transparent;
+        border: none;
+        color: inherit;
+        font-size: 1.2rem;
+        line-height: 1;
+        cursor: pointer;
+        padding: 2px 6px;
+        border-radius: 4px;
+    }
+
+    dialog.bps-confirm-dialog {
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 0;
+        width: calc(100% - 2rem);
+        max-width: 480px;
+        box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.25);
+        background: #ffffff;
+        color: #1e293b;
+        margin: auto;
+    }
+
+    dialog.bps-confirm-dialog:modal {
+        overscroll-behavior: contain;
+    }
+
+    dialog.bps-confirm-dialog::backdrop {
+        background: rgba(15, 23, 42, 0.48);
+        backdrop-filter: blur(3px);
+        overflow: hidden;
+        overscroll-behavior: contain;
+    }
+
+    .bps-dialog-body {
+        padding: 1.5rem;
+    }
+
+    .bps-dialog-title {
+        margin: 0 0 0.5rem;
+        font-size: 1.1rem;
+        font-weight: 700;
+        color: #0f172a;
+        display: flex;
+        align-items: center;
+        gap: 0.55rem;
+    }
+
+    .bps-dialog-desc {
+        margin: 0;
+        font-size: 0.9rem;
+        color: #475569;
+        line-height: 1.5;
+    }
+
+    .bps-dialog-preview {
+        margin: 0.9rem 0 0;
+        padding: 0.65rem 0.85rem;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        font-size: 0.8rem;
+        color: #334155;
+        list-style: disc inside;
+        max-height: 130px;
+        overflow-y: auto;
+    }
+
+    .bps-dialog-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 0.65rem;
+        padding: 1rem 1.5rem;
+        background: #f8fafc;
+        border-top: 1px solid #e2e8f0;
+        flex-wrap: wrap;
+    }
+
+    @media (max-width: 640px) {
+        .trash-header-card {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 0.9rem;
+            padding: 1rem 1.25rem;
+        }
+        .trash-bulk-toolbar {
+            padding: 0.85rem 1rem;
+        }
+        .trash-bulk-actions {
+            width: 100%;
+        }
+        .trash-table th,
+        .trash-table td {
+            padding: 0.75rem 0.65rem;
+        }
+        .trash-col-actions,
+        .trash-cell-actions {
+            width: 88px;
+            min-width: 88px;
+        }
+    }
 </style>
 @endpush
 
@@ -221,6 +537,11 @@
             {{ session('error') }}
         </div>
     @endif
+
+    <div id="trashBulkNotice" class="bulk-notice-banner bulk-notice-success" role="status" aria-live="polite" hidden>
+        <span id="trashBulkNoticeText"></span>
+        <button type="button" class="bulk-notice-close" aria-label="Tutup notifikasi" onclick="hideTrashBulkNotice()">&times;</button>
+    </div>
 
     <div class="trash-header-card">
         <div class="trash-header-title-box">
@@ -275,6 +596,7 @@
         </form>
     </div>
 
+    <div id="trashDynamicArea">
     <div class="trash-table-card">
         @if($totalTrash === 0)
             <div style="text-align: center; padding: 4rem 1.5rem; color: #64748b;">
@@ -286,22 +608,66 @@
                 <p style="margin: 0.4rem 0 0; font-size: 0.875rem;">Tidak ada dokumen batch data yang sedang berada di tempat sampah.</p>
             </div>
         @else
+            <!-- Toolbar Aksi Massal Trash (muncul & aktif saat minimal 1 data dipilih) -->
+            <div id="trashBulkToolbar" class="trash-bulk-toolbar" hidden>
+                <div class="trash-bulk-info">
+                    <span id="trashBulkCountText" class="bulk-count-pill">0 data dipilih</span>
+                    <button type="button" id="btnTrashBulkCancel" class="btn-bulk-cancel" onclick="clearTrashSelection()" disabled>
+                        Batalkan Pilihan
+                    </button>
+                </div>
+                <div class="trash-bulk-actions">
+                    <button type="button" id="btnTrashBulkRestore" class="btn-bulk-restore" onclick="openTrashConfirmDialog('restore')" disabled>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
+                        Pulihkan yang Dipilih
+                    </button>
+                    <button type="button" id="btnTrashBulkForceDelete" class="btn-bulk-force-delete" onclick="openTrashConfirmDialog('forceDelete')" disabled>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                        Hapus Permanen yang Dipilih
+                    </button>
+                </div>
+            </div>
+
+            <div class="trash-table-scroll" tabindex="0" role="region" aria-label="Tabel sampah data dokumen">
             <table class="trash-table">
                 <thead>
+                    @php
+                        $activeSortBy = $sortBy ?? request('sort_by', 'deleted_at');
+                        $activeSortDir = $sortDir ?? request('sort_dir', 'desc');
+                        $nextDir = fn (string $col, string $default = 'asc') => ($activeSortBy === $col)
+                            ? ($activeSortDir === 'asc' ? 'desc' : 'asc')
+                            : $default;
+                    @endphp
                     <tr>
                         <th style="width: 50px; text-align: center;">No</th>
-                        <th>Nama Dokumen / Batch</th>
-                        <th>Dihapus Oleh</th>
-                        <th>Waktu Penghapusan</th>
-                        <th>Ukuran</th>
-                        <th>Status Asal</th>
-                        <th style="text-align: center; width: 220px;">Aksi</th>
+                        <th style="width: 42px; text-align: center;">
+                            <input type="checkbox" id="trashSelectAllCheckbox" class="checkbox-box" aria-label="Pilih semua data sampah pada halaman ini" onchange="toggleTrashSelectAll(this)">
+                        </th>
+                        <th data-sdx-server-sort="nama_file" data-sdx-sort-active="{{ $activeSortBy === 'nama_file' ? $activeSortDir : 'none' }}">
+                            <a href="{{ request()->fullUrlWithQuery(['sort_by' => 'nama_file', 'sort_dir' => $nextDir('nama_file', 'asc'), 'page' => 1]) }}">Nama Dokumen / Batch</a>
+                        </th>
+                        <th data-sdx-server-sort="deleter_name" data-sdx-sort-active="{{ $activeSortBy === 'deleter_name' ? $activeSortDir : 'none' }}">
+                            <a href="{{ request()->fullUrlWithQuery(['sort_by' => 'deleter_name', 'sort_dir' => $nextDir('deleter_name', 'asc'), 'page' => 1]) }}">Dihapus Oleh</a>
+                        </th>
+                        <th data-sdx-server-sort="deleted_at" data-sdx-sort-active="{{ $activeSortBy === 'deleted_at' ? $activeSortDir : 'none' }}">
+                            <a href="{{ request()->fullUrlWithQuery(['sort_by' => 'deleted_at', 'sort_dir' => $nextDir('deleted_at', 'desc'), 'page' => 1]) }}">Waktu Penghapusan</a>
+                        </th>
+                        <th data-sdx-server-sort="ukuran_file" data-sdx-sort-active="{{ $activeSortBy === 'ukuran_file' ? $activeSortDir : 'none' }}">
+                            <a href="{{ request()->fullUrlWithQuery(['sort_by' => 'ukuran_file', 'sort_dir' => $nextDir('ukuran_file', 'desc'), 'page' => 1]) }}">Ukuran</a>
+                        </th>
+                        <th data-sdx-server-sort="batch_status" data-sdx-sort-active="{{ $activeSortBy === 'batch_status' ? $activeSortDir : 'none' }}">
+                            <a href="{{ request()->fullUrlWithQuery(['sort_by' => 'batch_status', 'sort_dir' => $nextDir('batch_status', 'asc'), 'page' => 1]) }}">Status Asal</a>
+                        </th>
+                        <th class="trash-col-actions">Aksi</th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach($trashedItems as $idx => $item)
-                    <tr>
+                    <tr data-batch-id="{{ $item->batch_id }}">
                         <td style="text-align: center; font-weight: 600; color: #64748b;">{{ $trashedItems->firstItem() + $idx }}</td>
+                        <td style="text-align: center;">
+                            <input type="checkbox" name="batch_ids[]" value="{{ $item->batch_id }}" data-name="{{ $item->nama_file }}" aria-label="Pilih {{ $item->nama_file }}" class="checkbox-box trash-checkbox" onchange="updateTrashSelectedCount()">
+                        </td>
                         <td>
                             <div class="trash-doc-title">{{ $item->nama_file }}</div>
                             <div class="trash-doc-sub">{{ $item->jenis_data ?? 'Batch' }} &bull; Batch #{{ $item->batch_id }}</div>
@@ -323,20 +689,27 @@
                                 <span class="badge-status-pill badge-status-private">Private</span>
                             @endif
                         </td>
-                        <td style="text-align: center;">
-                            <div style="display: inline-flex; gap: 8px;">
-                                <form action="{{ route('manajemen-data.restore', $item->batch_id) }}" method="POST" onsubmit="return confirm('Pulihkan dokumen \'{{ addslashes($item->nama_file) }}\' kembali ke Manajemen Data?');" style="margin: 0;">
+                        <td class="trash-cell-actions">
+                            <div class="trash-row-actions">
+                                <form action="{{ route('manajemen-data.restore', $item->batch_id) }}" method="POST" data-name="{{ $item->nama_file }}" onsubmit="return handleSingleRestoreSubmit(event, this);" style="margin: 0;">
                                     @csrf
-                                    <button type="submit" class="btn-action-restore">
-                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
-                                        Pulihkan
+                                    <button type="submit" class="btn-action-restore" title="Pulihkan" aria-label="Pulihkan {{ $item->nama_file }}">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                                            <path d="M3 3v5h5"/>
+                                        </svg>
                                     </button>
                                 </form>
-                                <form action="{{ route('manajemen-data.force-delete', $item->batch_id) }}" method="POST" onsubmit="return confirm('PERINGATAN PERMANEN:\nApakah Anda yakin ingin menghapus permanen \'{{ addslashes($item->nama_file) }}\'?\nSeluruh data transaksi terkait di database akan dihapus selamanya!');" style="margin: 0;">
+                                <form action="{{ route('manajemen-data.force-delete', $item->batch_id) }}" method="POST" data-name="{{ $item->nama_file }}" onsubmit="return handleSingleForceDeleteSubmit(event, this);" style="margin: 0;">
                                     @csrf
-                                    <button type="submit" class="btn-action-delete">
-                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-                                        Hapus Permanen
+                                    <button type="submit" class="btn-action-delete" title="Hapus Permanen" aria-label="Hapus Permanen {{ $item->nama_file }}">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M3 6h18"/>
+                                            <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/>
+                                            <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
+                                            <line x1="10" x2="10" y1="11" y2="17"/>
+                                            <line x1="14" x2="14" y1="11" y2="17"/>
+                                        </svg>
                                     </button>
                                 </form>
                             </div>
@@ -345,6 +718,7 @@
                     @endforeach
                 </tbody>
             </table>
+            </div>
 
             <!-- Pagination Bernomor SiPantau Style -->
             <div style="padding: 1rem 1.5rem; border-top: 1px solid #f1f5f9; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
@@ -357,5 +731,369 @@
             </div>
         @endif
     </div>
+    </div>
 </div>
+
+<!-- Native Dialog Konfirmasi Pulihkan Massal -->
+<dialog id="trashBulkRestoreDialog" class="bps-confirm-dialog" aria-labelledby="trashRestoreDialogTitle">
+    <div class="bps-dialog-body">
+        <h1 id="trashRestoreDialogTitle" class="bps-dialog-title">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2.2"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
+            Konfirmasi Pulihkan Data Massal
+        </h1>
+        <p class="bps-dialog-desc">
+            Apakah Anda yakin ingin memulihkan <strong id="trashRestoreCountText">0</strong> data terpilih kembali ke Manajemen Data?
+        </p>
+        <ul id="trashRestorePreviewList" class="bps-dialog-preview"></ul>
+    </div>
+    <div class="bps-dialog-actions">
+        <button type="button" id="btnCancelTrashRestoreDialog" class="btn-bulk-cancel" autofocus onclick="closeTrashConfirmDialog('trashBulkRestoreDialog')">Batal</button>
+        <button type="button" id="btnConfirmTrashRestore" class="btn-bulk-restore" onclick="executeTrashBulkAction('restore')">Ya, Pulihkan</button>
+    </div>
+</dialog>
+
+<!-- Native Dialog Konfirmasi Hapus Permanen Massal -->
+<dialog id="trashBulkForceDeleteDialog" class="bps-confirm-dialog" aria-labelledby="trashForceDeleteDialogTitle">
+    <div class="bps-dialog-body">
+        <h1 id="trashForceDeleteDialogTitle" class="bps-dialog-title">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2.2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+            Peringatan Hapus Permanen Massal
+        </h1>
+        <p class="bps-dialog-desc">
+            <strong>PERINGATAN PERMANEN:</strong> Apakah Anda yakin ingin menghapus permanen <strong id="trashForceDeleteCountText">0</strong> data terpilih? Seluruh transaksi terkait di database dan arsip terkait akan dihapus selamanya dan tidak dapat dipulihkan.
+        </p>
+        <ul id="trashForceDeletePreviewList" class="bps-dialog-preview"></ul>
+    </div>
+    <div class="bps-dialog-actions">
+        <button type="button" id="btnCancelTrashForceDeleteDialog" class="btn-bulk-cancel" autofocus onclick="closeTrashConfirmDialog('trashBulkForceDeleteDialog')">Batal</button>
+        <button type="button" id="btnConfirmTrashForceDelete" class="btn-bulk-force-delete" onclick="executeTrashBulkAction('forceDelete')">Ya, Hapus Permanen</button>
+    </div>
+</dialog>
 @endsection
+
+@push('scripts')
+<script>
+    function toggleTrashSelectAll(masterCheckbox) {
+        document.querySelectorAll('.trash-checkbox').forEach(cb => {
+            cb.checked = masterCheckbox.checked;
+        });
+        updateTrashSelectedCount();
+    }
+
+    function updateTrashSelectedCount() {
+        const allCheckboxes = document.querySelectorAll('.trash-checkbox');
+        const checked = document.querySelectorAll('.trash-checkbox:checked');
+        const count = checked.length;
+
+        allCheckboxes.forEach(cb => {
+            const row = cb.closest('tr');
+            if (row) {
+                row.classList.toggle('row-selected', cb.checked);
+            }
+        });
+
+        const countText = document.getElementById('trashBulkCountText');
+        if (countText) {
+            countText.textContent = `${count} data dipilih`;
+        }
+
+        const toolbar = document.getElementById('trashBulkToolbar');
+        if (toolbar) {
+            toolbar.hidden = (count === 0);
+        }
+
+        const btnCancel = document.getElementById('btnTrashBulkCancel');
+        const btnRestore = document.getElementById('btnTrashBulkRestore');
+        const btnForceDelete = document.getElementById('btnTrashBulkForceDelete');
+        if (btnCancel) btnCancel.disabled = (count === 0);
+        if (btnRestore) btnRestore.disabled = (count === 0);
+        if (btnForceDelete) btnForceDelete.disabled = (count === 0);
+
+        const master = document.getElementById('trashSelectAllCheckbox');
+        if (master) {
+            master.checked = (allCheckboxes.length > 0 && count === allCheckboxes.length);
+            master.indeterminate = (count > 0 && count < allCheckboxes.length);
+        }
+    }
+
+    function clearTrashSelection() {
+        document.querySelectorAll('.trash-checkbox').forEach(cb => {
+            cb.checked = false;
+        });
+        const master = document.getElementById('trashSelectAllCheckbox');
+        if (master) {
+            master.checked = false;
+            master.indeterminate = false;
+        }
+        updateTrashSelectedCount();
+    }
+
+    function getSelectedTrashIds() {
+        return Array.from(document.querySelectorAll('.trash-checkbox:checked')).map(cb => Number(cb.value));
+    }
+
+    function showTrashBulkNotice(message, type) {
+        const banner = document.getElementById('trashBulkNotice');
+        const textEl = document.getElementById('trashBulkNoticeText');
+        if (!banner || !textEl) return;
+
+        banner.classList.remove('bulk-notice-success', 'bulk-notice-warning', 'bulk-notice-error');
+        if (type === 'error') {
+            banner.classList.add('bulk-notice-error');
+        } else if (type === 'warning') {
+            banner.classList.add('bulk-notice-warning');
+        } else {
+            banner.classList.add('bulk-notice-success');
+        }
+
+        textEl.textContent = message;
+        banner.hidden = false;
+    }
+
+    function hideTrashBulkNotice() {
+        const banner = document.getElementById('trashBulkNotice');
+        if (banner) {
+            banner.hidden = true;
+        }
+    }
+
+    function updateSidebarTrashBadge(totalTrash) {
+        const trashLink = document.querySelector('#mainSidebar a[href$="/trash-data"]');
+        if (!trashLink) return;
+
+        let badge = trashLink.querySelector('.sidebar-badge-count');
+        const count = Number(totalTrash) || 0;
+        if (count > 0) {
+            if (!badge) {
+                badge = document.createElement('span');
+                badge.className = 'sidebar-badge-count';
+                trashLink.appendChild(badge);
+            }
+            badge.textContent = String(count);
+        } else if (badge) {
+            badge.remove();
+        }
+    }
+
+    async function refreshTrashArea() {
+        const dynamicArea = document.getElementById('trashDynamicArea');
+        if (!dynamicArea) return;
+
+        try {
+            let targetUrl = new URL(window.location.href);
+            let res = await fetch(targetUrl.toString(), {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            });
+            if (!res.ok) return;
+
+            let html = await res.text();
+            let doc = new DOMParser().parseFromString(html, 'text/html');
+            let newArea = doc.getElementById('trashDynamicArea');
+            if (!newArea) return;
+
+            const currentPage = Number(targetUrl.searchParams.get('page') || 1);
+            if (currentPage > 1 && newArea.querySelectorAll('.trash-checkbox').length === 0) {
+                targetUrl.searchParams.set('page', String(currentPage - 1));
+                res = await fetch(targetUrl.toString(), {
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                });
+                if (res.ok) {
+                    html = await res.text();
+                    doc = new DOMParser().parseFromString(html, 'text/html');
+                    newArea = doc.getElementById('trashDynamicArea') || newArea;
+                    window.history.replaceState({}, '', targetUrl.toString());
+                }
+            }
+
+            dynamicArea.innerHTML = newArea.innerHTML;
+            const newSidebarBadge = doc.querySelector('#mainSidebar a[href$="/trash-data"] .sidebar-badge-count');
+            updateSidebarTrashBadge(newSidebarBadge ? newSidebarBadge.textContent : 0);
+            updateTrashSelectedCount();
+        } catch (err) {
+            console.error('Gagal memperbarui daftar Trash:', err);
+        }
+    }
+
+    let pendingSingleTrashAction = null;
+
+    function openTrashDialogWithItems(actionType, items) {
+        const isForceDelete = (actionType === 'forceDelete');
+        const dialog = document.getElementById(isForceDelete ? 'trashBulkForceDeleteDialog' : 'trashBulkRestoreDialog');
+        const countEl = document.getElementById(isForceDelete ? 'trashForceDeleteCountText' : 'trashRestoreCountText');
+        const listEl = document.getElementById(isForceDelete ? 'trashForceDeletePreviewList' : 'trashRestorePreviewList');
+        if (!dialog || !countEl || !listEl) return;
+
+        countEl.textContent = String(items.length);
+        listEl.innerHTML = '';
+
+        const maxPreview = 5;
+        items.slice(0, maxPreview).forEach(name => {
+            const li = document.createElement('li');
+            li.textContent = name;
+            listEl.appendChild(li);
+        });
+        if (items.length > maxPreview) {
+            const liMore = document.createElement('li');
+            liMore.textContent = `...dan ${items.length - maxPreview} data lainnya`;
+            listEl.appendChild(liMore);
+        }
+
+        if (typeof dialog.showModal === 'function') {
+            dialog.showModal();
+        } else {
+            dialog.setAttribute('open', 'open');
+        }
+    }
+
+    function openTrashConfirmDialog(actionType) {
+        const checked = Array.from(document.querySelectorAll('.trash-checkbox:checked'));
+        if (checked.length === 0) return;
+
+        pendingSingleTrashAction = null;
+        openTrashDialogWithItems(
+            actionType,
+            checked.map(cb => cb.dataset.name || ('Batch #' + cb.value))
+        );
+    }
+
+    async function handleSingleRestoreSubmit(event, form) {
+        event.preventDefault();
+        const fileName = form.dataset.name || 'Dokumen';
+        const btn = form.querySelector('button[type="submit"]');
+        if (btn) btn.disabled = true;
+
+        try {
+            const token = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+            const response = await fetch(form.action, {
+                method: 'POST',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': token,
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            });
+
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok || !data.success) {
+                showTrashBulkNotice(data.message || `Gagal memulihkan '${fileName}'.`, 'error');
+                return false;
+            }
+
+            showTrashBulkNotice(data.message || `Dokumen '${fileName}' berhasil dipulihkan dari Trash.`, 'success');
+            await refreshTrashArea();
+        } catch (err) {
+            console.error(err);
+            showTrashBulkNotice(`Terjadi kesalahan jaringan saat memulihkan '${fileName}'.`, 'error');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+        return false;
+    }
+
+    function handleSingleForceDeleteSubmit(event, form) {
+        event.preventDefault();
+        const fileName = form.dataset.name || 'Dokumen';
+        pendingSingleTrashAction = {
+            actionType: 'forceDelete',
+            url: form.action,
+            name: fileName
+        };
+        openTrashDialogWithItems('forceDelete', [fileName]);
+        return false;
+    }
+
+    function closeTrashConfirmDialog(dialogId) {
+        pendingSingleTrashAction = null;
+        const dialog = document.getElementById(dialogId);
+        if (!dialog) return;
+        if (typeof dialog.close === 'function' && dialog.open) {
+            dialog.close();
+        } else {
+            dialog.removeAttribute('open');
+        }
+        dialog.returnValue = '';
+    }
+
+    async function executeTrashBulkAction(actionType) {
+        const isForceDelete = (actionType === 'forceDelete');
+        const dialogId = isForceDelete ? 'trashBulkForceDeleteDialog' : 'trashBulkRestoreDialog';
+        const isSingle = Boolean(pendingSingleTrashAction && pendingSingleTrashAction.actionType === actionType);
+        const ids = isSingle ? [] : getSelectedTrashIds();
+
+        if (!isSingle && ids.length === 0) {
+            closeTrashConfirmDialog(dialogId);
+            return;
+        }
+
+        const endpoint = isSingle
+            ? pendingSingleTrashAction.url
+            : (isForceDelete ? '{{ route('trash-data.bulk-force-delete') }}' : '{{ route('trash-data.bulk-restore') }}');
+        const btnConfirm = document.getElementById(isForceDelete ? 'btnConfirmTrashForceDelete' : 'btnConfirmTrashRestore');
+        const btnCancel = document.getElementById(isForceDelete ? 'btnCancelTrashForceDeleteDialog' : 'btnCancelTrashRestoreDialog');
+        const defaultConfirmText = isForceDelete ? 'Ya, Hapus Permanen' : 'Ya, Pulihkan';
+
+        if (btnConfirm) {
+            btnConfirm.disabled = true;
+            btnConfirm.textContent = 'Memproses...';
+        }
+        if (btnCancel) btnCancel.disabled = true;
+
+        try {
+            const token = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+            const fetchOptions = {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': token,
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            };
+            if (!isSingle) {
+                fetchOptions.body = JSON.stringify({ batch_ids: ids });
+            }
+
+            const response = await fetch(endpoint, fetchOptions);
+            const data = await response.json().catch(() => ({}));
+            pendingSingleTrashAction = null;
+            closeTrashConfirmDialog(dialogId);
+
+            if (!response.ok || !data.success) {
+                showTrashBulkNotice(data.message || 'Gagal memproses data di Trash.', 'error');
+                return;
+            }
+
+            const noticeType = data.partial ? 'warning' : 'success';
+            showTrashBulkNotice(data.message || 'Aksi pada Trash berhasil dijalankan.', noticeType);
+            if (typeof data.total_trash !== 'undefined') {
+                updateSidebarTrashBadge(data.total_trash);
+            }
+            await refreshTrashArea();
+        } catch (err) {
+            console.error(err);
+            pendingSingleTrashAction = null;
+            closeTrashConfirmDialog(dialogId);
+            showTrashBulkNotice('Terjadi kesalahan jaringan saat memproses data.', 'error');
+        } finally {
+            if (btnConfirm) {
+                btnConfirm.disabled = false;
+                btnConfirm.textContent = defaultConfirmText;
+            }
+            if (btnCancel) btnCancel.disabled = false;
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        ['trashBulkRestoreDialog', 'trashBulkForceDeleteDialog'].forEach(id => {
+            const dialog = document.getElementById(id);
+            if (dialog) {
+                dialog.addEventListener('close', function() {
+                    pendingSingleTrashAction = null;
+                    dialog.returnValue = '';
+                });
+            }
+        });
+        updateTrashSelectedCount();
+    });
+</script>
+@endpush

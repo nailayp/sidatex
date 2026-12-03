@@ -1,31 +1,36 @@
 @extends('layouts.app')
 
 @section('title', 'Analisis Perdagangan | SIDATEX BPS Riau')
+@section('page_breadcrumb', 'Analisis & Eksplorasi')
+@section('page_title', 'Analisis Perdagangan Luar Negeri')
+@section('page_context', 'Struktur Komoditas, Mitra & Pelabuhan')
 
 @push('styles')
 <style>
     .analisis-wrapper {
         min-height: calc(100vh - 80px);
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        font-family: inherit;
     }
     .page-heading {
-        background-color: #ffffff;
-        padding: 1rem 1.5rem;
-        border-radius: 10px;
-        box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+        background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+        padding: 1.35rem 1.75rem;
+        border-radius: 16px;
+        box-shadow: 0 2px 10px rgba(15, 30, 61, 0.04);
         margin-bottom: 1.25rem;
         border: 1px solid #e2e8f0;
+        border-top: 3px solid #1d4ed8;
     }
     .page-heading h1 {
-        font-size: 1.5rem;
-        font-weight: 700;
-        color: #1e293b;
+        font-family: var(--sdx-font-display, 'Plus Jakarta Sans', sans-serif);
+        font-size: 1.42rem;
+        font-weight: 800;
+        color: #0f1e3d;
         margin: 0.2rem 0 0 0;
-        border-left: 3px solid #0284c7;
+        border-left: 4px solid #1d4ed8;
         padding-left: 1rem;
     }
     .eyebrow {
-        color: #0284c7;
+        color: #1d4ed8;
         font-size: 0.72rem;
         font-weight: 700;
         letter-spacing: 0.08em;
@@ -40,53 +45,63 @@
     .filter-bar {
         display: flex;
         align-items: center;
-        gap: 0.85rem;
+        gap: 0.9rem;
         background: #ffffff;
-        padding: 0.85rem 1.25rem;
-        border-radius: 10px;
-        box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+        padding: 0.95rem 1.35rem;
+        border-radius: 14px;
+        box-shadow: 0 2px 8px rgba(15, 30, 61, 0.04);
         border: 1px solid #e2e8f0;
-        margin-bottom: 1.25rem;
+        margin-bottom: 1.35rem;
         flex-wrap: wrap;
     }
     .filter-select {
-        padding: 0.4rem 0.85rem;
+        padding: 0.48rem 0.9rem;
         border: 1px solid #cbd5e1;
-        border-radius: 6px;
-        font-size: 0.85rem;
-        color: #1e293b;
-        background: #ffffff;
-        outline: none;
-    }
-    .btn-filter {
-        background: #0284c7;
-        color: white;
-        border: none;
-        padding: 0.45rem 1.2rem;
-        border-radius: 6px;
+        border-radius: 8px;
         font-size: 0.85rem;
         font-weight: 600;
-        cursor: pointer;
+        color: #1e293b;
+        background: #f8fafc;
+        outline: none;
     }
-    .btn-filter:hover { background: #0369a1; }
+    .filter-select:focus {
+        border-color: #1d4ed8;
+        background: #ffffff;
+        box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.14);
+    }
+    .btn-filter {
+        background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%);
+        color: white;
+        border: none;
+        padding: 0.52rem 1.25rem;
+        border-radius: 8px;
+        font-size: 0.85rem;
+        font-weight: 700;
+        cursor: pointer;
+        box-shadow: 0 2px 6px rgba(29, 78, 216, 0.22);
+        transition: all 0.15s ease;
+    }
+    .btn-filter:hover { background: linear-gradient(135deg, #1e40af 0%, #1d4ed8 100%); transform: translateY(-1px); }
     
     .grid-2 {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
         gap: 1.25rem;
         margin-bottom: 1.25rem;
     }
     .chart-card {
         background: #ffffff;
-        border-radius: 12px;
+        border-radius: 14px;
         border: 1px solid #e2e8f0;
-        box-shadow: 0 2px 8px rgba(0,0,0,0.04);
-        padding: 1.25rem 1.5rem;
+        box-shadow: 0 2px 8px rgba(15, 30, 61, 0.04);
+        padding: 1.35rem 1.5rem;
+        min-width: 0;
     }
     .chart-card h2 {
+        font-family: var(--sdx-font-display, 'Plus Jakarta Sans', sans-serif);
         font-size: 1.05rem;
-        font-weight: 700;
-        color: #0f172a;
+        font-weight: 800;
+        color: #0f1e3d;
         margin: 0 0 0.2rem;
     }
     .chart-card p {
@@ -94,10 +109,15 @@
         color: #64748b;
         margin: 0 0 1rem;
     }
+    .analisis-chart-wrap {
+        position: relative;
+        height: 250px;
+        margin-bottom: 1rem;
+    }
     .item-list {
         display: flex;
         flex-direction: column;
-        gap: 0.75rem;
+        gap: 0.65rem;
     }
     .item-row {
         display: flex;
@@ -173,6 +193,9 @@
         <div class="chart-card">
             <h2>Top 10 Komoditas Unggulan</h2>
             <p>Berdasarkan Golongan HS 2 Digit dan Pangsa Nilai FOB</p>
+            <div class="analisis-chart-wrap">
+                <canvas id="chartAnalisisKomoditas"></canvas>
+            </div>
             <div class="item-list" id="listKomoditas">
                 <div style="color: #64748b; font-size: 0.85rem;">Memuat data komoditas...</div>
             </div>
@@ -182,6 +205,9 @@
         <div class="chart-card">
             <h2>Top 10 Negara Mitra Dagang</h2>
             <p>Negara tujuan/asal utama perdagangan luar negeri Riau</p>
+            <div class="analisis-chart-wrap">
+                <canvas id="chartAnalisisNegara"></canvas>
+            </div>
             <div class="item-list" id="listNegara">
                 <div style="color: #64748b; font-size: 0.85rem;">Memuat data negara...</div>
             </div>
@@ -192,6 +218,9 @@
     <div class="chart-card" style="margin-bottom: 2rem;">
         <h2>Peran Pelabuhan Muat / Bongkar</h2>
         <p>Kontribusi arus logistik perdagangan ekspor-impor Provinsi Riau</p>
+        <div class="analisis-chart-wrap" style="height: 240px;">
+            <canvas id="chartAnalisisPelabuhan"></canvas>
+        </div>
         <div class="item-list" id="listPelabuhan">
             <div style="color: #64748b; font-size: 0.85rem;">Memuat data pelabuhan...</div>
         </div>
@@ -199,11 +228,65 @@
 @endsection
 
 @push('scripts')
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const selTahun = document.getElementById('analisisTahun');
     const selJenis = document.getElementById('analisisJenis');
     const btnRefresh = document.getElementById('btnRefreshAnalisis');
+    const analisisCharts = {};
+
+    function renderMiniChart(canvasId, items, labelFn, valueFn, colorHex) {
+        const ctx = document.getElementById(canvasId);
+        if (!ctx || typeof Chart === 'undefined') return;
+        if (analisisCharts[canvasId]) {
+            analisisCharts[canvasId].destroy();
+        }
+        const slice = (items || []).slice(0, 8);
+        analisisCharts[canvasId] = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: slice.map(i => {
+                    const text = labelFn(i) || '—';
+                    return text.length > 26 ? text.slice(0, 24) + '…' : text;
+                }),
+                datasets: [{
+                    data: slice.map(i => Number(valueFn(i) || 0)),
+                    backgroundColor: colorHex + 'cc',
+                    borderColor: colorHex,
+                    borderWidth: 1,
+                    borderRadius: 6,
+                    barThickness: 18
+                }]
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        backgroundColor: 'rgba(15, 30, 61, 0.94)',
+                        padding: 10,
+                        cornerRadius: 8,
+                        callbacks: {
+                            label: c => ` US$ ${Number(c.raw || 0).toLocaleString('id-ID', { maximumFractionDigits: 2 })} Juta`
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        grid: { color: '#f1f5f9' },
+                        ticks: { font: { size: 11 }, callback: v => `${v} Jt` }
+                    },
+                    y: {
+                        grid: { display: false },
+                        ticks: { font: { size: 11, weight: '600' }, color: '#334155' }
+                    }
+                }
+            }
+        });
+    }
 
     function loadAnalisis() {
         const tahun = selTahun.value;
@@ -213,6 +296,10 @@ document.addEventListener('DOMContentLoaded', function () {
             .then(res => res.json())
             .then(res => {
                 if (!res.success) return;
+
+                renderMiniChart('chartAnalisisKomoditas', res.top_komoditas, i => `HS ${i.hs2} - ${i.komoditas}`, i => i.total_fob_juta, '#1d4ed8');
+                renderMiniChart('chartAnalisisNegara', res.top_negara, i => `${i.kode_negara} - ${i.negara}`, i => i.total_fob_juta, '#059669');
+                renderMiniChart('chartAnalisisPelabuhan', res.top_pelabuhan, i => i.pelabuhan, i => i.total_fob_juta, '#0891b2');
 
                 // Render Komoditas
                 const listKom = document.getElementById('listKomoditas');

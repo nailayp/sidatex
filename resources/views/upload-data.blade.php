@@ -1,6 +1,9 @@
 @extends('layouts.app')
 
 @section('title', 'Unggah Data | SIDATEX BPS Provinsi Riau')
+@section('page_breadcrumb', 'Operasional Data')
+@section('page_title', 'Unggah & Validasi Data')
+@section('page_context', 'Distribusi • DBF & Excel')
 
 @section('content')
 <div class="upload-page-wrapper">
@@ -330,7 +333,7 @@
                 <span class="table-section-hint">Data ini merupakan hasil parsing dan validasi langsung dari berkas asli</span>
             </div>
 
-            <div class="table-scroll-container">
+            <div class="table-scroll-container" tabindex="0">
                 <table class="table-custom" id="tablePreviewSample">
                     <thead>
                         <tr>
@@ -373,9 +376,9 @@
         <div class="inspection-container">
             <div class="inspection-spinner"></div>
             <h3 class="inspection-title">Menyimpan & Menjalankan Agregasi Data Mart...</h3>
-            <p class="inspection-subtitle">Sistem sedang menyimpan transaksi secara chunk (500 baris/batch) dan membangun analytical mart BRS.</p>
+            <p class="inspection-subtitle" id="processingStatusSubtext">Sistem sedang menyimpan transaksi secara chunk (500 baris/batch) dan membangun analytical mart BRS.</p>
             <div class="progress-track">
-                <div class="progress-bar-fill progress-bar-animated" style="width: 85%;"></div>
+                <div class="progress-bar-fill progress-bar-animated" id="processingProgressBar" style="width: 85%;"></div>
             </div>
         </div>
     </div>
@@ -460,8 +463,8 @@
             </p>
         </div>
         <div class="modal-dialog-footer">
-            <button type="button" class="btn-action-outline" onclick="closeConfirmSaveModal()">Batalkan</button>
-            <button type="button" class="btn-primary-action" onclick="executeProcessSave()">
+            <button type="button" class="btn-action-outline" id="btnConfirmSaveCancel" onclick="closeConfirmSaveModal()">Batalkan</button>
+            <button type="button" class="btn-primary-action" id="btnConfirmSaveSubmit" onclick="executeProcessSave()">
                 Konfirmasi & Simpan Sekarang
             </button>
         </div>
@@ -472,18 +475,19 @@
 <style>
     .upload-page-wrapper {
         min-height: calc(100vh - 120px);
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        font-family: inherit;
         color: #1e293b;
     }
 
     /* HEADER */
     .upload-header-card {
-        background: #ffffff;
-        border-radius: 12px;
+        background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+        border-radius: 16px;
         padding: 1.5rem 1.75rem;
         margin-bottom: 1.5rem;
         border: 1px solid #e2e8f0;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+        border-top: 3px solid #1d4ed8;
+        box-shadow: 0 2px 10px rgba(15, 30, 61, 0.04);
         display: flex;
         justify-content: space-between;
         align-items: center;
@@ -501,11 +505,12 @@
         gap: 0.5rem;
         font-size: 0.72rem;
         font-weight: 700;
-        color: #0369a1;
-        background: #e0f2fe;
-        padding: 0.25rem 0.65rem;
+        color: #1d4ed8;
+        background: #eff6ff;
+        border: 1px solid #bfdbfe;
+        padding: 0.25rem 0.75rem;
         border-radius: 9999px;
-        margin-bottom: 0.5rem;
+        margin-bottom: 0.65rem;
         letter-spacing: 0.04em;
     }
 
@@ -513,15 +518,16 @@
         width: 6px;
         height: 6px;
         border-radius: 50%;
-        background: #0284c7;
+        background: #1d4ed8;
     }
 
     .header-page-title {
+        font-family: var(--sdx-font-display, 'Plus Jakarta Sans', sans-serif);
         font-size: 1.45rem;
-        font-weight: 700;
-        color: #0f172a;
+        font-weight: 800;
+        color: #0f1e3d;
         margin: 0;
-        border-left: 4px solid #0066cc;
+        border-left: 4px solid #1d4ed8;
         padding-left: 0.85rem;
     }
 
@@ -608,9 +614,9 @@
     }
 
     .stepper-step.active .step-circle {
-        background: #0066cc;
+        background: #1d4ed8;
         color: #ffffff;
-        box-shadow: 0 0 0 4px rgba(0, 102, 204, 0.15);
+        box-shadow: 0 0 0 4px rgba(29, 78, 216, 0.16);
     }
 
     .stepper-step.completed .step-circle {
@@ -757,20 +763,21 @@
     }
 
     .segmented-option input[type="radio"]:checked + .segmented-btn {
-        border-color: #0066cc;
+        border-color: #1d4ed8;
         background: #eff6ff;
+        box-shadow: 0 2px 6px rgba(29, 78, 216, 0.1);
     }
 
     .segmented-option input[type="radio"]:checked + .segmented-btn strong {
-        color: #0066cc;
+        color: #1d4ed8;
     }
 
     /* DROPZONE */
     .dropzone-container {
         border: 2px dashed #cbd5e1;
-        border-radius: 12px;
-        background: #fafcff;
-        padding: 2.25rem 1.5rem;
+        border-radius: 14px;
+        background: #f8fafc;
+        padding: 2.35rem 1.5rem;
         text-align: center;
         transition: all 0.2s ease;
         margin-bottom: 1.5rem;
@@ -778,8 +785,9 @@
     }
 
     .dropzone-container.dragover {
-        border-color: #0066cc;
+        border-color: #1d4ed8;
         background: #eff6ff;
+        box-shadow: inset 0 0 0 2px rgba(29, 78, 216, 0.12);
     }
 
     .file-input-hidden {
@@ -790,7 +798,7 @@
         width: 64px;
         height: 64px;
         border-radius: 50%;
-        background: #e0f2fe;
+        background: #dbeafe;
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -800,7 +808,7 @@
     .dropzone-title {
         font-size: 1.05rem;
         font-weight: 700;
-        color: #1e293b;
+        color: #0f1e3d;
         margin: 0 0 0.35rem 0;
     }
 
@@ -814,19 +822,21 @@
         display: inline-flex;
         align-items: center;
         gap: 0.5rem;
-        background: #0066cc;
+        background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%);
         color: #ffffff;
         border: none;
         padding: 0.65rem 1.35rem;
-        border-radius: 8px;
+        border-radius: 9px;
         font-size: 0.88rem;
-        font-weight: 600;
+        font-weight: 700;
         cursor: pointer;
-        transition: background 0.15s ease;
+        transition: all 0.15s ease;
+        box-shadow: 0 2px 6px rgba(29, 78, 216, 0.22);
     }
 
     .btn-browse-file:hover {
-        background: #0052a3;
+        background: linear-gradient(135deg, #1e40af 0%, #1d4ed8 100%);
+        transform: translateY(-1px);
     }
 
     /* SELECTED FILE CARD */
@@ -958,20 +968,21 @@
         display: inline-flex;
         align-items: center;
         gap: 0.5rem;
-        background: #0066cc;
+        background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%);
         color: #ffffff;
         border: none;
         padding: 0.65rem 1.5rem;
-        border-radius: 8px;
+        border-radius: 9px;
         font-size: 0.9rem;
         font-weight: 700;
         cursor: pointer;
         transition: all 0.15s ease;
-        box-shadow: 0 1px 2px rgba(0, 102, 204, 0.2);
+        box-shadow: 0 2px 6px rgba(29, 78, 216, 0.22);
     }
 
     .btn-primary-action:hover:not(:disabled) {
-        background: #0052a3;
+        background: linear-gradient(135deg, #1e40af 0%, #1d4ed8 100%);
+        transform: translateY(-1px);
     }
 
     .btn-primary-action:disabled {
@@ -1118,6 +1129,8 @@
     .badge-tag-blue { background: #e0f2fe; color: #0369a1; padding: 0.3rem 0.7rem; border-radius: 6px; font-weight: 700; font-size: 0.75rem; }
     .badge-tag-indigo { background: #ede9fe; color: #6d28d9; padding: 0.3rem 0.7rem; border-radius: 6px; font-weight: 700; font-size: 0.75rem; }
     .badge-tag-slate { background: #f1f5f9; color: #475569; padding: 0.3rem 0.7rem; border-radius: 6px; font-weight: 700; font-size: 0.75rem; }
+    .badge-tag-amber { background: #fef3c7; color: #b45309; padding: 0.3rem 0.7rem; border-radius: 6px; font-weight: 700; font-size: 0.75rem; }
+    .badge-tag-red { background: #fee2e2; color: #b91c1c; padding: 0.3rem 0.7rem; border-radius: 6px; font-weight: 700; font-size: 0.75rem; }
 
     .kpi-summary-grid {
         display: grid;
@@ -1202,12 +1215,14 @@
     }
 
     .table-custom th {
-        background: #ffffff;
-        padding: 0.65rem 0.9rem;
+        background: #0f1e3d;
+        padding: 0.72rem 0.9rem;
         text-align: left;
         font-weight: 700;
-        color: #475569;
-        border-bottom: 2px solid #e2e8f0;
+        font-size: 0.75rem;
+        letter-spacing: 0.025em;
+        color: #f8fafc;
+        border-bottom: 2px solid #0284c7;
         position: sticky;
         top: 0;
         z-index: 2;
@@ -1216,11 +1231,12 @@
     .table-custom td {
         padding: 0.65rem 0.9rem;
         border-bottom: 1px solid #f1f5f9;
-        color: #334155;
+        color: #1e293b;
+        font-variant-numeric: tabular-nums;
     }
 
     .table-custom tr:hover td {
-        background: #f8fafc;
+        background: #eff6ff;
     }
 
     /* SUCCESS RESULT CARD */
@@ -1434,6 +1450,8 @@
 <script>
     let activeFile = null;
     let previewDataCache = null;
+    let activePreviewToken = null;
+    let isSaveRunning = false;
 
     // DOM Elements
     const dropzoneContainer = document.getElementById('dropzoneContainer');
@@ -1490,6 +1508,7 @@
         }
 
         activeFile = file;
+        activePreviewToken = null;
         displayFileName.textContent = file.name;
         badgeFileExt.textContent = ext.toUpperCase();
 
@@ -1505,6 +1524,7 @@
 
     function cancelSelectedFile() {
         activeFile = null;
+        activePreviewToken = null;
         realFileInput.value = '';
         dropzoneInitial.style.display = 'block';
         dropzoneSelected.style.display = 'none';
@@ -1574,24 +1594,51 @@
         formData.append('jenis_data_final', jenis);
         formData.append('sumber_data_final', sumber);
 
+        const parseJsonResponse = async (response) => {
+            const contentType = (response.headers.get('content-type') || '').toLowerCase();
+            if (response.status === 419) {
+                throw new Error('Sesi atau token keamanan (CSRF) telah kedaluwarsa. Muat ulang halaman lalu ulangi.');
+            }
+            if (response.status === 401 || response.status === 403) {
+                throw new Error('Sesi login tidak valid atau Anda tidak memiliki otorisasi (HTTP ' + response.status + ').');
+            }
+            if (response.status === 413) {
+                throw new Error('Ukuran berkas melebihi batas unggahan server (HTTP 413).');
+            }
+            if (contentType.includes('application/json')) {
+                const json = await response.json();
+                if (!response.ok || !json.success) {
+                    throw new Error(json.message || `Permintaan gagal diproses server (HTTP ${response.status}).`);
+                }
+                return json;
+            }
+            const rawText = await response.text();
+            throw new Error(`Respons server bukan JSON (HTTP ${response.status}). ${rawText.slice(0, 140).replace(/<[^>]*>/g, ' ').trim()}`);
+        };
+
         try {
-            const response = await fetch("{{ route('upload.preview') }}", {
-                method: 'POST',
-                headers: {
-                    'X-CSRF-TOKEN': document.querySelector('input[name="_token"]').value,
-                    'Accept': 'application/json'
-                },
-                body: formData
-            });
-
-            const result = await response.json();
-
-            if (!result.success) {
-                throw new Error(result.message || 'Gagal membaca dan memvalidasi berkas.');
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 180000);
+            let result;
+            try {
+                const response = await fetch("{{ route('upload.preview', [], false) }}", {
+                    method: 'POST',
+                    headers: {
+                        'X-CSRF-TOKEN': document.querySelector('input[name="_token"]').value,
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'application/json'
+                    },
+                    body: formData,
+                    signal: controller.signal
+                });
+                result = await parseJsonResponse(response);
+            } finally {
+                clearTimeout(timeoutId);
             }
 
-            // Simpan cache hasil pratinjau
+            // Simpan cache hasil pratinjau & token staging server
             previewDataCache = result;
+            activePreviewToken = result.preview_token || null;
 
             document.getElementById('chk-aggregation').classList.add('active');
             document.getElementById('inspectionProgressBar').style.width = '100%';
@@ -1604,7 +1651,13 @@
             document.getElementById('cardStageInspecting').style.display = 'none';
             document.getElementById('cardStageUpload').style.display = 'block';
             updateStepperUI(1);
-            showAlert('Validasi Berkas Gagal', err.message, 'error');
+            const isNetworkErr = err.name === 'TypeError' && /failed to fetch/i.test(err.message);
+            const msg = err.name === 'AbortError'
+                ? 'Proses pratinjau melebihi batas waktu (180 detik). Periksa ukuran berkas dan koneksi server.'
+                : (isNetworkErr
+                    ? 'Koneksi gagal atau berkas sedang dikunci oleh aplikasi lain (misalnya DBF Viewer / Excel). Tutup aplikasi tersebut, pastikan server berjalan, lalu coba lagi.'
+                    : err.message);
+            showAlert('Validasi Berkas Gagal', msg, 'error');
         }
     }
 
@@ -1623,24 +1676,55 @@
         document.getElementById('badgePreviewPeriode').textContent = `BULAN ${result.bulan || meta.bulan || '--'} / ${result.tahun || meta.tahun || '--'}`;
 
         // KPI
-        const totalBaris = meta.total_baris || result.jumlah_baris || 0;
-        const barisValid = meta.baris_valid || totalBaris;
-        const barisInvalid = meta.baris_invalid || 0;
+        const totalBaris = meta.total_baris ?? result.jumlah_baris ?? 0;
+        const barisValid = meta.baris_valid ?? totalBaris;
+        const barisInvalid = meta.baris_invalid ?? 0;
 
         document.getElementById('kpiTotalBaris').textContent = totalBaris.toLocaleString('id-ID');
         document.getElementById('kpiBarisValid').textContent = `${barisValid.toLocaleString('id-ID')} Valid`;
         document.getElementById('kpiBarisInvalid').textContent = `${barisInvalid.toLocaleString('id-ID')} Gagal`;
 
-        const totalNilaiJuta = (meta.total_nilai_juta_usd !== undefined) ? meta.total_nilai_juta_usd : (result.total_nilai || 0);
+        const formatDecimalId = (rawVal, minFrac = 2, maxFrac = 6) => {
+            if (rawVal === null || rawVal === undefined || String(rawVal).trim() === '') {
+                return null;
+            }
+            const str = String(rawVal).trim();
+            const match = str.match(/^(-)?(\d+)(?:\.(\d+))?$/);
+            if (!match) {
+                const num = Number(str);
+                if (!Number.isFinite(num)) return NaN;
+                return num.toLocaleString('id-ID', { minimumFractionDigits: minFrac, maximumFractionDigits: maxFrac });
+            }
+            const sign = match[1] || '';
+            const intFormatted = match[2].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+            let frac = (match[3] || '').slice(0, maxFrac).replace(/0+$/, '');
+            while (frac.length < minFrac) frac += '0';
+            return `${sign}${intFormatted},${frac}`;
+        };
+
+        const escapeHtml = (val) => String(val ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+
+        const totalNilaiJuta = (meta.total_nilai_juta_usd !== undefined) ? meta.total_nilai_juta_usd : (result.total_nilai ?? 0);
         document.getElementById('kpiTotalNilai').textContent = `US$ ${Number(totalNilaiJuta).toLocaleString('id-ID', {minimumFractionDigits: 2, maximumFractionDigits: 2})} Juta`;
-        document.getElementById('kpiTotalNilaiExact').textContent = meta.total_nilai_usd ? `Exact: US$ ${Number(meta.total_nilai_usd).toLocaleString('en-US', {minimumFractionDigits: 6})}` : '';
+        const exactNilaiRaw = meta.total_nilai_usd_exact ?? meta.total_nilai_usd;
+        const exactNilaiFormatted = formatDecimalId(exactNilaiRaw, 6, 6);
+        document.getElementById('kpiTotalNilaiExact').textContent = exactNilaiFormatted ? `Exact: US$ ${exactNilaiFormatted}` : '';
 
-        const totalBeratRibu = (meta.total_berat_ribu_ton !== undefined) ? meta.total_berat_ribu_ton : (result.total_berat || 0);
+        const totalBeratRibu = (meta.total_berat_ribu_ton !== undefined) ? meta.total_berat_ribu_ton : (result.total_berat ?? 0);
         document.getElementById('kpiTotalBerat').textContent = `${Number(totalBeratRibu).toLocaleString('id-ID', {minimumFractionDigits: 2, maximumFractionDigits: 2})} Ribu Ton`;
-        document.getElementById('kpiTotalBeratExact').textContent = meta.total_berat_kg ? `Exact: ${Number(meta.total_berat_kg).toLocaleString('en-US', {minimumFractionDigits: 6})} Kg` : '';
+        const exactBeratRaw = meta.total_berat_kg_exact ?? meta.total_berat_kg;
+        const exactBeratFormatted = formatDecimalId(exactBeratRaw, 6, 6);
+        document.getElementById('kpiTotalBeratExact').textContent = exactBeratFormatted ? `Exact: ${exactBeratFormatted} Kg` : '';
 
-        const nonMigasJuta = meta.non_migas_nilai_usd ? (meta.non_migas_nilai_usd / 1000000) : 0;
-        const migasJuta = meta.migas_nilai_usd ? (meta.migas_nilai_usd / 1000000) : 0;
+        const nonMigasRaw = meta.non_migas_nilai_usd_exact ?? meta.non_migas_nilai_usd;
+        const migasRaw = meta.migas_nilai_usd_exact ?? meta.migas_nilai_usd;
+        const nonMigasJuta = (nonMigasRaw !== undefined && nonMigasRaw !== null) ? (Number(nonMigasRaw) / 1000000) : 0;
+        const migasJuta = (migasRaw !== undefined && migasRaw !== null) ? (Number(migasRaw) / 1000000) : 0;
         document.getElementById('kpiNonMigas').textContent = `Non-Migas: US$ ${Number(nonMigasJuta).toLocaleString('id-ID', {minimumFractionDigits: 2, maximumFractionDigits: 2})} Juta`;
         document.getElementById('kpiMigas').textContent = `Migas: US$ ${Number(migasJuta).toLocaleString('id-ID', {minimumFractionDigits: 2, maximumFractionDigits: 2})} Juta`;
 
@@ -1664,29 +1748,48 @@
         const tbody = document.getElementById('tbodyPreviewSample');
         tbody.innerHTML = '';
 
+        const formatRowMetric = (rawVal, statusFlag, rawSourceVal, isCurrency) => {
+            if (statusFlag === 'invalid') {
+                const rawLabel = rawSourceVal !== undefined && rawSourceVal !== null ? escapeHtml(rawSourceVal) : 'tidak valid';
+                return `<span style="color: #dc2626; font-weight: 600;" title="Gagal diproses (${rawLabel})">Format Tidak Valid</span>`;
+            }
+            if (statusFlag === 'null' || rawVal === null || rawVal === undefined || String(rawVal).trim() === '') {
+                return `<span style="color: #94a3b8;" title="Nilai tidak tersedia / kosong (null)">&mdash;</span>`;
+            }
+            const formatted = formatDecimalId(rawVal, 2, 6);
+            if (formatted === null || Number.isNaN(formatted)) {
+                return `<span style="color: #dc2626; font-weight: 600;">Format Tidak Valid</span>`;
+            }
+            return isCurrency ? `$${formatted}` : formatted;
+        };
+
         const sampleRows = meta.preview_sample || result.sample_rows || [];
         if (sampleRows.length > 0) {
             sampleRows.slice(0, 10).forEach((row, idx) => {
                 const tr = document.createElement('tr');
-                const hsCode = row.hs_code || row.hs || row.kd_hs || '-';
-                const uraian = row.uraian || row.hs_desc || row.commodity || 'Komoditas Perdagangan';
-                const negara = row.negara || row.nama_negara || row.country || '-';
-                const pelabuhan = row.pelabuhan || row.nama_pelabuhan || row.port || '-';
-                const nilaiUsd = Number(row.fob || row.cif || row.nilai || row.total_nilai || 0).toLocaleString('id-ID', {minimumFractionDigits: 2});
-                const beratKg = Number(row.netto || row.berat || row.total_berat || 0).toLocaleString('id-ID', {minimumFractionDigits: 2});
-                const isMapped = row.is_mapped !== false;
+                const hsCode = row.hs_code ?? row.hs ?? row.kd_hs ?? '—';
+                const uraian = row.komoditas ?? row.uraian ?? row.hs_desc ?? row.commodity ?? 'Komoditas Perdagangan';
+                const negara = row.negara ?? row.nama_negara ?? row.country ?? '—';
+                const pelabuhan = row.pelabuhan ?? row.nama_pelabuhan ?? row.port ?? '—';
+                const rawNilai = row.nilai_usd !== undefined ? row.nilai_usd : (row.fob ?? row.cif ?? row.nilai ?? row.total_nilai ?? null);
+                const rawBerat = row.berat_kg !== undefined ? row.berat_kg : (row.netto ?? row.berat ?? row.total_berat ?? null);
+                const nilaiHtml = formatRowMetric(rawNilai, row.nilai_status, row.nilai_raw, true);
+                const beratHtml = formatRowMetric(rawBerat, row.berat_status, row.berat_raw, false);
+                const isMapped = row.mapping_status ? (row.mapping_status === 'mapped') : (row.is_mapped !== false);
+                const isRowError = row.status === 'ERROR';
+                const statusBadge = isRowError
+                    ? `<span class="badge-tag-red" style="font-size: 0.7rem; padding: 2px 6px;" title="${escapeHtml(row.pesan || '')}">ERROR</span>`
+                    : `<span class="${isMapped ? 'badge-tag-blue' : 'badge-tag-amber'}" style="font-size: 0.7rem; padding: 2px 6px;">${isMapped ? 'TERPETAKAN' : 'UNMAPPED'}</span>`;
 
                 tr.innerHTML = `
                     <td style="text-align: center; color: #94a3b8;">${idx + 1}</td>
-                    <td><strong>${hsCode}</strong></td>
-                    <td style="max-width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${uraian}">${uraian}</td>
-                    <td>${negara}</td>
-                    <td>${pelabuhan}</td>
-                    <td style="text-align: right; font-weight: 600;">$${nilaiUsd}</td>
-                    <td style="text-align: right;">${beratKg}</td>
-                    <td style="text-align: center;">
-                        <span class="badge-tag-blue" style="font-size: 0.7rem; padding: 2px 6px;">${isMapped ? 'TERPETAKAN' : 'UNMAPPED'}</span>
-                    </td>
+                    <td><strong>${escapeHtml(hsCode)}</strong></td>
+                    <td style="max-width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(uraian)}">${escapeHtml(uraian)}</td>
+                    <td>${escapeHtml(negara)}</td>
+                    <td>${escapeHtml(pelabuhan)}</td>
+                    <td style="text-align: right; font-weight: 600;">${nilaiHtml}</td>
+                    <td style="text-align: right;">${beratHtml}</td>
+                    <td style="text-align: center;">${statusBadge}</td>
                 `;
                 tbody.appendChild(tr);
             });
@@ -1719,61 +1822,154 @@
 
     // Eksekusi Penyimpanan Final (Langkah 5 & 6)
     async function executeProcessSave() {
+        if (isSaveRunning) {
+            return;
+        }
+        if (!activePreviewToken && !activeFile) {
+            showAlert('Berkas Belum Siap', 'Silakan pilih dan pratinjau berkas terlebih dahulu.', 'error');
+            return;
+        }
+
+        isSaveRunning = true;
         closeConfirmSaveModal();
+
+        const btnSimpan = document.getElementById('btnSimpanDatabase');
+        const btnConfirm = document.getElementById('btnConfirmSaveSubmit');
+        if (btnSimpan) btnSimpan.disabled = true;
+        if (btnConfirm) btnConfirm.disabled = true;
 
         document.getElementById('cardStagePreview').style.display = 'none';
         document.getElementById('cardStageProcessing').style.display = 'block';
         updateStepperUI(5);
+
+        const subtextEl = document.getElementById('processingStatusSubtext');
+        const startTs = Date.now();
+        const elapsedTimer = setInterval(() => {
+            const sec = Math.floor((Date.now() - startTs) / 1000);
+            if (subtextEl) {
+                subtextEl.textContent = `Sistem sedang menyimpan transaksi secara chunk (500 baris/batch) dan membangun analytical mart BRS... (${sec} detik)`;
+            }
+        }, 1000);
 
         const sumber = document.querySelector('input[name="sumber_data_final"]:checked')?.value || 'distribusi';
         const jenis = document.querySelector('input[name="jenis_data_final"]:checked')?.value || 'Ekspor';
         const status = document.querySelector('input[name="status_final"]:checked')?.value || 'PRIVATE';
 
         const formData = new FormData();
-        formData.append('excel_file_final', activeFile);
+        if (activePreviewToken) {
+            formData.append('preview_token', activePreviewToken);
+        } else if (activeFile) {
+            formData.append('excel_file_final', activeFile);
+        }
         formData.append('jenis_data_final', jenis);
         formData.append('sumber_data_final', sumber);
         formData.append('status_final', status);
 
-        try {
-            const response = await fetch("{{ route('upload.process') }}", {
-                method: 'POST',
-                headers: {
-                    'X-CSRF-TOKEN': document.querySelector('input[name="_token"]').value,
-                    'Accept': 'application/json'
-                },
-                body: formData
-            });
-
-            const result = await response.json();
-
-            if (!result.success) {
-                throw new Error(result.message || 'Gagal menyimpan dan memproses berkas ke basis data.');
-            }
-
-            // Tampilkan hasil sukses
+        const renderSuccessResult = (resData, message) => {
             document.getElementById('cardStageProcessing').style.display = 'none';
             document.getElementById('cardStageSuccess').style.display = 'block';
             updateStepperUI(6);
+            activePreviewToken = null;
 
-            const resData = result.data || {};
             document.getElementById('resBatchId').textContent = `Batch #${resData.batch_id || '--'}`;
             document.getElementById('resStatus').textContent = resData.status || status;
             document.getElementById('resTotalRows').textContent = `${(resData.total_transactions || 0).toLocaleString('id-ID')} Transaksi`;
             document.getElementById('resTotalNilai').textContent = `US$ ${Number(resData.total_nilai_juta_usd || 0).toLocaleString('id-ID', {minimumFractionDigits: 2, maximumFractionDigits: 2})} Juta`;
-            document.getElementById('successSummaryText').textContent = result.message || 'Seluruh transaksi berhasil diverifikasi dan disimpan.';
+            document.getElementById('successSummaryText').textContent = message || 'Seluruh transaksi berhasil diverifikasi dan disimpan.';
+        };
+
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 180000);
+
+        try {
+            const response = await fetch("{{ route('upload.process', [], false) }}", {
+                method: 'POST',
+                headers: {
+                    'X-CSRF-TOKEN': document.querySelector('input[name="_token"]').value,
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json'
+                },
+                body: formData,
+                signal: controller.signal
+            });
+
+            const contentType = (response.headers.get('content-type') || '').toLowerCase();
+            if (response.status === 419) {
+                throw new Error('Token sesi (CSRF) telah kedaluwarsa (HTTP 419). Muat ulang halaman sebelum menyimpan ulang.');
+            }
+            if (response.status === 401 || response.status === 403) {
+                throw new Error('Sesi login tidak valid atau akses ditolak (HTTP ' + response.status + ').');
+            }
+            if (response.status === 413) {
+                throw new Error('Ukuran payload melebihi batas unggahan server (HTTP 413).');
+            }
+            if (!contentType.includes('application/json')) {
+                const rawText = await response.text();
+                throw new Error(`Server mengembalikan respons non-JSON (HTTP ${response.status}). ${rawText.slice(0, 140).replace(/<[^>]*>/g, ' ').trim()}`);
+            }
+
+            const result = await response.json();
+            if (!response.ok || !result.success) {
+                throw new Error(result.message || `Gagal menyimpan dan memproses berkas ke basis data (HTTP ${response.status}).`);
+            }
+
+            renderSuccessResult(result.data || {}, result.message);
 
         } catch (err) {
+            const isNetworkDrop = err.name === 'AbortError' || (err.name === 'TypeError' && /failed to fetch|networkerror/i.test(err.message));
+
+            // Jika koneksi terputus di tengah proses, cek status batch riil di backend agar tidak terjadi penyimpanan ganda
+            if (isNetworkDrop && previewDataCache) {
+                const meta = previewDataCache.data || previewDataCache;
+                const tahunCheck = previewDataCache.tahun || meta.tahun;
+                const bulanCheck = previewDataCache.bulan || meta.bulan;
+
+                if (tahunCheck && bulanCheck) {
+                    try {
+                        const statusUrl = `{{ route('upload.check-status', [], false) }}?sumber_data=${encodeURIComponent(sumber)}&jenis_data=${encodeURIComponent(jenis)}&tahun=${encodeURIComponent(tahunCheck)}&bulan=${encodeURIComponent(bulanCheck)}`;
+                        const checkRes = await fetch(statusUrl, {
+                            headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+                        });
+                        if (checkRes.ok) {
+                            const checkJson = await checkRes.json();
+                            if (checkJson.exists) {
+                                renderSuccessResult(
+                                    checkJson,
+                                    `Koneksi sempat terputus, namun verifikasi server memastikan Batch #${checkJson.batch_id} (${checkJson.total_transactions.toLocaleString('id-ID')} transaksi, status ${checkJson.status}) sudah tersimpan aman tanpa duplikasi.`
+                                );
+                                return;
+                            }
+                        }
+                    } catch (_) {
+                        // Lanjut tampilkan pesan diagnostik di bawah
+                    }
+                }
+            }
+
             document.getElementById('cardStageProcessing').style.display = 'none';
             document.getElementById('cardStagePreview').style.display = 'block';
             updateStepperUI(4);
-            showAlert('Penyimpanan Data Gagal', err.message, 'error');
+
+            const friendlyMsg = err.name === 'AbortError'
+                ? 'Permintaan penyimpanan melebihi batas waktu 180 detik. Periksa menu Manajemen Data terlebih dahulu sebelum mencoba ulang.'
+                : (isNetworkDrop
+                    ? 'Koneksi ke server terputus (Failed to fetch) atau berkas dikunci aplikasi lain (mis. DBF Viewer). Server belum mengonfirmasi penyimpanan; tutup berkas di aplikasi lain dan periksa Manajemen Data sebelum mengulang.'
+                    : err.message);
+
+            showAlert('Penyimpanan Data Gagal', friendlyMsg, 'error');
+        } finally {
+            clearTimeout(timeoutId);
+            clearInterval(elapsedTimer);
+            isSaveRunning = false;
+            if (btnSimpan) btnSimpan.disabled = false;
+            if (btnConfirm) btnConfirm.disabled = false;
         }
     }
 
     function resetToNewUpload() {
         cancelSelectedFile();
         previewDataCache = null;
+        activePreviewToken = null;
         document.getElementById('cardStageSuccess').style.display = 'none';
         document.getElementById('cardStageUpload').style.display = 'block';
         updateStepperUI(1);

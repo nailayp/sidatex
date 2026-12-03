@@ -1,6 +1,9 @@
 @extends('layouts.app')
 
 @section('title', 'Upload & Pratinjau Data Neraca | SIDATEX BPS Provinsi Riau')
+@section('page_breadcrumb', 'Operasional Data')
+@section('page_title', 'Upload & Validasi Neraca (BRS)')
+@section('page_context', 'Neraca • Pratinjau Read-Only')
 
 @section('content')
 <div class="neraca-upload-container">
@@ -309,7 +312,7 @@
                 </div>
             </div>
 
-            <div class="table-responsive">
+            <div class="table-responsive" tabindex="0">
                 <table class="table-preview" id="tablePreview">
                     <thead>
                         <tr>
@@ -388,21 +391,22 @@
     display: flex;
     flex-direction: column;
     gap: 1.5rem;
-    padding: 0.5rem;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    padding: 0.25rem;
+    font-family: inherit;
     color: #1e293b;
 }
 
 /* Page Header Card */
 .page-header-card {
-    background: #ffffff;
+    background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
     border: 1px solid #e2e8f0;
-    border-radius: 12px;
-    padding: 1.5rem;
+    border-top: 3px solid #0891b2;
+    border-radius: 16px;
+    padding: 1.5rem 1.75rem;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+    box-shadow: 0 2px 10px rgba(15, 30, 61, 0.04);
     flex-wrap: wrap;
     gap: 1.25rem;
 }
@@ -1053,11 +1057,13 @@
     font-size: 0.85rem;
 }
 .table-preview th {
-    background: #f8fafc;
-    color: #334155;
+    background: #0f1e3d;
+    color: #f8fafc;
     font-weight: 700;
-    padding: 0.75rem 0.85rem;
-    border-bottom: 1px solid #cbd5e1;
+    font-size: 0.75rem;
+    letter-spacing: 0.025em;
+    padding: 0.75rem 0.9rem;
+    border-bottom: 2px solid #0284c7;
     text-align: left;
     white-space: nowrap;
 }
@@ -1378,6 +1384,12 @@ document.addEventListener('DOMContentLoaded', function () {
 
             let html = '';
             p.data.forEach(r => {
+                const beratHtml = (r.berat === null || r.berat === undefined || String(r.berat).trim() === '')
+                    ? '<span style="color: #94a3b8;" title="Nilai kosong (null)">&mdash;</span>'
+                    : Number(r.berat).toLocaleString('id-ID', { minimumFractionDigits: 3, maximumFractionDigits: 6 });
+                const nilaiHtml = (r.nilai === null || r.nilai === undefined || String(r.nilai).trim() === '')
+                    ? '<span style="color: #94a3b8;" title="Nilai kosong (null)">&mdash;</span>'
+                    : `$${Number(r.nilai).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 6 })}`;
                 html += `
                     <tr>
                         <td style="color: #64748b; font-weight: 600;">${r.row_index}</td>
@@ -1387,8 +1399,8 @@ document.addEventListener('DOMContentLoaded', function () {
                         <td>${r.hs_desc || '<span style="color: #94a3b8;">-</span>'}</td>
                         <td>${r.negara_nama || r.raw_negara}</td>
                         <td>${r.raw_kabkota || '<span style="color: #94a3b8;">-</span>'}</td>
-                        <td style="text-align: right; font-family: monospace;">${Number(r.berat).toLocaleString('id-ID', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}</td>
-                        <td style="text-align: right; font-family: monospace; font-weight: 700; color: #0f172a;">$${Number(r.nilai).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                        <td style="text-align: right; font-family: monospace;">${beratHtml}</td>
+                        <td style="text-align: right; font-family: monospace; font-weight: 700; color: #0f172a;">${nilaiHtml}</td>
                     </tr>
                 `;
             });

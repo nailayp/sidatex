@@ -1,24 +1,30 @@
 @extends('layouts.app')
 
 @section('title', 'Log Aktivitas Sistem | SIDATEX BPS Provinsi Riau')
+@section('page_breadcrumb', 'Administrasi Sistem')
+@section('page_title', 'Log Aktivitas & Audit Trail')
+@section('page_context', 'Rekam Jejak Operasi RBAC')
 
 @push('styles')
 <style>
     .log-wrapper {
         min-height: calc(100vh - 120px);
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        font-family: inherit;
     }
 
     .log-header-container {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        background: #ffffff;
-        padding: 1.25rem 1.75rem;
-        border-radius: 12px;
+        background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+        padding: 1.35rem 1.75rem;
+        border-radius: 16px;
         margin-bottom: 1.5rem;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+        box-shadow: 0 2px 10px rgba(15, 30, 61, 0.04);
         border: 1px solid #e2e8f0;
+        border-top: 3px solid #1d4ed8;
+        flex-wrap: wrap;
+        gap: 1rem;
     }
 
     .log-header-left {
@@ -28,11 +34,12 @@
     }
 
     .log-header-left h1 {
-        font-size: 1.35rem;
-        font-weight: 700;
-        color: #1e293b;
+        font-family: var(--sdx-font-display, 'Plus Jakarta Sans', sans-serif);
+        font-size: 1.38rem;
+        font-weight: 800;
+        color: #0f1e3d;
         margin: 0;
-        border-left: 4px solid #0284c7;
+        border-left: 4px solid #1d4ed8;
         padding-left: 1rem;
     }
 
@@ -45,11 +52,11 @@
 
     .log-filter-card {
         background: #ffffff;
-        border-radius: 12px;
+        border-radius: 14px;
         padding: 1.25rem 1.5rem;
         margin-bottom: 1.5rem;
         border: 1px solid #e2e8f0;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+        box-shadow: 0 2px 8px rgba(15, 30, 61, 0.04);
     }
 
     .log-filter-grid {
@@ -137,16 +144,17 @@
     }
 
     .btn-filter-submit {
-        background: #0066cc;
+        background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%);
         color: #ffffff;
-        border: 1px solid #0052a3;
+        border: none;
         padding: 0 1.5rem;
         font-weight: 700;
-        box-shadow: 0 1px 2px rgba(0, 102, 204, 0.2);
+        box-shadow: 0 2px 6px rgba(29, 78, 216, 0.22);
     }
 
     .btn-filter-submit:hover {
-        background: #0052a3;
+        background: linear-gradient(135deg, #1e40af 0%, #1d4ed8 100%);
+        transform: translateY(-1px);
     }
 
     .btn-filter-reset {
@@ -167,47 +175,51 @@
         background: #ffffff;
         border-radius: 16px;
         padding: 1.5rem;
-        box-shadow: 0 4px 15px rgba(0,0,0,0.04);
+        box-shadow: 0 2px 10px rgba(15, 30, 61, 0.04);
         border: 1px solid #e2e8f0;
     }
 
     .log-table {
         width: 100%;
         border-collapse: separate;
-        border-spacing: 0 8px;
+        border-spacing: 0;
     }
 
     .log-table th {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        background: #0f1e3d;
         text-align: left;
-        padding: 0.75rem 1rem;
-        color: #475569;
+        padding: 0.78rem 1rem;
+        color: #f8fafc;
         font-weight: 700;
-        font-size: 0.85rem;
-        border-bottom: 2px solid #e2e8f0;
+        font-size: 0.74rem;
+        border-bottom: 2px solid #0284c7;
         text-transform: uppercase;
         letter-spacing: 0.04em;
+        white-space: nowrap;
     }
+
+    .log-table th:first-child { border-top-left-radius: 8px; }
+    .log-table th:last-child { border-top-right-radius: 8px; }
 
     .log-table td {
-        background: #f8fafc;
-        padding: 0.9rem 1rem;
+        background: #ffffff;
+        padding: 0.85rem 1rem;
         vertical-align: middle;
-        font-size: 0.88rem;
-        border-top: 1px solid #f1f5f9;
+        font-size: 0.86rem;
         border-bottom: 1px solid #f1f5f9;
-        color: #334155;
+        color: #1e293b;
+        transition: background-color 0.12s;
     }
 
-    .log-table td:first-child {
-        border-top-left-radius: 10px;
-        border-bottom-left-radius: 10px;
-        border-left: 1px solid #f1f5f9;
+    .log-table tbody tr:nth-child(even) td {
+        background: #f8fafc;
     }
 
-    .log-table td:last-child {
-        border-top-right-radius: 10px;
-        border-bottom-right-radius: 10px;
-        border-right: 1px solid #f1f5f9;
+    .log-table tbody tr:hover td {
+        background: #eff6ff;
     }
 
     .badge-activity {
@@ -350,15 +362,30 @@
                 <p style="margin: 0; font-size: 0.85rem;">Tidak ditemukan data aktivitas sesuai dengan kriteria filter yang dipilih.</p>
             </div>
         @else
-            <div style="overflow-x: auto;">
+            <div style="overflow-x: auto;" tabindex="0" role="region" aria-label="Tabel log aktivitas sistem">
                 <table class="log-table">
                     <thead>
+                        @php
+                            $activeSortBy = $sortBy ?? request('sort_by', 'created_at');
+                            $activeSortDir = $sortDir ?? request('sort_dir', 'desc');
+                            $nextDir = fn (string $col, string $default = 'asc') => ($activeSortBy === $col)
+                                ? ($activeSortDir === 'asc' ? 'desc' : 'asc')
+                                : $default;
+                        @endphp
                         <tr>
                             <th style="width: 60px;">No</th>
-                            <th style="width: 170px;">Waktu & Tanggal</th>
-                            <th style="width: 180px;">Pengguna</th>
-                            <th style="width: 180px;">Aktivitas</th>
-                            <th style="width: 150px;">Modul</th>
+                            <th style="width: 170px;" data-sdx-server-sort="created_at" data-sdx-sort-active="{{ $activeSortBy === 'created_at' ? $activeSortDir : 'none' }}">
+                                <a href="{{ request()->fullUrlWithQuery(['sort_by' => 'created_at', 'sort_dir' => $nextDir('created_at', 'desc'), 'page' => 1]) }}">Waktu &amp; Tanggal</a>
+                            </th>
+                            <th style="width: 180px;" data-sdx-server-sort="pengguna" data-sdx-sort-active="{{ $activeSortBy === 'pengguna' ? $activeSortDir : 'none' }}">
+                                <a href="{{ request()->fullUrlWithQuery(['sort_by' => 'pengguna', 'sort_dir' => $nextDir('pengguna', 'asc'), 'page' => 1]) }}">Pengguna</a>
+                            </th>
+                            <th style="width: 180px;" data-sdx-server-sort="aktivitas" data-sdx-sort-active="{{ $activeSortBy === 'aktivitas' ? $activeSortDir : 'none' }}">
+                                <a href="{{ request()->fullUrlWithQuery(['sort_by' => 'aktivitas', 'sort_dir' => $nextDir('aktivitas', 'asc'), 'page' => 1]) }}">Aktivitas</a>
+                            </th>
+                            <th style="width: 150px;" data-sdx-server-sort="modul" data-sdx-sort-active="{{ $activeSortBy === 'modul' ? $activeSortDir : 'none' }}">
+                                <a href="{{ request()->fullUrlWithQuery(['sort_by' => 'modul', 'sort_dir' => $nextDir('modul', 'asc'), 'page' => 1]) }}">Modul</a>
+                            </th>
                             <th>Keterangan Aktivitas</th>
                             <th style="width: 130px;">Alamat IP</th>
                         </tr>
