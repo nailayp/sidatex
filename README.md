@@ -29,21 +29,23 @@ SIDATEX (Sistem Informasi Data Ekspor-Impor) adalah aplikasi web analitis dan tr
   - Pembagian 3 peran pengguna: **Super Admin (Role 1)**, **Pegawai BPS (Role 2)**, dan **Viewer Eksekutif (Role 3)** dengan otorisasi ketat di sisi middleware dan controller.
 - **Audit Trail & Log Aktivitas Sistem:**
   - Pencatatan seluruh aktivitas audit (login, logout, upload, hapus batch, restore trash, perubahan status publikasi, dan ekspor) pada modul `/activity-logs`.
-- **Ekspor & Diseminasi Multi-Format:**
-  - Ekspor data tabular ke Excel (.xlsx) dengan streaming memory-efficient via FastExcel.
-  - Generator presentasi Berita Resmi Statistik otomatis ke PowerPoint (.pptx).
+- **Ekspor & Diseminasi Multi-Format Terintegrasi:**
+  - Ekspor **PDF Grafik Vektor** per visualisasi maupun gabungan langsung dari Single Dashboard (`/dashboard/export/pdf`).
+  - Ekspor **Excel (.xlsx)** langsung dari tabel Dashboard (`/dashboard/export/excel`), daftar batch Manajemen Data (`/manajemen-data/export-list`), dan rincian transaksi per batch (`/manajemen-data/{batchId}/export`).
+  - *(Penyusunan slide presentasi PowerPoint BRS dilakukan secara manual oleh staf BPS menggunakan data & grafik resmi hasil ekspor PDF/Excel SIDATEX).*
 
 ---
 
 ## 2. Stack Teknologi
 
-- **Backend Framework:** Laravel 11.x
-- **Bahasa Pemrograman:** PHP 8.2+ (Direkomendasikan PHP 8.4)
+- **Backend Framework:** Laravel 13.x (`laravel/framework` `^13.17`, lockfile `v13.35.0`)
+- **Bahasa Pemrograman:** PHP 8.3+ (`^8.3` pada `composer.json`; teruji pada PHP 8.4)
 - **Database:**
-  - **Operasional:** MySQL 8.0+ (Database: `sidatex`, Charset: `utf8mb4`, Collation: `utf8mb4_unicode_ci`)
+  - **Operasional:** MySQL 8.0+ (Database: `sidatex`, Charset: `utf8mb4`, Collation: `utf8mb4_unicode_ci`, 33 migrasi)
   - **Automated Testing:** SQLite In-Memory (`:memory:`)
-- **Frontend:** Blade Views, TailwindCSS, Alpine.js, Chart.js 4, Leaflet.js, SheetJS
-- **Pengujian Terotomasi:** PHPUnit 11 (193 Tests, 1,596 Assertions, 100% Pass)
+- **Frontend:** Blade Views, Tailwind CSS 4.x (`4.3.3` via `@tailwindcss/vite`), Alpine.js, Chart.js 4, Leaflet.js, SheetJS, Vite 8.x (`8.3.4`, `laravel-vite-plugin` `3.2.0`)
+- **Ekspor & Dokumen:** `barryvdh/laravel-dompdf` (`v3.1.2`), `phpoffice/phpspreadsheet` (`5.10.0`)
+- **Pengujian Terotomasi:** PHPUnit 12.x (`phpunit/phpunit` `12.5.38`, `phpunit.xml` terkunci ke SQLite `:memory:`)
 - **Lingkungan Pengembangan Lokal:** Laragon (Windows) / Nginx / Apache
 
 ---
@@ -52,7 +54,7 @@ SIDATEX (Sistem Informasi Data Ekspor-Impor) adalah aplikasi web analitis dan tr
 
 Sebelum melakukan instalasi, pastikan perangkat telah terpasang:
 
-1. **PHP 8.2 atau lebih baru** (disarankan PHP 8.4) dengan ekstensi berikut aktif:
+1. **PHP 8.3 atau lebih baru** (disarankan PHP 8.4) dengan ekstensi berikut aktif:
    - `pdo_mysql`
    - `pdo_sqlite`
    - `mbstring`
@@ -134,7 +136,7 @@ DB_PASSWORD=
 ```
 
 > [!NOTE]
-> Pada template `.env.example`, nilai `DB_DATABASE` secara sengaja diatur ke `sidatex_testing` sebagai pengaman operasional (*safety guard*) agar eksekusi migrasi awal developer baru tidak menimpa database operasional `sidatex`. Ubah nilainya menjadi `sidatex` pada `.env` lokal Anda setelah memastikan kesiapan environment. Jika akun MySQL Anda menggunakan kata sandi, sesuaikan nilai `DB_PASSWORD`.
+> Pada template `.env.example`, nilai `DB_DATABASE` diatur ke `sidatex_dev` sebagai pengaman operasional (*safety guard*) agar eksekusi migrasi awal developer baru tidak menimpa database operasional `sidatex`. Sesuaikan nilai `DB_DATABASE` dan `DB_PASSWORD` pada `.env` lokal Anda.
 
 ### Langkah 6 — Eksekusi Migrasi Skema Database
 
@@ -188,19 +190,37 @@ Seluruh suite pengujian otomatis SIDATEX dirancang menggunakan **PHPUnit 11** de
 Jalankan seluruh pengujian dengan perintah:
 
 ```bash
-php vendor/phpunit/phpunit/phpunit
-```
-
-Atau menggunakan Artisan:
-
-```bash
 php artisan test
 ```
 
-**Status Kelulusan Pengujian:**
-- **Total Tests:** 193 Tests
-- **Total Assertions:** 1,596 Assertions
-- **Failures / Errors:** 0 (100% PASS)
+> [!TIP]
+> Dokumentasi serah terima lengkap untuk tim pengembang frontend tersedia pada [docs/FRONTEND_BACKEND_HANDOVER.md](docs/FRONTEND_BACKEND_HANDOVER.md), Manual Book final pada [docs/manual-book/Manual_Book_SIDATEX_Final_Revisi_3.md](docs/manual-book/Manual_Book_SIDATEX_Final_Revisi_3.md) / `.pdf`, serta diagram teknis pada `documentation/diagrams/`.
+
+### Catatan Command Artisan Opsional (`app:sync-master-negara`)
+
+Aplikasi menyediakan command `php artisan app:sync-master-negara` (`App\Console\Commands\SyncMasterNegara`) untuk menyinkronkan tabel `master_negara` secara manual dari berkas lokal `storage/app/master_negara.json` (harus berupa array JSON berisi tepat 259 objek dengan field `kode_negara` 3-digit dan `nama_negara` valid; opsional `nation`). Berkas `storage/app/master_negara.json` berada di direktori yang diabaikan Git (`storage/app/.gitignore`) dan **tidak dibutuhkan** oleh aplikasi web maupun saat `php artisan db:seed` (karena `MasterDataSeeder` sudah mengisi data master referensi secara mandiri).
+
+---
+
+## 5A. Struktur Folder Proyek
+
+| Folder | Fungsi Utama |
+| :--- | :--- |
+| `app/` | Inti logika backend aplikasi Laravel (middleware, provider, command Artisan, dsb.). |
+| `app/Http/Controllers/` | Controller HTTP untuk Dashboard, Filtering, Upload, Manajemen Batch, Komentar, Log Aktivitas, Autentikasi, dan Ekspor. |
+| `app/Models/` | Model Eloquent (`DataBatch`, `DistribusiTransaction`, `NeracaTransaction`, `MonthlyTradeSummary`, `BrsIndicatorSummary`, `User`, dll.). |
+| `app/Services/` | Lapisan bisnis: parsing biner DBF (`DbfReaderService`), ingesti & validasi BRS, kalkulasi statistik, agregasi mart, serta ekspor PDF/Excel/PPT. |
+| `app/Enums/` | Enum PHP resmi backend (termasuk `BatchStatus` dengan nilai eksklusif `PRIVATE` dan `RILIS`). |
+| `app/Support/` | Helper pendukung lintas layanan (`ExportFilename`, `ExportTempDirectory`). |
+| `config/` | Konfigurasi aplikasi Laravel (`database.php`, `dompdf.php`, `sidatex_regions.php`, dll.). |
+| `database/migrations/` | Seluruh migrasi skema database terurut (33 migrasi terverifikasi, tanpa status `DRAFT`). |
+| `database/seeders/` | Seeder role (`RoleSeeder`), akun awal (`SuperAdminSeeder`), dan referensi master BPS (`MasterDataSeeder`). |
+| `resources/css/` | Stylesheet utama aplikasi & token desain Tailwind CSS 4 (`app.css`). |
+| `resources/js/` | Skrip interaksi UI bersama: sidebar drawer/collapse, dropdown profil, modal `<dialog>`, dan toast (`app.js`). |
+| `resources/views/` | Seluruh template Blade UI (`layouts/`, `auth/`, `pages/`, `reports/`, `dashboard.blade.php`, `manajemen-data.blade.php`, `upload-data.blade.php`). |
+| `routes/` | Definisi rute web, middleware autentikasi, dan pembatasan `superadmin` (`web.php`, `console.php`). |
+| `tests/` | Suite pengujian otomatis PHPUnit 12 terisolasi pada SQLite `:memory:` (`Unit/` dan `Feature/`). |
+| `docs/` | Dokumentasi teknis handover (`FRONTEND_BACKEND_HANDOVER.md`) dan Manual Book final (`docs/manual-book/`). |
 
 ---
 
@@ -267,27 +287,29 @@ Aplikasi mengimplementasikan kontrol akses ketat berbasis 3 tingkatan peran:
 | Ubah Status Data (Rilis / Private) | **Ya** | **Tidak (403)** | **Tidak (403)** |
 | Soft Delete & Force Delete Batch | **Ya** | **Tidak (403)** | **Tidak (403)** |
 | Tempat Sampah / Pemulihan (`/trash-data`) | **Ya** | **Tidak (403)** | **Tidak (403)** |
-| Log Audit Trail (`/activity-logs`) | **Ya (Semua Log)** | **Hanya Log Pribadi** | **Hanya Log Pribadi** |
-| Ekspor Laporan Excel & Slide PowerPoint | **Ya** | **Ya (Data Rilis)** | **Ya** |
+| Log Audit Trail (`/activity-logs`) | **Ya (Semua Log)** | **Tidak (403)** | **Tidak (Dialihkan ke Dashboard)** |
+| Ekspor PDF & Excel (Dashboard & Manajemen Data) | **Ya (RILIS & PRIVATE)** | **Ya (Hanya RILIS)** | **Ya (RILIS & PRIVATE)** |
 
 ---
 
 ## 8. Siklus Hidup Data (Data Lifecycle)
 
+Data aktif pada SIDATEX hanya mengenal dua status resmi: **`PRIVATE`** (telaah internal sebelum publikasi) dan **`RILIS`** (publikasi resmi). Status `DRAFT` telah dihapus sepenuhnya dari sistem.
+
 ```
-[ Berkas DBF Mentah ]
+[ Berkas DBF / Excel Mentah ]
          │
          ▼
 [ Validasi & Preview ] ── (Gagal) ──► Ditolak dengan Notifikasi Kesalahan
          │
          ▼ (Lolos Validasi)
-[ Penyimpanan Batch ] ──► Status: DRAFT / PRIVATE
+[ Penyimpanan Batch ] ──► Status Awal: PRIVATE (atau RILIS jika dipilih Super Admin)
          │
          ▼
 [ Agregasi Otomatis ] ──► Pengisian monthly_trade_summaries & brs_indicator_summaries
          │
          ▼
-[ Telaah Internal BPS ] ──► Hanya Super Admin & Viewer Eksekutif
+[ Telaah Internal BPS (PRIVATE) ] ──► Super Admin & Viewer Eksekutif + Komentar Verifikasi
          │
          ▼ (Disetujui untuk Rilis Publik)
 [ Publikasi: RILIS ] ──► Muncul di Dashboard Umum & Akses Pegawai BPS
@@ -295,7 +317,7 @@ Aplikasi mengimplementasikan kontrol akses ketat berbasis 3 tingkatan peran:
          ▼ (Jika Dihapus)
 [ Soft Delete: TRASH ] ──► Dikeluarkan otomatis dari kalkulasi Single Dashboard
          │
-         ├──► [ Restore ] ──► Dikembalikan ke data aktif & dihitung ulang
+         ├──► [ Restore ] ──► Dikembalikan ke status aktif & dihitung ulang
          └──► [ Force Delete ] ──► Dihapus permanen beserta berkas fisik & transaksi
 ```
 
