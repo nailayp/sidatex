@@ -223,7 +223,10 @@ JS;
     public function test_parser_and_brs_service_distinguish_genuine_zero_null_unparseable_and_scientific_notation(): void
     {
         $tmpDbf = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'numeric_distinction_' . uniqid('', true) . '.dbf';
-        $hsCode = (string) DB::table('master_hs')->value('hs_code');
+        $hsCode = (string) DB::table('master_hs')
+            ->where('is_placeholder', false)
+            ->whereRaw('LENGTH(TRIM(hs_code)) = 8')
+            ->value('hs_code');
         $negaraKode = (string) DB::table('master_negara')->whereNotNull('kode_negara')->value('kode_negara');
 
         try {
@@ -294,7 +297,10 @@ JS;
     {
         $admin = User::where('role_id', 1)->firstOrFail();
         $tmpXlsx = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'impor_cif_preview_' . uniqid('', true) . '.xlsx';
-        $hsCode = (string) DB::table('master_hs')->value('hs_code');
+        $hsCode = (string) DB::table('master_hs')
+            ->where('is_placeholder', false)
+            ->whereRaw('LENGTH(TRIM(hs_code)) = 8')
+            ->value('hs_code');
         $negaraKode = (string) DB::table('master_negara')->whereNotNull('kode_negara')->value('kode_negara');
 
         try {

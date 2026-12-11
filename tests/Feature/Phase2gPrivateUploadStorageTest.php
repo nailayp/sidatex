@@ -75,7 +75,10 @@ class Phase2gPrivateUploadStorageTest extends TestCase
         Storage::fake('public');
 
         $admin = User::where('role_id', 1)->firstOrFail();
-        $hs = DB::table('master_hs')->first();
+        $hs = DB::table('master_hs')
+            ->where('is_placeholder', false)
+            ->whereRaw('LENGTH(TRIM(hs_code)) = 8')
+            ->first();
         $negara = DB::table('master_negara')->first();
 
         $xlsxPath = $this->buildMinimalXlsx((string) $hs->hs_code, (string) $negara->kode_negara);

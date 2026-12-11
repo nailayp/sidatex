@@ -9,6 +9,9 @@ class MasterProvinsi extends Model
 {
     protected $table = 'master_provinsi';
     protected $primaryKey = 'provinsi_id';
+    public $incrementing = true;
+    protected $keyType = 'int';
+    public $timestamps = false;
 
     protected $fillable = [
         'kode_provinsi',

@@ -27,13 +27,16 @@ class DbfIngestionService
 {
     protected DbfUploadValidationService $validationService;
     protected TradeAggregationService $aggregationService;
+    protected MasterLookupService $masterLookup;
 
     public function __construct(
         DbfUploadValidationService $validationService,
-        TradeAggregationService $aggregationService
+        TradeAggregationService $aggregationService,
+        ?MasterLookupService $masterLookup = null
     ) {
         $this->validationService = $validationService;
         $this->aggregationService = $aggregationService;
+        $this->masterLookup = $masterLookup ?? app(MasterLookupService::class);
     }
 
     /**
@@ -138,11 +141,10 @@ class DbfIngestionService
             $totalNilaiSum = '0.000000';
             $totalBeratSum = '0.000000';
 
-            // Load master lookup in-memory (Clean Query Optimization)
-            $masterHs = DB::table('master_hs')->pluck('hs_id', 'hs_code')->toArray();
-            $masterNegaraKode = DB::table('master_negara')->pluck('negara_id', 'kode_negara')->toArray();
-            $masterNegaraIso = DB::table('master_negara')->whereNotNull('nation')->pluck('negara_id', 'nation')->toArray();
-            $allPelabuhans = DB::table('master_pelabuhan')->get();
+            // Load lookup master terpusat sekali per proses (anti N+1)
+            $hsIndex = $this->masterLookup->buildHsIndex();
+            $countryIndex = $this->masterLookup->buildCountryIndex();
+            $portIndex = $this->masterLookup->buildPortIndex();
             $masterKabkota = DB::table('master_kabkota')->pluck('kabkota_id', 'kode_kabkota')->toArray();
             if (!isset($masterKabkota['1473']) && isset($masterKabkota['1472'])) {
                 $masterKabkota['1473'] = $masterKabkota['1472'];
@@ -173,22 +175,37 @@ class DbfIngestionService
 
                 $chunk = [];
                 foreach ($parser->parseStream($stagingFullPath, null, 0, $originalFilename) as $row) {
-                    // Petakan Master Data
-                    $hsCode = $row['hs_code'] ?? '';
-                    $hsId = $masterHs[$hsCode] ?? null;
+                    // Petakan Master Data melalui MasterLookupService
+                    $hsCode = $this->masterLookup->normalizeHsCode($row['hs_code'] ?? '');
+                    $hsResult = $this->masterLookup->resolveHs($hsIndex, $hsCode);
+                    if ($hsResult['status'] === 'ambiguous') {
+                        throw new Exception($hsResult['reason'] ?? "Kode HS '{$hsCode}' ambigu pada Master HS.");
+                    }
+                    if ($hsResult['status'] !== 'matched' && $sourceType !== 'neraca') {
+                        throw new Exception($hsResult['reason'] ?? "Kode HS '{$hsCode}' tidak ditemukan di Master HS.");
+                    }
+                    $hsId = $hsResult['hs_id'];
 
-                    $negKode = $row['negara_kode'] ?? '';
-                    $negIso = strtoupper($row['negara_iso'] ?? '');
-                    $negId = $masterNegaraKode[$negKode] ?? ($masterNegaraIso[$negIso] ?? null);
+                    $negKode = trim((string)($row['negara_kode'] ?? ''));
+                    $negIso = strtoupper(trim((string)($row['negara_iso'] ?? '')));
+                    $countryResult = $this->masterLookup->resolveCountry($countryIndex, $negKode, $negIso);
+                    if ($countryResult['status'] !== 'matched') {
+                        throw new Exception($countryResult['reason'] ?? "Negara '{$negKode}/{$negIso}' tidak valid pada Master Negara.");
+                    }
+                    $negId = $countryResult['negara_id'];
 
-                    $locode = strtoupper($row['pelabuhan_locode'] ?? '');
-                    $bpsCode = $row['pelabuhan_bps'] ?? '';
-                    $matchedPort = $allPelabuhans->first(function ($p) use ($bpsCode, $locode) {
-                        return ($bpsCode !== '' && $p->kode_pelabuhan === $bpsCode) ||
-                               ($locode !== '' && strtoupper((string)$p->un_locode) === $locode) ||
-                               ($bpsCode !== '' && strlen($bpsCode) === 5 && substr($bpsCode, 2) === $p->kode_pelabuhan);
-                    });
-                    $pelId = $matchedPort ? $matchedPort->pelabuhan_id : null;
+                    $locode = strtoupper(trim((string)($row['pelabuhan_locode'] ?? '')));
+                    $bpsCode = trim((string)($row['pelabuhan_bps'] ?? ''));
+                    $verifiedProv = $this->masterLookup->resolveVerifiedPortProvince($sourceType, $transactionType, $row);
+                    $portResult = $this->masterLookup->resolvePort($portIndex, $locode, $bpsCode, $verifiedProv);
+
+                    if ($portResult['status'] === 'ambiguous') {
+                        throw new Exception($portResult['reason'] ?? "Pelabuhan '{$bpsCode}/{$locode}' ambigu di Master Pelabuhan.");
+                    }
+                    if ($portResult['status'] !== 'matched' && $sourceType !== 'neraca') {
+                        throw new Exception($portResult['reason'] ?? "Pelabuhan '{$bpsCode}/{$locode}' belum terpetakan di Master Pelabuhan.");
+                    }
+                    $pelId = $portResult['pelabuhan_id'];
 
                     $kabkotaId = null;
                     $origCode = trim((string)($row['provorig'] ?? ($row['kabkota_code'] ?? '')));

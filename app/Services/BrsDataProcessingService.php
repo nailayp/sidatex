@@ -20,13 +20,16 @@ class BrsDataProcessingService
 {
     protected DbfUploadValidationService $validationService;
     protected BrsAggregationService $aggregationService;
+    protected MasterLookupService $masterLookup;
 
     public function __construct(
         DbfUploadValidationService $validationService,
-        BrsAggregationService $aggregationService
+        BrsAggregationService $aggregationService,
+        ?MasterLookupService $masterLookup = null
     ) {
         $this->validationService = $validationService;
         $this->aggregationService = $aggregationService;
+        $this->masterLookup = $masterLookup ?? app(MasterLookupService::class);
     }
 
     /**
@@ -74,13 +77,10 @@ class BrsDataProcessingService
             })
             ->first();
 
-        // Load lookup master secara efisien (1 kueri per master)
-        $masterHs = DB::table('master_hs')->get()->keyBy('hs_code');
-        $masterNegaraKode = DB::table('master_negara')->pluck('negara_id', 'kode_negara')->toArray();
-        $masterNegaraIso = DB::table('master_negara')->whereNotNull('nation')->pluck('negara_id', 'nation')->toArray();
-        $masterNegaraObj = DB::table('master_negara')->get()->keyBy('negara_id');
-
-        $allPelabuhans = DB::table('master_pelabuhan')->get();
+        // Load lookup master terpusat sekali per proses (anti N+1)
+        $hsIndex = $this->masterLookup->buildHsIndex();
+        $countryIndex = $this->masterLookup->buildCountryIndex();
+        $portIndex = $this->masterLookup->buildPortIndex();
         $masterWilayahBps = DB::table('master_wilayah_bps')->pluck('nama_wilayah', 'kode_wilayah')->toArray();
         $masterKabkota = DB::table('master_kabkota')->pluck('kabkota_id', 'kode_kabkota')->toArray();
         if (!isset($masterKabkota['1473']) && isset($masterKabkota['1472'])) {
@@ -197,57 +197,54 @@ class BrsDataProcessingService
                 $rowErrors[] = "Inkonsistensi periode baris ({$rowBulan}/{$rowTahun}) dengan header ({$bulan}/{$tahun}).";
             }
 
-            // Master HS
-            $hsObj = $masterHs->get($hsCode);
-            $hsId = $hsObj ? $hsObj->hs_id : null;
+            // Master HS (hanya HS8 resmi non-placeholder)
+            $hsCode = $this->masterLookup->normalizeHsCode($hsCode);
+            $hsResult = $this->masterLookup->resolveHs($hsIndex, $hsCode);
+            $hsObj = $hsResult['record'];
+            $hsId = $hsResult['hs_id'];
             $isUnmappedHs = false;
 
-            if (!$hsId) {
-                if ($sourceType === 'neraca') {
+            if ($hsResult['status'] !== 'matched') {
+                if ($sourceType === 'neraca' && $hsResult['status'] === 'not_found') {
                     $isUnmappedHs = true;
                     $unmappedTotalRows++;
-                    $unmappedTotalNilai = bcadd($unmappedTotalNilai, $nilaiStr, 6);
+                    if ($nilaiStatus === 'ok' && $nilaiStr !== null) {
+                        $unmappedTotalNilai = bcadd($unmappedTotalNilai, $nilaiStr, 6);
+                    }
                     if (!in_array($hsCode, $unmappedHsCodes, true)) {
                         $unmappedHsCodes[] = $hsCode;
                     }
                 } else {
-                    $rowErrors[] = "Kode HS '{$hsCode}' tidak ditemukan di Master HS.";
+                    $rowErrors[] = $hsResult['reason'] ?? "Kode HS '{$hsCode}' tidak ditemukan di Master HS.";
                 }
             }
 
-            // Master Negara
-            $negId = null;
-            if ($negKode !== '' && isset($masterNegaraKode[$negKode])) {
-                $negId = $masterNegaraKode[$negKode];
-            } elseif ($negIso !== '' && isset($masterNegaraIso[$negIso])) {
-                $negId = $masterNegaraIso[$negIso];
+            // Master Negara (BPS utama, fallback kode_2 ISO2)
+            $countryResult = $this->masterLookup->resolveCountry($countryIndex, $negKode, $negIso);
+            $negId = $countryResult['negara_id'];
+
+            if ($countryResult['status'] !== 'matched') {
+                $rowErrors[] = $countryResult['reason'] ?? "Negara '{$negKode}/{$negIso}' belum terdaftar di Master Negara.";
             }
 
-            if (!$negId) {
-                $rowErrors[] = "Negara '{$negKode}/{$negIso}' belum terdaftar di Master Negara.";
-            }
-
-            // Master Pelabuhan
+            // Master Pelabuhan melalui resolver terpusat
             $pelId = null;
             $pelNama = 'Lainnya';
-            $matchedPorts = $allPelabuhans->filter(function ($p) use ($bpsCode, $locode) {
-                return ($bpsCode !== '' && $p->kode_pelabuhan === $bpsCode) ||
-                       ($locode !== '' && strtoupper((string)$p->un_locode) === $locode) ||
-                       ($bpsCode !== '' && strlen($bpsCode) === 5 && substr($bpsCode, 2) === $p->kode_pelabuhan);
-            });
+            $verifiedProv = $this->masterLookup->resolveVerifiedPortProvince($sourceType, $transactionType, $rawRow);
+            $portResult = $this->masterLookup->resolvePort($portIndex, $locode, $bpsCode, $verifiedProv);
 
-            if ($matchedPorts->count() === 1) {
-                $pelObj = $matchedPorts->first();
-                $pelId = $pelObj->pelabuhan_id;
-                $pelNama = $pelObj->nama_pelabuhan;
-            } elseif ($matchedPorts->count() > 1) {
-                $rowErrors[] = "Pelabuhan '{$bpsCode}/{$locode}' ambigu (ditemukan lebih dari 1 kandidat).";
+            if ($portResult['status'] === 'matched') {
+                $pelId = $portResult['pelabuhan_id'];
+                $pelNama = $portResult['nama_pelabuhan'] ?? 'Lainnya';
+            } elseif ($portResult['status'] === 'ambiguous') {
+                $candidateNames = collect($portResult['candidates'])->pluck('nama_pelabuhan')->implode(', ');
+                $rowErrors[] = "Pelabuhan '{$bpsCode}/{$locode}' ambigu (ditemukan lebih dari 1 kandidat: {$candidateNames}).";
             } else {
                 if ($sourceType === 'neraca') {
                     $pelId = null;
                     $pelNama = ($locode ?: $bpsCode) ?: 'Luar Daerah / Lainnya';
                 } else {
-                    $rowErrors[] = "Pelabuhan '{$bpsCode}/{$locode}' belum terpetakan di Master Pelabuhan.";
+                    $rowErrors[] = $portResult['reason'] ?? "Pelabuhan '{$bpsCode}/{$locode}' belum terpetakan di Master Pelabuhan.";
                 }
             }
 
@@ -350,7 +347,7 @@ class BrsDataProcessingService
                 $hs2Map[$hs2]['kg'] = bcadd($hs2Map[$hs2]['kg'], $beratStr, 6);
 
                 // Peta Negara
-                $negObj = $negId && isset($masterNegaraObj[$negId]) ? $masterNegaraObj[$negId] : null;
+                $negObj = ($negId && isset($countryIndex['by_id'][$negId])) ? $countryIndex['by_id'][$negId] : null;
                 $negNama = $negObj ? $negObj->nama_negara : ($negIso ?: $negKode);
                 if (!isset($negaraMap[$negNama])) {
                     $negaraMap[$negNama] = ['item' => $negNama, 'usd' => '0.000000', 'kg' => '0.000000'];
@@ -424,7 +421,7 @@ class BrsDataProcessingService
                 $hs2Sample = substr($hsCode, 0, 2);
                 $hs2DescSample = $hsObj ? ($hsObj->hs2_desc ?: "Bab {$hs2Sample}") : "Bab {$hs2Sample}";
                 $sampleCommDesc = $hsObj ? ($hsObj->comm_desc ?: $hs2DescSample) : $hs2DescSample;
-                $sampleNegObj = $negId && isset($masterNegaraObj[$negId]) ? $masterNegaraObj[$negId] : null;
+                $sampleNegObj = ($negId && isset($countryIndex['by_id'][$negId])) ? $countryIndex['by_id'][$negId] : null;
                 $sampleNegNama = $sampleNegObj ? $sampleNegObj->nama_negara : (($negIso ?: $negKode) ?: '—');
 
                 $previewSample[] = [

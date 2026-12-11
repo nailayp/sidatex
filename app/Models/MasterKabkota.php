@@ -10,6 +10,9 @@ class MasterKabkota extends Model
 {
     protected $table = 'master_kabkota';
     protected $primaryKey = 'kabkota_id';
+    public $incrementing = true;
+    protected $keyType = 'int';
+    public $timestamps = false;
 
     protected $fillable = [
         'provinsi_id',

@@ -10,11 +10,24 @@ class MasterPelabuhan extends Model
 {
     protected $table = 'master_pelabuhan';
     protected $primaryKey = 'pelabuhan_id';
+    public $incrementing = true;
+    protected $keyType = 'int';
+    public $timestamps = false;
 
     protected $fillable = [
         'kabkota_id',
+        'kode_provinsi',
         'kode_pelabuhan',
+        'kode_bps_5',
+        'kode_bps_3',
+        'un_locode',
+        'kode_kab',
+        'moda',
         'nama_pelabuhan',
+    ];
+
+    protected $casts = [
+        'kabkota_id' => 'integer',
     ];
 
     // Pelabuhan terhubung dengan satu kabupaten/kota.

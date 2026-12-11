@@ -14,15 +14,18 @@ class DistributionUploadService
     protected ExportDistributionParser $exportParser;
     protected ImportDistributionParser $importParser;
     protected TradeAggregationService $aggregationService;
+    protected MasterLookupService $masterLookup;
 
     public function __construct(
         ExportDistributionParser $exportParser,
         ImportDistributionParser $importParser,
-        TradeAggregationService $aggregationService
+        TradeAggregationService $aggregationService,
+        ?MasterLookupService $masterLookup = null
     ) {
         $this->exportParser = $exportParser;
         $this->importParser = $importParser;
         $this->aggregationService = $aggregationService;
+        $this->masterLookup = $masterLookup ?? app(MasterLookupService::class);
     }
 
     /**
@@ -57,12 +60,9 @@ class DistributionUploadService
             ->first();
 
         // Load master lookups into memory for fast batch validation
-        $masterHs = DB::table('master_hs')->pluck('hs_id', 'hs_code')->toArray();
-        $masterNegaraKode = DB::table('master_negara')->pluck('negara_id', 'kode_negara')->toArray();
-        $masterNegaraIso = DB::table('master_negara')->whereNotNull('nation')->pluck('negara_id', 'nation')->toArray();
-
-        // Master Pelabuhan: check exact 5-digit, UN/LOCODE, and 3-digit suffix
-        $allPelabuhans = DB::table('master_pelabuhan')->get();
+        $hsIndex = $this->masterLookup->buildHsIndex();
+        $countryIndex = $this->masterLookup->buildCountryIndex();
+        $portIndex = $this->masterLookup->buildPortIndex();
         $masterWilayahBps = DB::table('master_wilayah_bps')->pluck('nama_wilayah', 'kode_wilayah')->toArray();
 
         $totalRows = 0;
@@ -83,48 +83,43 @@ class DistributionUploadService
             $totalRows++;
             $rowErrors = [];
 
-            // 1. Validasi HS
-            $hsCode = $row['hs_code'];
-            $hsId = $masterHs[$hsCode] ?? null;
-            if (!$hsId) {
-                $rowErrors[] = "Kode HS '{$hsCode}' tidak ditemukan di Master HS.";
+            // 1. Validasi HS (wajib HS8 resmi non-placeholder)
+            $hsCode = $this->masterLookup->normalizeHsCode($row['hs_code'] ?? '');
+            $hsResult = $this->masterLookup->resolveHs($hsIndex, $hsCode);
+            $hsId = $hsResult['hs_id'];
+            if ($hsResult['status'] !== 'matched') {
+                $rowErrors[] = $hsResult['reason'] ?? "Kode HS '{$hsCode}' tidak ditemukan di Master HS.";
                 $unmappedSummary['hs'][$hsCode] = ($unmappedSummary['hs'][$hsCode] ?? 0) + 1;
             }
 
-            // 2. Validasi Negara
-            $negId = null;
-            if (!empty($row['negara_kode']) && isset($masterNegaraKode[$row['negara_kode']])) {
-                $negId = $masterNegaraKode[$row['negara_kode']];
-            } elseif (!empty($row['negara_iso']) && isset($masterNegaraIso[strtoupper($row['negara_iso'])])) {
-                $negId = $masterNegaraIso[strtoupper($row['negara_iso'])];
-            }
-            if (!$negId) {
-                $negKey = ($row['negara_kode'] ?: $row['negara_iso']) ?: 'UNKNOWN';
-                $rowErrors[] = "Negara '{$negKey}' tidak ditemukan di Master Negara.";
+            // 2. Validasi Negara (BPS utama, fallback kode_2 ISO2)
+            $negKode = trim((string)($row['negara_kode'] ?? ''));
+            $negIso = strtoupper(trim((string)($row['negara_iso'] ?? '')));
+            $countryResult = $this->masterLookup->resolveCountry($countryIndex, $negKode, $negIso);
+            $negId = $countryResult['negara_id'];
+            if ($countryResult['status'] !== 'matched') {
+                $negKey = ($negKode ?: $negIso) ?: 'UNKNOWN';
+                $rowErrors[] = $countryResult['reason'] ?? "Negara '{$negKey}' tidak ditemukan di Master Negara.";
                 $unmappedSummary['negara'][$negKey] = ($unmappedSummary['negara'][$negKey] ?? 0) + 1;
             }
 
-            // 3. Validasi Pelabuhan (Tanpa Fallback Otomatis & Cek Ambiguitas)
+            // 3. Validasi Pelabuhan melalui resolver terpusat
             $pelId = null;
-            $locode = strtoupper($row['pelabuhan_locode'] ?? '');
-            $bpsCode = $row['pelabuhan_bps'] ?? '';
+            $locode = strtoupper(trim((string)($row['pelabuhan_locode'] ?? '')));
+            $bpsCode = trim((string)($row['pelabuhan_bps'] ?? ''));
+            $verifiedProv = $this->masterLookup->resolveVerifiedPortProvince('distribusi', $jenis, $row);
+            $portResult = $this->masterLookup->resolvePort($portIndex, $locode, $bpsCode, $verifiedProv);
 
-            $matchedCandidates = $allPelabuhans->filter(function ($p) use ($bpsCode, $locode) {
-                return ($bpsCode !== '' && $p->kode_pelabuhan === $bpsCode) ||
-                       ($locode !== '' && strtoupper($p->un_locode ?? '') === $locode) ||
-                       ($bpsCode !== '' && strlen($bpsCode) === 5 && substr($bpsCode, 2) === $p->kode_pelabuhan);
-            });
-
-            if ($matchedCandidates->count() === 1) {
-                $pelId = $matchedCandidates->first()->pelabuhan_id;
-            } elseif ($matchedCandidates->count() > 1) {
+            if ($portResult['status'] === 'matched') {
+                $pelId = $portResult['pelabuhan_id'];
+            } elseif ($portResult['status'] === 'ambiguous') {
                 $portKey = ($bpsCode . ' / ' . $locode) ?: 'UNKNOWN';
-                $candidateNames = $matchedCandidates->pluck('nama_pelabuhan')->implode(', ');
+                $candidateNames = collect($portResult['candidates'])->pluck('nama_pelabuhan')->implode(', ');
                 $rowErrors[] = "Pelabuhan '{$portKey}' ambigu (ditemukan lebih dari 1 kandidat: {$candidateNames}).";
                 $unmappedSummary['pelabuhan'][$portKey] = ($unmappedSummary['pelabuhan'][$portKey] ?? 0) + 1;
             } else {
                 $portKey = ($bpsCode . ' / ' . $locode) ?: 'UNKNOWN';
-                $rowErrors[] = "Pelabuhan '{$portKey}' belum terpetakan di Master Pelabuhan.";
+                $rowErrors[] = $portResult['reason'] ?? "Pelabuhan '{$portKey}' belum terpetakan di Master Pelabuhan.";
                 $unmappedSummary['pelabuhan'][$portKey] = ($unmappedSummary['pelabuhan'][$portKey] ?? 0) + 1;
             }
 
@@ -272,10 +267,9 @@ class DistributionUploadService
             ]);
 
             // Master lookup maps
-            $masterHs = DB::table('master_hs')->pluck('hs_id', 'hs_code')->toArray();
-            $masterNegaraKode = DB::table('master_negara')->pluck('negara_id', 'kode_negara')->toArray();
-            $masterNegaraIso = DB::table('master_negara')->whereNotNull('nation')->pluck('negara_id', 'nation')->toArray();
-            $allPelabuhans = DB::table('master_pelabuhan')->get();
+            $hsIndex = $this->masterLookup->buildHsIndex();
+            $countryIndex = $this->masterLookup->buildCountryIndex();
+            $portIndex = $this->masterLookup->buildPortIndex();
 
             // Default Provinsi ID = 4 (Riau)
             $defaultProvId = 4;
@@ -286,28 +280,33 @@ class DistributionUploadService
             $now = now();
 
             foreach ($parser->parseStream($filePath, null, 0, $originalFilename) as $row) {
-                $hsId = $masterHs[$row['hs_code']] ?? null;
-                if (!$hsId) continue; // skip unmapped HS
-
-                $negId = null;
-                if (!empty($row['negara_kode']) && isset($masterNegaraKode[$row['negara_kode']])) {
-                    $negId = $masterNegaraKode[$row['negara_kode']];
-                } elseif (!empty($row['negara_iso']) && isset($masterNegaraIso[strtoupper($row['negara_iso'])])) {
-                    $negId = $masterNegaraIso[strtoupper($row['negara_iso'])];
+                $hsResult = $this->masterLookup->resolveHs($hsIndex, $row['hs_code'] ?? '');
+                if ($hsResult['status'] !== 'matched') {
+                    continue; // skip unmapped/ambiguous HS
                 }
-                if (!$negId) continue; // skip unmapped negara
+                $hsId = $hsResult['hs_id'];
 
-                // Matched port without wrong fallback & no ambiguity
-                $locode = strtoupper($row['pelabuhan_locode'] ?? '');
-                $bpsCode = $row['pelabuhan_bps'] ?? '';
-                $matchedCandidates = $allPelabuhans->filter(function ($p) use ($bpsCode, $locode) {
-                    return ($bpsCode !== '' && $p->kode_pelabuhan === $bpsCode) ||
-                           ($locode !== '' && strtoupper($p->un_locode ?? '') === $locode) ||
-                           ($bpsCode !== '' && strlen($bpsCode) === 5 && substr($bpsCode, 2) === $p->kode_pelabuhan);
-                });
+                $countryResult = $this->masterLookup->resolveCountry(
+                    $countryIndex,
+                    $row['negara_kode'] ?? '',
+                    $row['negara_iso'] ?? ''
+                );
+                if ($countryResult['status'] !== 'matched') {
+                    continue; // skip unmapped/ambiguous negara
+                }
+                $negId = $countryResult['negara_id'];
 
-                if ($matchedCandidates->count() !== 1) continue; // skip unmapped or ambiguous port
-                $pelId = $matchedCandidates->first()->pelabuhan_id;
+                $verifiedProv = $this->masterLookup->resolveVerifiedPortProvince('distribusi', $jenis, $row);
+                $portResult = $this->masterLookup->resolvePort(
+                    $portIndex,
+                    $row['pelabuhan_locode'] ?? '',
+                    $row['pelabuhan_bps'] ?? '',
+                    $verifiedProv
+                );
+                if ($portResult['status'] !== 'matched') {
+                    continue; // skip unmapped/ambiguous port
+                }
+                $pelId = $portResult['pelabuhan_id'];
 
                 $kabkotaId = null;
                 if (!empty($row['provorig'])) {

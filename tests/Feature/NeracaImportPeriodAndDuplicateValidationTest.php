@@ -241,7 +241,10 @@ class NeracaImportPeriodAndDuplicateValidationTest extends TestCase
         $this->assertSame(2025, $neracaSvc->normalizeYear('257'));
         $this->assertSame(10, $neracaSvc->normalizeMonth('126'));
 
-        $hs = DB::table('master_hs')->first();
+        $hs = DB::table('master_hs')
+            ->where('is_placeholder', false)
+            ->whereRaw('LENGTH(TRIM(hs_code)) = 8')
+            ->first();
         $negara = DB::table('master_negara')->first();
         $this->assertNotNull($hs);
         $this->assertNotNull($negara);

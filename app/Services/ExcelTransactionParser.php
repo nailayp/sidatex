@@ -9,6 +9,13 @@ use SimpleXMLElement;
 
 class ExcelTransactionParser
 {
+    protected MasterLookupService $masterLookup;
+
+    public function __construct(?MasterLookupService $masterLookup = null)
+    {
+        $this->masterLookup = $masterLookup ?? app(MasterLookupService::class);
+    }
+
     /**
      * Memproses file Excel dan menyimpan baris transaksi ke tabel transactions.
      * Mengembalikan jumlah baris transaksi yang berhasil disimpan.
@@ -24,17 +31,10 @@ class ExcelTransactionParser
             throw new \Exception("Gagal membuka file Excel (.xlsx).");
         }
 
-        // 1. Preload data master ke memori (lookup maps)
-        $masterHsMap = DB::table('master_hs')->pluck('hs_id', 'hs_code')->all();
-        $defaultHsId = !empty($masterHsMap) ? reset($masterHsMap) : 1;
-
-        $masterNegaraMap = [];
-        foreach (DB::table('master_negara')->select('negara_id', 'kode_negara')->get() as $n) {
-            $code = trim($n->kode_negara);
-            $masterNegaraMap[$code] = $n->negara_id;
-            $masterNegaraMap[str_pad($code, 3, '0', STR_PAD_LEFT)] = $n->negara_id;
-        }
-        $defaultNegaraId = $masterNegaraMap['000'] ?? (!empty($masterNegaraMap) ? reset($masterNegaraMap) : 1);
+        // 1. Preload data master terpusat ke memori (anti N+1)
+        $hsIndex = $this->masterLookup->buildHsIndex();
+        $countryIndex = $this->masterLookup->buildCountryIndex();
+        $portIndex = $this->masterLookup->buildPortIndex();
 
         $masterProvinsiMap = [];
         foreach (DB::table('master_provinsi')->select('provinsi_id', 'kode_provinsi')->get() as $p) {
@@ -49,13 +49,6 @@ class ExcelTransactionParser
             $masterKabkotaMap[trim($k->kode_kabkota)] = $k->kabkota_id;
             $cleanName = mb_strtolower(trim(preg_replace('/^(Kabupaten|Kab\.|Kota)\s*/i', '', $k->nama_kabkota)));
             $masterKabkotaMap[$cleanName] = $k->kabkota_id;
-        }
-
-        $masterPelabuhanMap = [];
-        foreach (DB::table('master_pelabuhan')->select('pelabuhan_id', 'kode_pelabuhan')->get() as $pel) {
-            $code = trim($pel->kode_pelabuhan);
-            $masterPelabuhanMap[$code] = $pel->pelabuhan_id;
-            $masterPelabuhanMap[str_pad($code, 3, '0', STR_PAD_LEFT)] = $pel->pelabuhan_id;
         }
 
         // 2. Baca daftar sheet dari xl/workbook.xml & relasi
@@ -224,46 +217,33 @@ class ExcelTransactionParser
                 throw new \Exception("Baris {$rowNum}: Berat netto tidak valid atau kosong: '{$rawInfo}'.");
             }
 
-            // Parse HS Code -> hs_id (Wajib terdaftar di Master HS)
+            // Parse HS Code -> hs_id (Wajib terdaftar di Master HS8 resmi non-placeholder, pertahankan nol di depan)
             $hsRaw = $getVal(['KODE HS', 'HS', 'HS_CODE', 'KODEHS']);
-            $hsClean = $hsRaw ? preg_replace('/[^0-9]/', '', $hsRaw) : '';
-            $hsId = null;
-            if ($hsClean !== '') {
-                if (isset($masterHsMap[$hsClean])) {
-                    $hsId = $masterHsMap[$hsClean];
-                } else {
-                    // Coba prefix 8 atau 6 digit
-                    $sub8 = substr($hsClean, 0, 8);
-                    $sub6 = substr($hsClean, 0, 6);
-                    if (isset($masterHsMap[$sub8])) {
-                        $hsId = $masterHsMap[$sub8];
-                    } elseif (isset($masterHsMap[$sub6])) {
-                        $hsId = $masterHsMap[$sub6];
-                    }
-                }
-            }
+            $hsClean = $hsRaw ? preg_replace('/[^0-9]/', '', (string) $hsRaw) : '';
+            $hsCandidate = strlen($hsClean) > 8 ? substr($hsClean, 0, 8) : $hsClean;
+            $hsResult = $this->masterLookup->resolveHs($hsIndex, $hsCandidate);
+            $hsId = $hsResult['hs_id'];
 
-            if (!$hsId) {
+            if ($hsResult['status'] !== 'matched') {
                 $xml->close();
                 $zip->close();
                 $kodeBermasalah = $hsRaw ?: '(Kosong)';
-                throw new \Exception("Baris {$rowNum}: Kode HS '{$kodeBermasalah}' tidak ditemukan pada Master HS. Periksa kembali kode pada file Excel atau pastikan Master HS sudah diperbarui.");
+                throw new \Exception("Baris {$rowNum}: Kode HS '{$kodeBermasalah}' tidak ditemukan pada Master HS8 resmi. Periksa kembali kode pada file Excel atau pastikan Master HS sudah diperbarui.");
             }
 
-            // Parse Negara -> negara_id (Wajib terdaftar di Master Negara)
+            // Parse Negara -> negara_id (Wajib terdaftar di Master Negara: BPS utama, fallback kode_2 ISO2)
             $negaraRaw = $getVal(['KODE_NGR', 'NEGARA', 'KODE_NEGARA', 'NGR']);
-            $negaraClean = $negaraRaw ? trim($negaraRaw) : '';
-            $negaraId = null;
-            if ($negaraClean !== '') {
-                $negaraId = $masterNegaraMap[$negaraClean] 
-                         ?? $masterNegaraMap[str_pad($negaraClean, 3, '0', STR_PAD_LEFT)] 
-                         ?? null;
-            }
+            $negaraIsoRaw = $getVal(['NGRTUJUAN', 'NEG_ASAL', 'ISO2', 'KODE_2']);
+            $negaraClean = $negaraRaw ? trim((string) $negaraRaw) : '';
+            $negaraBpsArg = preg_match('/^[A-Za-z]{2}$/', $negaraClean) ? '' : $negaraClean;
+            $negaraIsoArg = $negaraIsoRaw ? trim((string) $negaraIsoRaw) : (preg_match('/^[A-Za-z]{2}$/', $negaraClean) ? $negaraClean : null);
+            $countryResult = $this->masterLookup->resolveCountry($countryIndex, $negaraBpsArg, $negaraIsoArg, true);
+            $negaraId = $countryResult['negara_id'];
 
-            if (!$negaraId) {
+            if ($countryResult['status'] !== 'matched') {
                 $xml->close();
                 $zip->close();
-                $kodeBermasalah = $negaraRaw ?: '(Kosong)';
+                $kodeBermasalah = $negaraRaw ?: ($negaraIsoArg ?: '(Kosong)');
                 throw new \Exception("Baris {$rowNum}: Kode negara '{$kodeBermasalah}' tidak ditemukan pada Master Negara. Periksa kembali kode pada file Excel atau pastikan Master Negara sudah diperbarui.");
             }
 
@@ -288,14 +268,20 @@ class ExcelTransactionParser
                           ?? null;
             }
 
-            // Parse Pelabuhan (opsional) -> pelabuhan_id
+            // Parse Pelabuhan (opsional pada Excel umum, tolak kandidat ambigu)
             $pelRaw = $getVal(['PELABUHAN', 'KODE_PELABUHAN', 'PORT']);
+            $locodeRaw = $getVal(['PEL_MUAT', 'PEL_BONG', 'UN_LOCODE', 'ID_PEL']);
+            $provPodRaw = $getVal(['PROVPOD', 'KD_PROV', 'PROV_PEL']);
             $pelabuhanId = null;
-            if ($pelRaw !== null && $pelRaw !== '') {
-                $pelClean = trim($pelRaw);
-                $pelabuhanId = $masterPelabuhanMap[$pelClean] 
-                            ?? $masterPelabuhanMap[str_pad($pelClean, 3, '0', STR_PAD_LEFT)] 
-                            ?? null;
+            if (($pelRaw !== null && trim((string) $pelRaw) !== '') || ($locodeRaw !== null && trim((string) $locodeRaw) !== '')) {
+                $verifiedProv = $this->masterLookup->normalizeProvinceCode($provPodRaw) ?: null;
+                $portResult = $this->masterLookup->resolvePort($portIndex, $locodeRaw, $pelRaw, $verifiedProv);
+                if ($portResult['status'] === 'ambiguous') {
+                    $xml->close();
+                    $zip->close();
+                    throw new \Exception("Baris {$rowNum}: " . ($portResult['reason'] ?? 'Pelabuhan ambigu di Master Pelabuhan.'));
+                }
+                $pelabuhanId = $portResult['pelabuhan_id'];
             }
 
             // Siapkan row transaksi (kode bulan 2 digit dan kode tahun 4 digit sebagai string)

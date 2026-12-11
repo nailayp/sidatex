@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\MasterLookupService;
 use App\Services\StatisticsCalculationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -13,10 +14,14 @@ use PhpOffice\PhpSpreadsheet\Reader\Exception as ReaderException;
 class ExcelPreviewController extends Controller
 {
     protected StatisticsCalculationService $statService;
+    protected MasterLookupService $masterLookup;
 
-    public function __construct(StatisticsCalculationService $statService)
-    {
+    public function __construct(
+        StatisticsCalculationService $statService,
+        ?MasterLookupService $masterLookup = null
+    ) {
         $this->statService = $statService;
+        $this->masterLookup = $masterLookup ?? app(MasterLookupService::class);
     }
     /**
      * Membaca dan memvalidasi struktur file Excel sebelum diproses.
@@ -547,22 +552,20 @@ class ExcelPreviewController extends Controller
 
             $hsColKey = $findCol(['KODE HS', 'HS', 'HS_CODE', 'KODEHS']);
             $ngrColKey = $findCol(['KODE_NGR', 'NEGARA', 'KODE_NEGARA', 'NGR']);
+            $ngrIsoColKey = $findCol(['NGRTUJUAN', 'NEG_ASAL', 'ISO2', 'KODE_2']);
             $pelColKey = $findCol(['PELABUHAN', 'KODE_PELABUHAN', 'PORT']);
+            $locodeColKey = $findCol(['PEL_MUAT', 'PEL_BONG', 'UN_LOCODE', 'ID_PEL']);
+            $provPodColKey = $findCol(['PROVPOD', 'KD_PROV', 'PROV_PEL']);
             $nettoColKey = $findCol(['NETTO (KG)', 'BERAT', 'NETTO', 'WEIGHT']);
             $nilaiColKey = $findCol(['FOB (US$)', 'CIF (US$)', 'NILAI', 'FOB', 'CIF', 'VAL', 'VALUE']);
             $tahunColKey = $findCol(['TAHUN', 'THN', 'YEAR']);
             $bulanColKey = $findCol(['BULAN', 'BLN', 'MONTH']);
             $uraianColKey = $findCol(['URAIAN', 'KOMODITAS', 'COMMODITY', 'DESKRIPSI', 'HS_DESC']);
 
-            // Ambil data master untuk validasi 50 baris awal & label pratinjau
-            $masterHsRows = \Illuminate\Support\Facades\DB::table('master_hs')->select('hs_code', 'hs2_desc', 'comm_desc')->get();
-            $masterHsList = [];
-            $masterHsDesc = [];
-            foreach ($masterHsRows as $mh) {
-                $masterHsList[$mh->hs_code] = true;
-                $masterHsDesc[$mh->hs_code] = $mh->comm_desc ?: ($mh->hs2_desc ?: 'Komoditas Perdagangan');
-            }
-            $masterNegaraMap = \Illuminate\Support\Facades\DB::table('master_negara')->pluck('nama_negara', 'kode_negara')->toArray();
+            // Ambil indeks master terpusat untuk validasi 50 baris awal & label pratinjau (tanpa N+1)
+            $hsIndex = $this->masterLookup->buildHsIndex();
+            $countryIndex = $this->masterLookup->buildCountryIndex();
+            $portIndex = $this->masterLookup->buildPortIndex();
 
             $errorPreview = [];
             $rowCounter = 1;
@@ -584,28 +587,55 @@ class ExcelPreviewController extends Controller
                 }
                 $rowCounter++;
 
-                if ($detectedTahun === null && $tahunColKey && array_key_exists($tahunColKey, $rData)) {
-                    $detectedTahun = \App\Services\DbfReaderService::parseSpreadsheetYear($rData[$tahunColKey]);
+                $rawTahunCell = $tahunColKey && isset($rData[$tahunColKey]) ? trim((string) $rData[$tahunColKey]) : '';
+                $rawBulanCell = $bulanColKey && isset($rData[$bulanColKey]) ? trim((string) $rData[$bulanColKey]) : '';
+                $rowParsedTahun = $rawTahunCell !== '' ? \App\Services\DbfReaderService::parseSpreadsheetYear($rawTahunCell) : null;
+                $rowParsedBulan = $rawBulanCell !== '' ? \App\Services\DbfReaderService::parseSpreadsheetMonth($rawBulanCell) : null;
+                $hasTransactionPeriod = ($rowParsedTahun !== null && $rowParsedTahun >= 2000 && $rowParsedBulan !== null && $rowParsedBulan >= 1 && $rowParsedBulan <= 12);
+
+                if ($detectedTahun === null && $rowParsedTahun !== null) {
+                    $detectedTahun = $rowParsedTahun;
                 }
-                if ($detectedBulan === null && $bulanColKey && array_key_exists($bulanColKey, $rData)) {
-                    $detectedBulan = \App\Services\DbfReaderService::parseSpreadsheetMonth($rData[$bulanColKey]);
+                if ($detectedBulan === null && $rowParsedBulan !== null) {
+                    $detectedBulan = $rowParsedBulan;
                 }
 
                 $rawHsCell = $hsColKey && isset($rData[$hsColKey]) ? trim((string) $rData[$hsColKey]) : '';
                 $rawNgrCell = $ngrColKey && isset($rData[$ngrColKey]) ? trim((string) $rData[$ngrColKey]) : '';
+                $rawNgrIsoCell = $ngrIsoColKey && isset($rData[$ngrIsoColKey]) ? trim((string) $rData[$ngrIsoColKey]) : '';
                 $hsNorm = $rawHsCell !== '' ? preg_replace('/[^0-9]/', '', $rawHsCell) : '';
-                $ngrPad = $rawNgrCell !== '' ? str_pad($rawNgrCell, 3, '0', STR_PAD_LEFT) : '';
+                $hsCandidate = strlen($hsNorm) > 8 ? substr($hsNorm, 0, 8) : $hsNorm;
+                $hsResult = $hsCandidate !== '' ? $this->masterLookup->resolveHs($hsIndex, $hsCandidate) : ['status' => 'not_found', 'record' => null];
 
-                // Validasi 50 baris pertama ke Master HS & Master Negara
-                if ($rowCounter <= 50) {
-                    if ($hsNorm !== '' && !isset($masterHsList[$hsNorm]) && !isset($masterHsList[substr($hsNorm, 0, 8)]) && !isset($masterHsList[substr($hsNorm, 0, 6)])) {
-                        $errorPreview[] = "Baris {$rowCounter}: Kode HS '{$rawHsCell}' tidak ditemukan pada Master HS. Periksa kembali kode pada file Excel atau pastikan Master HS sudah diperbarui.";
-                        break;
-                    }
-                    if ($rawNgrCell !== '' && !isset($masterNegaraMap[$rawNgrCell]) && !isset($masterNegaraMap[$ngrPad])) {
-                        $errorPreview[] = "Baris {$rowCounter}: Kode negara '{$rawNgrCell}' tidak ditemukan pada Master Negara.";
-                        break;
-                    }
+                $ngrBpsArg = preg_match('/^[A-Za-z]{2}$/', $rawNgrCell) ? '' : $rawNgrCell;
+                $ngrIsoArg = $rawNgrIsoCell !== '' ? $rawNgrIsoCell : (preg_match('/^[A-Za-z]{2}$/', $rawNgrCell) ? $rawNgrCell : null);
+                $countryResult = ($ngrBpsArg !== '' || $ngrIsoArg !== null)
+                    ? $this->masterLookup->resolveCountry($countryIndex, $ngrBpsArg, $ngrIsoArg, true)
+                    : ['status' => 'not_found', 'nama_negara' => null];
+
+                $rawPelCell = ($pelColKey && isset($rData[$pelColKey])) ? trim((string) $rData[$pelColKey]) : '';
+                $rawLocodeCell = ($locodeColKey && isset($rData[$locodeColKey])) ? trim((string) $rData[$locodeColKey]) : '';
+                $rawProvPodCell = ($provPodColKey && isset($rData[$provPodColKey])) ? trim((string) $rData[$provPodColKey]) : null;
+                $portRes = null;
+                if ($rawPelCell !== '' || $rawLocodeCell !== '') {
+                    $verifiedProv = $this->masterLookup->normalizeProvinceCode($rawProvPodCell) ?: null;
+                    $portRes = $this->masterLookup->resolvePort($portIndex, $rawLocodeCell, $rawPelCell, $verifiedProv);
+                }
+
+                // Validasi seluruh baris (O(1) hash lookup) selaras dengan aturan ExcelTransactionParser saat simpan
+                if (($hasTransactionPeriod || $rawHsCell !== '') && $hsResult['status'] !== 'matched') {
+                    $kodeBermasalah = $rawHsCell !== '' ? $rawHsCell : '(Kosong)';
+                    $errorPreview[] = "Baris {$rowCounter}: Kode HS '{$kodeBermasalah}' tidak ditemukan pada Master HS8 resmi. Periksa kembali kode pada file Excel atau pastikan Master HS sudah diperbarui.";
+                    break;
+                }
+                if (($hasTransactionPeriod || $rawNgrCell !== '' || $rawNgrIsoCell !== '') && $countryResult['status'] !== 'matched') {
+                    $negErrKey = ($rawNgrCell !== '' ? $rawNgrCell : $rawNgrIsoCell) ?: '(Kosong)';
+                    $errorPreview[] = "Baris {$rowCounter}: Kode negara '{$negErrKey}' tidak ditemukan pada Master Negara.";
+                    break;
+                }
+                if ($portRes !== null && $portRes['status'] === 'ambiguous') {
+                    $errorPreview[] = "Baris {$rowCounter}: " . ($portRes['reason'] ?? 'Pelabuhan ambigu di Master Pelabuhan.');
+                    break;
                 }
 
                 $nilaiRawCell = $nilaiColKey ? ($rData[$nilaiColKey] ?? null) : null;
@@ -646,13 +676,19 @@ class ExcelPreviewController extends Controller
                 }
 
                 if (count($excelSampleRows) < 15) {
-                    $hs8 = str_pad($hsNorm, 8, '0', STR_PAD_LEFT);
-                    $isMappedHs = isset($masterHsList[$hsNorm]) || isset($masterHsList[substr($hsNorm, 0, 8)]) || isset($masterHsList[substr($hsNorm, 0, 6)]);
+                    $isMappedHs = ($hsResult['status'] === 'matched');
+                    $hsRecord = $hsResult['record'] ?? null;
+                    $hsDescFallback = $hsRecord ? ($hsRecord->comm_desc ?: ($hsRecord->hs2_desc ?: 'Komoditas Perdagangan')) : 'Komoditas Perdagangan';
                     $komoditasLabel = ($uraianColKey && !empty($rData[$uraianColKey]))
                         ? trim((string) $rData[$uraianColKey])
-                        : ($masterHsDesc[$hs8] ?? ($masterHsDesc[substr($hsNorm, 0, 8)] ?? 'Komoditas Perdagangan'));
-                    $negLabel = $masterNegaraMap[$rawNgrCell] ?? ($masterNegaraMap[$ngrPad] ?? ($rawNgrCell !== '' ? $rawNgrCell : '—'));
-                    $pelLabel = ($pelColKey && !empty($rData[$pelColKey])) ? trim((string) $rData[$pelColKey]) : '—';
+                        : $hsDescFallback;
+                    $negLabel = $countryResult['nama_negara']
+                        ?? (($rawNgrCell !== '' ? $rawNgrCell : $rawNgrIsoCell) ?: '—');
+
+                    $pelLabel = ($rawPelCell !== '' || $rawLocodeCell !== '') ? ($rawPelCell ?: $rawLocodeCell) : '—';
+                    if ($portRes !== null && $portRes['status'] === 'matched' && !empty($portRes['nama_pelabuhan'])) {
+                        $pelLabel = $portRes['nama_pelabuhan'];
+                    }
 
                     $excelSampleRows[] = [
                         'baris' => $rowCounter - 1,

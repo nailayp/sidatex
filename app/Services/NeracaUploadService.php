@@ -16,6 +16,13 @@ use ZipArchive;
  */
 class NeracaUploadService
 {
+    protected MasterLookupService $masterLookup;
+
+    public function __construct(?MasterLookupService $masterLookup = null)
+    {
+        $this->masterLookup = $masterLookup ?? app(MasterLookupService::class);
+    }
+
     /**
      * Definisi Header Kolom Wajib untuk Masing-masing Jenis Sumber Neraca.
      */
@@ -579,33 +586,34 @@ class NeracaUploadService
         ];
 
         try {
-            // 1. Cek Master HS
+            // 1. Cek Master HS8 resmi saja (is_placeholder = false, tepat 8 digit, pertahankan leading zero)
             if (!empty($uniqueHs)) {
-                $registeredHs = \Illuminate\Support\Facades\DB::table('master_hs')
-                    ->whereIn('hs_code', array_keys($uniqueHs))
-                    ->pluck('hs_code')
-                    ->all();
-                $registeredHsMap = array_flip($registeredHs);
+                $hsIndex = $this->masterLookup->buildHsIndex();
 
                 foreach (array_keys($uniqueHs) as $hs) {
-                    if (!isset($registeredHsMap[$hs])) {
-                        $warnings['unregistered_hs'][] = $hs;
+                    $hsCode = $this->masterLookup->normalizeHsCode((string) $hs);
+                    $hsResult = $this->masterLookup->resolveHs($hsIndex, $hsCode);
+                    if ($hsResult['status'] !== 'matched') {
+                        $warnings['unregistered_hs'][] = (string) $hs;
                     }
                 }
                 $warnings['unregistered_hs_count'] = count($warnings['unregistered_hs']);
             }
 
-            // 2. Cek Master Negara
+            // 2. Cek Master Negara (kode BPS prioritas, fallback kode_2 ISO2 ketika kode BPS tidak tersedia)
             if (!empty($uniqueCountries)) {
-                $registeredCountries = \Illuminate\Support\Facades\DB::table('master_negara')
-                    ->whereIn('kode_negara', array_keys($uniqueCountries))
-                    ->pluck('kode_negara')
-                    ->all();
-                $registeredCountryMap = array_flip($registeredCountries);
+                $countryIndex = $this->masterLookup->buildCountryIndex();
 
                 foreach (array_keys($uniqueCountries) as $c) {
-                    if (!isset($registeredCountryMap[$c])) {
-                        $warnings['unregistered_countries'][] = $c;
+                    $cTrim = trim((string) $c);
+                    $isIso2Only = preg_match('/^[A-Za-z]{2}$/', $cTrim) === 1;
+                    $countryResult = $this->masterLookup->resolveCountry(
+                        $countryIndex,
+                        $isIso2Only ? '' : $cTrim,
+                        $isIso2Only ? $cTrim : null
+                    );
+                    if ($countryResult['status'] !== 'matched') {
+                        $warnings['unregistered_countries'][] = (string) $c;
                     }
                 }
                 $warnings['unregistered_countries_count'] = count($warnings['unregistered_countries']);

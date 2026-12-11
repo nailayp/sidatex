@@ -309,7 +309,10 @@ class DbfPreviewAndValidationStage2b3Test extends TestCase
     public function test_dbf_validation_and_ingestion_detects_and_prevents_two_digit_month_and_four_digit_year_duplication(): void
     {
         $admin = User::where('role_id', 1)->firstOrFail();
-        $sampleHs = DB::table('master_hs')->first();
+        $sampleHs = DB::table('master_hs')
+            ->where('is_placeholder', false)
+            ->whereRaw('LENGTH(TRIM(hs_code)) = 8')
+            ->first();
         $sampleNegara = DB::table('master_negara')->first();
         $samplePelabuhan = DB::table('master_pelabuhan')->first();
         $this->assertNotNull($sampleHs);
