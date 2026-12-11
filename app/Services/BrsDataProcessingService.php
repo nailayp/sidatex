@@ -258,26 +258,8 @@ class BrsDataProcessingService
                     $rowErrors[] = "PROVPOD '{$provPod}' bukan pelabuhan muat Riau (14).";
                 }
             } elseif ($sourceType === 'neraca' && $transactionType === 'ekspor') {
-                if (array_key_exists('provorig2', $rawRow) && $rawRow['provorig2'] !== null) {
-                    $provOrig2 = trim((string)$rawRow['provorig2']);
-                    if ($provOrig2 === '' || $provOrig2 !== '14') {
-                        $rowErrors[] = "PROVORIG2 '{$provOrig2}' bukan provinsi asal barang Riau (14).";
-                    }
-                } elseif (array_key_exists('provpod', $rawRow) && $rawRow['provpod'] !== null) {
-                    $provPod = trim((string)$rawRow['provpod']);
-                    if ($provPod === '' || $provPod !== '14') {
-                        $rowErrors[] = "PROVPOD '{$provPod}' bukan provinsi wilayah Riau (14).";
-                    }
-                } else {
-                    $rowErrors[] = "Kolom wilayah provinsi (PROVORIG2 / PROVPOD) tidak ditemukan pada transaksi Ekspor Neraca.";
-                }
-
-                if ($provOrig === '') {
-                    $rowErrors[] = "Kode Kab/Kota asal komoditas (PROVORIG) kosong pada transaksi Ekspor Neraca.";
-                } elseif (!isset($masterWilayahBps[$provOrig])) {
-                    $rowErrors[] = "Kab/Kota produsen '{$provOrig}' belum terdaftar di Master Wilayah.";
-                } elseif (!str_starts_with($provOrig, '14')) {
-                    $rowErrors[] = "PROVORIG '{$provOrig}' bukan kabupaten/kota asal barang Provinsi Riau (14).";
+                foreach (\App\Services\Parsers\ExportNeracaDbfParser::validateOriginRegionRow($rawRow, $masterWilayahBps) as $regionErr) {
+                    $rowErrors[] = $regionErr;
                 }
             } elseif ($sourceType === 'neraca' && $transactionType === 'impor') {
                 $kppbc = trim((string)($rawRow['kode_kppbc'] ?? ($rawRow['kppbc'] ?? '')));

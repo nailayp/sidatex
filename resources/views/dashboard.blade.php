@@ -30,6 +30,9 @@
         display: flex;
         flex-direction: column;
         gap: 1.15rem;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
         padding: 0 0 1.5rem;
         font-family: inherit;
         color: #0f172a;
@@ -374,17 +377,195 @@
         align-items: center;
     }
 
-    /* ===== FILTER BAR — 4x2 Simetris & Aksen Kuning BPS ===== */
-    .filter-bar-card {
-        background: #ffffff;
-        border: 1px solid var(--bps-border);
-        border-left: 4px solid var(--bps-yellow);
-        border-radius: 12px;
-        padding: 1rem 1.25rem;
-        box-shadow: 0 2px 6px rgba(18, 32, 71, 0.03);
+    /* ===== LAYOUT DUA KOLOM: VISUALISASI LUAS + SIDEBAR KHUSUS FILTER DASHBOARD ===== */
+    .sdx-dash-workspace {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 308px;
+        gap: 1.2rem;
+        align-items: start;
+        width: 100%;
     }
 
-    .filter-bar-header {
+    .sdx-dash-workspace.is-filter-hidden {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .sdx-dash-workspace.is-filter-hidden .dash-filter-sidebar {
+        display: none;
+    }
+
+    .dash-filter-backdrop {
+        display: none;
+    }
+
+    .dash-filter-sidebar {
+        position: sticky;
+        top: 76px;
+        max-height: calc(100vh - 94px);
+        overflow-y: auto;
+        background: #ffffff;
+        border: 1px solid var(--bps-border);
+        border-top: 3px solid var(--bps-royal);
+        border-radius: 14px;
+        padding: 1rem 1.05rem;
+        box-shadow: 0 6px 20px -6px rgba(15, 30, 61, 0.08);
+        display: flex;
+        flex-direction: column;
+        gap: 0.9rem;
+        scrollbar-width: thin;
+        scrollbar-color: #cbd5e1 transparent;
+    }
+
+    .dash-filter-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 0.5rem;
+        padding-bottom: 0.7rem;
+        border-bottom: 1px solid #f1f5f9;
+    }
+
+    .dash-filter-title {
+        font-size: 0.84rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        color: var(--bps-navy);
+        letter-spacing: 0.04em;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.42rem;
+        margin: 0;
+    }
+
+    .dash-filter-close-btn {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        color: #475569;
+        width: 28px;
+        height: 28px;
+        border-radius: 7px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: all 0.15s;
+    }
+    .dash-filter-close-btn:hover {
+        background: #e2e8f0;
+        color: var(--bps-navy);
+    }
+
+    .dash-filter-group {
+        display: flex;
+        flex-direction: column;
+        gap: 0.62rem;
+        padding: 0.72rem 0.78rem;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+    }
+
+    .dash-filter-group-label {
+        font-size: 0.69rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #1d4ed8;
+        margin: 0;
+    }
+
+    .dash-filter-actions {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        padding-top: 0.25rem;
+    }
+
+    .btn-view-filtered-data {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.45rem;
+        width: 100%;
+        min-height: 38px;
+        padding: 0.48rem 0.9rem;
+        font-size: 0.8rem;
+        font-weight: 700;
+        color: #0d425a;
+        background: #ecfeff;
+        border: 1.5px solid #67e8f9;
+        border-radius: 8px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+        text-decoration: none;
+    }
+    .btn-view-filtered-data:hover {
+        background: #cffafe;
+        border-color: var(--bps-teal);
+        color: #083344;
+    }
+
+    .btn-toggle-dash-filter {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.36rem 0.82rem;
+        font-size: 0.76rem;
+        font-weight: 700;
+        color: #1d4ed8;
+        background: #eff6ff;
+        border: 1.5px solid #bfdbfe;
+        border-radius: 999px;
+        cursor: pointer;
+        transition: all 0.15s;
+    }
+    .btn-toggle-dash-filter:hover {
+        background: #dbeafe;
+        border-color: #93c5fd;
+    }
+    .dash-filter-count-pill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 18px;
+        height: 18px;
+        padding: 0 5px;
+        border-radius: 999px;
+        background: #1d4ed8;
+        color: #ffffff;
+        font-size: 0.68rem;
+        font-weight: 800;
+    }
+
+    /* ===== KARTU INDIKATOR PERTUMBUHAN (2 KELOMPOK x 5 KARTU: NILAI & VOLUME) ===== */
+    .growth-highlights-section {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+    }
+
+    .growth-group-box {
+        container: growthgroup / inline-size;
+        background: #ffffff;
+        border: 1px solid var(--bps-border);
+        border-radius: 14px;
+        padding: 0.85rem 0.92rem 0.95rem;
+        box-shadow: 0 2px 8px rgba(15, 30, 61, 0.04);
+        min-width: 0;
+    }
+
+    .growth-group-box.is-nilai {
+        border-left: 4px solid #1d4ed8;
+        background: linear-gradient(180deg, #f8fbff 0%, #ffffff 42%);
+    }
+
+    .growth-group-box.is-volume {
+        border-left: 4px solid #059669;
+        background: linear-gradient(180deg, #f5fdf9 0%, #ffffff 42%);
+    }
+
+    .growth-group-header {
         display: flex;
         justify-content: space-between;
         align-items: center;
@@ -393,22 +574,205 @@
         margin-bottom: 0.75rem;
     }
 
-    .filter-bar-title-group {
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 0.5rem;
-    }
-
-    .filter-bar-title {
-        font-size: 0.78rem;
-        font-weight: 800;
-        text-transform: uppercase;
-        color: var(--bps-navy);
-        letter-spacing: 0.05em;
+    .growth-group-pill {
         display: inline-flex;
         align-items: center;
         gap: 0.4rem;
+        padding: 0.24rem 0.72rem;
+        border-radius: 999px;
+        font-size: 0.74rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+    }
+
+    .growth-group-box.is-nilai .growth-group-pill {
+        background: #dbeafe;
+        color: #1e40af;
+        border: 1px solid #bfdbfe;
+    }
+
+    .growth-group-box.is-volume .growth-group-pill {
+        background: #d1fae5;
+        color: #065f46;
+        border: 1px solid #a7f3d0;
+    }
+
+    .growth-grid-5 {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 0.56rem;
+        align-items: stretch;
+        min-width: 0;
+    }
+
+    @container growthgroup (max-width: 700px) {
+        .growth-grid-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.68rem; }
+    }
+
+    @container growthgroup (max-width: 500px) {
+        .growth-grid-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @container growthgroup (max-width: 340px) {
+        .growth-grid-5 { grid-template-columns: minmax(0, 1fr); }
+    }
+
+    .growth-highlight-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-top: 3px solid #cbd5e1;
+        border-radius: 12px;
+        padding: 0.72rem 0.68rem;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 0.42rem;
+        min-width: 0;
+        height: 100%;
+        transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    }
+
+    .growth-highlight-card:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 5px 14px rgba(15, 30, 61, 0.06);
+    }
+
+    .growth-highlight-card.kpi-growth-pos {
+        border-top-color: #16a34a;
+        background: linear-gradient(180deg, #f0fdf4 0%, #ffffff 36%);
+    }
+
+    .growth-highlight-card.kpi-growth-neg {
+        border-top-color: #dc2626;
+        background: linear-gradient(180deg, #fef2f2 0%, #ffffff 36%);
+    }
+
+    .growth-highlight-card.kpi-growth-zero {
+        border-top-color: #64748b;
+    }
+
+    .growth-highlight-card.kpi-growth-na {
+        border-top-color: #cbd5e1;
+    }
+
+    .growth-hl-top {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: flex-start;
+        gap: 0.24rem;
+        min-height: 2.95rem;
+    }
+
+    .growth-hl-title {
+        font-size: 0.72rem;
+        font-weight: 800;
+        color: var(--bps-navy);
+        text-transform: uppercase;
+        letter-spacing: 0.025em;
+        line-height: 1.25;
+    }
+
+    .growth-hl-unit {
+        font-size: 0.66rem;
+        font-weight: 700;
+        color: #475569;
+        background: #f1f5f9;
+        border: 1px solid #e2e8f0;
+        padding: 0.1rem 0.44rem;
+        border-radius: 6px;
+        white-space: nowrap;
+    }
+
+    .growth-hl-main {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.35rem;
+        margin-top: 0.05rem;
+    }
+
+    .growth-hl-val .kpi-growth-pill {
+        font-size: 0.84rem;
+        padding: 0.18rem 0.5rem;
+    }
+
+    .growth-hl-dir {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.2rem;
+        padding: 0.13rem 0.44rem;
+        border-radius: 999px;
+        font-size: 0.67rem;
+        font-weight: 800;
+    }
+    .growth-hl-dir.is-up { background: #dcfce7; color: #047857; border: 1px solid #86efac; }
+    .growth-hl-dir.is-down { background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; }
+    .growth-hl-dir.is-flat { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+    .growth-hl-dir.is-na { background: #f8fafc; color: #64748b; border: 1px dashed #cbd5e1; }
+
+    .growth-hl-period {
+        font-size: 0.71rem;
+        font-weight: 600;
+        color: #475569;
+        line-height: 1.3;
+        overflow-wrap: anywhere;
+    }
+
+    .growth-hl-detail {
+        font-size: 0.67rem;
+        color: #64748b;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.3;
+        overflow-wrap: anywhere;
+    }
+
+    .map-region-notice {
+        margin-top: 0.55rem;
+        padding: 0.48rem 0.72rem;
+        border-radius: 8px;
+        background: #fffbeb;
+        border: 1px solid #fde68a;
+        color: #92400e;
+        font-size: 0.74rem;
+        font-weight: 600;
+        line-height: 1.4;
+        display: none;
+    }
+
+    /* ===== KETERANGAN FILTER AKTIF PADA SETIAP VISUALISASI ===== */
+    .viz-filter-tags {
+        display: none;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.35rem;
+        margin-top: 0.38rem;
+    }
+
+    .viz-filter-tags.has-tags {
+        display: flex;
+    }
+
+    .viz-filter-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.32rem;
+        padding: 0.14rem 0.55rem;
+        border-radius: 999px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        font-size: 0.71rem;
+        font-weight: 700;
+        color: #334155;
+        line-height: 1.35;
+    }
+
+    .viz-filter-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 999px;
+        flex-shrink: 0;
     }
 
     .filter-context-badge {
@@ -417,15 +781,8 @@
         color: var(--bps-teal-dark);
         background: #f0f9ff;
         border: 1px solid #bae6fd;
-        padding: 0.15rem 0.6rem;
+        padding: 0.2rem 0.65rem;
         border-radius: 999px;
-    }
-
-    .filter-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
-        gap: 0.75rem;
-        align-items: flex-end;
     }
 
     .period-comparison-banner {
@@ -569,6 +926,9 @@
         display: none;
         flex-direction: column;
         gap: 1.15rem;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
         animation: fadeIn 0.2s ease-in-out;
     }
 
@@ -729,6 +1089,18 @@
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 1.15rem;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+    }
+
+    .detail-tables-grid-3 {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+        gap: 1.15rem;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
     }
 
     .content-card {
@@ -739,8 +1111,9 @@
         box-shadow: 0 2px 8px rgba(15, 30, 61, 0.04);
         display: flex;
         flex-direction: column;
+        width: 100%;
+        max-width: 100%;
         min-width: 0;
-        overflow: hidden;
         transition: border-color 0.2s, box-shadow 0.2s;
     }
 
@@ -780,7 +1153,11 @@
     }
 
     .table-responsive-box {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
         overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
         border: 1px solid var(--bps-border);
         border-radius: 10px;
         max-height: 480px;
@@ -858,79 +1235,6 @@
         transform: translateY(-1px);
     }
 
-    /* ===== YOY TRIWULANAN SUMMARY CARD (TUNGGAL & MINIMALIS) ===== */
-    .qtr-yoy-single-card {
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
-        border-left: 4px solid #cbd5e1;
-        border-radius: 14px;
-        padding: 1rem 1.35rem;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 1rem;
-        flex-wrap: wrap;
-        box-shadow: 0 2px 8px rgba(15, 30, 61, 0.04);
-        transition: border-color 0.16s ease, box-shadow 0.16s ease;
-    }
-
-    .qtr-yoy-single-card:hover {
-        box-shadow: 0 4px 12px rgba(15, 30, 61, 0.06);
-    }
-
-    .qtr-yoy-single-card.is-pos { border-left-color: #16a34a; }
-    .qtr-yoy-single-card.is-neg { border-left-color: #dc2626; }
-    .qtr-yoy-single-card.is-zero { border-left-color: #64748b; }
-    .qtr-yoy-single-card.is-na { border-left-color: #cbd5e1; }
-
-    .qtr-yoy-info {
-        display: flex;
-        flex-direction: column;
-        gap: 0.2rem;
-        min-width: 0;
-        flex: 1 1 240px;
-    }
-
-    .qtr-yoy-title {
-        margin: 0;
-        font-family: var(--sdx-font-display, 'Plus Jakarta Sans', sans-serif);
-        font-size: 0.96rem;
-        font-weight: 800;
-        color: #0f1e3d;
-        line-height: 1.3;
-    }
-
-    .qtr-yoy-period {
-        margin: 0;
-        font-size: 0.82rem;
-        font-weight: 600;
-        color: #475569;
-        line-height: 1.35;
-    }
-
-    .qtr-yoy-meta {
-        margin: 0.1rem 0 0 0;
-        font-size: 0.74rem;
-        color: #64748b;
-        line-height: 1.35;
-        font-variant-numeric: tabular-nums;
-    }
-
-    .qtr-yoy-meta.is-partial {
-        color: #b45309;
-    }
-
-    .qtr-yoy-badge-wrap {
-        flex-shrink: 0;
-        display: flex;
-        align-items: center;
-    }
-
-    .qtr-yoy-badge-wrap .kpi-growth-pill {
-        font-size: 0.96rem;
-        padding: 0.3rem 0.85rem;
-    }
-
     .growth-badge {
         display: inline-flex;
         align-items: center;
@@ -977,16 +1281,50 @@
     @media (max-width: 1280px) {
         .kpi-grid-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
+    @media (max-width: 1199px) {
+        .sdx-dash-workspace {
+            grid-template-columns: minmax(0, 1fr);
+        }
+        .dash-filter-sidebar {
+            position: fixed;
+            top: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 120;
+            width: min(340px, 88vw);
+            max-height: 100vh;
+            border-radius: 16px 0 0 16px;
+            transform: translateX(106%);
+            transition: transform 0.22s ease;
+            box-shadow: -12px 0 36px rgba(15, 23, 42, 0.2);
+        }
+        .sdx-dash-workspace.is-drawer-open .dash-filter-sidebar {
+            display: flex;
+            transform: translateX(0);
+        }
+        .dash-filter-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 110;
+            border: 0;
+            background: rgba(15, 23, 42, 0.45);
+            backdrop-filter: blur(2px);
+            display: none;
+        }
+        .sdx-dash-workspace.is-drawer-open .dash-filter-backdrop {
+            display: block;
+        }
+    }
     @media (max-width: 1024px) {
         .kpi-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .kpi-grid-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
         .charts-grid-2, .kpi-grid-2 { grid-template-columns: minmax(0, 1fr); }
-        .filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 768px) {
         .dashboard-header-inner { padding: 1rem 1rem 0; }
         .dashboard-nav-tabs { margin: 0 -1rem; padding-left: 1rem; padding-right: 1rem; }
         .nav-tab-button { padding: 0.6rem 0.85rem; font-size: 0.82rem; }
+        .detail-tables-grid-3 { grid-template-columns: minmax(0, 1fr); }
         .kpi-grid-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .kpi-grid-5 .kpi-card:nth-child(1),
         .kpi-grid-5 .kpi-card:nth-child(2),
@@ -999,14 +1337,15 @@
         .dashboard-wrapper { padding: 0.15rem 0.15rem 1.25rem; }
         .dashboard-title-group h1 { font-size: 1.12rem; }
         .kpi-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem; }
-        .kpi-grid-5 { gap: 0.65rem; }
+        .kpi-grid-5, .growth-grid-5 { gap: 0.65rem; }
         .kpi-card { padding: 0.85rem 0.95rem; }
-        .filter-bar-card { padding: 0.85rem 0.95rem; }
+        .content-card { padding: 0.95rem 0.9rem; }
     }
 </style>
 @endpush
 
 @section('content')
+<div class="sdx-dash-workspace" id="dashWorkspace">
 <div class="dashboard-wrapper">
 
     <!-- 1. KARTU HEADER & KONTROL TERPADU (Light Theme BPS Riau) -->
@@ -1028,6 +1367,7 @@
                 </div>
             </div>
             <div class="dashboard-header-badges">
+                <span class="filter-context-badge" id="filterContextBadge">Distribusi · Ekspor · Overview Global</span>
                 <span class="badge-period-pill" id="headerLatestPeriodPill">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
                     <span id="headerLatestPeriodText">Tahun {{ $selectedTahun ?? '2026' }}</span>
@@ -1041,6 +1381,15 @@
                         <span style="font-size: 0.6rem; color: #017A87;">●</span> Data Resmi Publik (Status: RILIS)
                     </span>
                 @endif
+                <button type="button" id="btnToggleDashFilterSidebar" class="btn-toggle-dash-filter" onclick="toggleDashboardFilterSidebar()" aria-expanded="true" aria-controls="dashboardFilterSidebar">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+                    <span>Panel Filter</span>
+                    <span class="dash-filter-count-pill" id="dashFilterCountPill" style="display: none;">0</span>
+                </button>
+                <button type="button" id="btnExportAllChartsPdf" class="btn-export-pdf" onclick="exportDashboardPdf('all', this)" title="Gabungkan seluruh visualisasi dashboard aktif menjadi satu dokumen PDF">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><path d="M12 18v-6"></path><path d="m9 15 3 3 3-3"></path></svg>
+                    <span>Export Semua Visualisasi (PDF)</span>
+                </button>
             </div>
         </div>
 
@@ -1159,136 +1508,15 @@
         </div>
     </div>
 
+    @if(session('error'))
+        <div id="dashboardSessionErrorAlert" role="alert" style="background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; border-radius: 10px; padding: 0.78rem 1rem; font-size: 0.85rem; font-weight: 600; display: flex; align-items: center; gap: 0.55rem;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            <span>{{ session('error') }}</span>
+        </div>
+    @endif
+
     <!-- Banner Galat Inline (Non-Blocking) -->
     <div id="dashboardErrorAlert" role="alert" style="display: none; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; border-radius: 10px; padding: 0.75rem 1rem; font-size: 0.84rem; font-weight: 600;"></div>
-
-    <!-- 2. KONTROL FILTER HORIZONTAL RINGKAS (Grid 4x2 Simetris) -->
-    <div class="filter-bar-card">
-        <div class="filter-bar-header">
-            <div class="filter-bar-title-group">
-                <span class="filter-bar-title">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#017A87" stroke-width="2.2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
-                    Filter Analisis Data
-                </span>
-                <span class="filter-context-badge" id="filterContextBadge">Distribusi · Ekspor · Overview Global</span>
-                <span class="filter-status-pill is-applied" id="filterStatusPill" aria-live="polite">Filter diterapkan</span>
-            </div>
-            <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-                <button type="button" id="btnApplyDashboardFilter" class="btn-apply-filter" onclick="applyDashboardFilters()" title="Terapkan seluruh pilihan filter ke grafik, KPI, peta, tabel, dan ekspor">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                    <span>Terapkan Filter</span>
-                </button>
-                <button type="button" id="btnResetDashboardFilter" class="btn-reset-filter" onclick="resetAllFilters()">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>
-                    Reset Filter
-                </button>
-                <button type="button" id="btnExportAllChartsPdf" class="btn-export-pdf" onclick="exportDashboardPdf('all', this)" title="Gabungkan seluruh visualisasi dashboard aktif menjadi satu dokumen PDF">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><path d="M12 18v-6"></path><path d="m9 15 3 3 3-3"></path></svg>
-                    <span>Export Semua Visualisasi (PDF)</span>
-                </button>
-            </div>
-        </div>
-
-        <div class="filter-grid">
-            <div class="filter-item" id="filterItemPeriodeMode">
-                <label for="filterPeriodeMode">Periode Analisis</label>
-                <select id="filterPeriodeMode" onchange="onPeriodeModeChanged()">
-                    <option value="bulanan" selected>Bulanan</option>
-                    <option value="triwulanan">Triwulanan (YoY)</option>
-                    <option value="tahunan">Tahunan (YoY)</option>
-                </select>
-            </div>
-
-            <div class="filter-item" id="filterItemTahun">
-                <label for="filterTahun">Tahun</label>
-                <select id="filterTahun" onchange="onFilterChanged()">
-                    <option value="ALL">Semua Tahun</option>
-                    @foreach($availableYears as $y)
-                        <option value="{{ $y }}" {{ ($selectedTahun == $y) ? 'selected' : '' }}>{{ $y }}</option>
-                    @endforeach
-                </select>
-            </div>
-
-            <div class="filter-item" id="filterItemBulan">
-                <label for="filterBulan">Bulan</label>
-                <select id="filterBulan" onchange="onFilterChanged()">
-                    <option value="ALL">Semua Bulan</option>
-                    <option value="1">Januari</option>
-                    <option value="2">Februari</option>
-                    <option value="3">Maret</option>
-                    <option value="4">April</option>
-                    <option value="5">Mei</option>
-                    <option value="6">Juni</option>
-                    <option value="7">Juli</option>
-                    <option value="8">Agustus</option>
-                    <option value="9">September</option>
-                    <option value="10">Oktober</option>
-                    <option value="11">November</option>
-                    <option value="12">Desember</option>
-                </select>
-            </div>
-
-            <div class="filter-item" id="filterItemTriwulan">
-                <label for="filterTriwulan">Triwulan</label>
-                <select id="filterTriwulan" onchange="onFilterChanged()">
-                    <option value="ALL">Semua Triwulan</option>
-                    <option value="Tw-I">Triwulan I (Jan-Mar)</option>
-                    <option value="Tw-II">Triwulan II (Apr-Jun)</option>
-                    <option value="Tw-III">Triwulan III (Jul-Sep)</option>
-                    <option value="Tw-IV">Triwulan IV (Okt-Des)</option>
-                </select>
-            </div>
-
-            <div class="filter-item" id="filterItemMigas">
-                <label for="filterMigas">Kategori</label>
-                <select id="filterMigas" onchange="onFilterChanged()">
-                    <option value="ALL">Semua Kategori</option>
-                    <option value="Non-Migas">Non-Migas</option>
-                    <option value="Migas">Migas</option>
-                </select>
-            </div>
-
-            <div class="filter-item" id="filterItemKabkota">
-                <label for="filterKabkota" id="labelFilterKabkota">Kab/Kota Riau</label>
-                <select id="filterKabkota" onchange="onFilterChanged()">
-                    <option value="ALL">Semua Wilayah</option>
-                    @foreach($kabkotas as $kb)
-                        <option value="{{ $kb->kabkota_id }}">{{ $kb->nama_kabkota }}</option>
-                    @endforeach
-                </select>
-            </div>
-
-            <div class="filter-item" id="filterItemKomoditi">
-                <label for="filterKomoditi">Komoditas</label>
-                <select id="filterKomoditi" onchange="onFilterChanged()">
-                    <option value="ALL">Semua Komoditas</option>
-                    @foreach($komoditis as $k)
-                        <option value="{{ $k->hs2 }}">HS {{ $k->hs2 }} — {{ \Illuminate\Support\Str::limit($k->hs2_desc, 22) }}</option>
-                    @endforeach
-                </select>
-            </div>
-
-            <div class="filter-item" id="filterItemNegara">
-                <label for="filterNegara" id="labelFilterNegara">Negara Mitra</label>
-                <select id="filterNegara" onchange="onFilterChanged()">
-                    <option value="ALL">Semua Negara</option>
-                    @foreach($negaras as $neg)
-                        <option value="{{ $neg->negara_id }}">{{ $neg->kode_negara }} - {{ $neg->nama_negara }}</option>
-                    @endforeach
-                </select>
-            </div>
-
-            <div class="filter-item" id="filterItemPelabuhan">
-                <label for="filterPelabuhan" id="labelFilterPelabuhan">Pelabuhan</label>
-                <select id="filterPelabuhan" onchange="onFilterChanged()">
-                    <option value="ALL">Semua Pelabuhan</option>
-                    @foreach($pelabahans ?? [] as $pel)
-                        <option value="{{ $pel->pelabuhan_id }}">{{ $pel->nama_pelabuhan }}</option>
-                    @endforeach
-                </select>
-            </div>
-        </div>
-    </div>
 
     <!-- ========================================================================= -->
     <!-- TAB 1 — OVERVIEW GLOBAL & TREN PERDAGANGAN                                 -->
@@ -1364,32 +1592,168 @@
             </div>
         </div>
 
-        <!-- 5 Indikator Pertumbuhan Resmi BPS (Termasuk Pertumbuhan Volume YoY) -->
-        <div class="kpi-grid-5" id="growthKpiGrid">
-            <div class="kpi-card kpi-growth-na" id="cardGrowthMtom">
-                <span class="kpi-label">Pertumbuhan M-to-M</span>
-                <div class="kpi-value" id="kpiMtom" style="color: #64748b;">—</div>
-                <span class="kpi-subtext" id="subtextMtom">Bulan ke bulan sebelumnya</span>
+        <!-- INDIKATOR PERTUMBUHAN PERDAGANGAN: 2 KELOMPOK x 5 KARTU (TANPA DUPLIKASI) -->
+        <div class="growth-highlights-section" id="sectionGrowthHighlights" aria-label="Indikator Pertumbuhan Nilai dan Volume">
+            <div class="section-title-row" style="margin-top: 0.1rem;">
+                <h2>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1d4ed8" stroke-width="2.2" style="display: inline-block; vertical-align: -2px; margin-right: 4px;"><path d="m3 17 6-6 4 4 8-8"/><path d="M17 7h4v4"/></svg>
+                    Indikator Pertumbuhan Nilai &amp; Volume Perdagangan
+                </h2>
+                <div class="viz-filter-tags" id="tagsGrowthHighlights"></div>
             </div>
-            <div class="kpi-card kpi-growth-na" id="cardGrowthQtoq">
-                <span class="kpi-label">Pertumbuhan Q-to-Q</span>
-                <div class="kpi-value" id="kpiQtoq" style="color: #64748b;">—</div>
-                <span class="kpi-subtext" id="subtextQtoq">Triwulan ke triwulan sebelumnya</span>
+
+            <!-- Kelompok A: Pertumbuhan Nilai (US$ FOB / CIF) — 5 Kartu -->
+            <div class="growth-group-box is-nilai" id="groupGrowthNilai" role="region" aria-label="Kelompok Pertumbuhan Nilai">
+                <div class="growth-group-header">
+                    <span class="growth-group-pill">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                        &bull; Pertumbuhan Nilai (US$ FOB / CIF)
+                    </span>
+                    <span style="font-size: 0.74rem; color: #475569; font-weight: 600;" id="subtitleGroupGrowthNilai">Perbandingan nilai devisa perdagangan</span>
+                </div>
+                <div class="growth-grid-5">
+                    <article class="growth-highlight-card kpi-growth-na" id="cardGrowthNilaiMtom">
+                        <div class="growth-hl-top">
+                            <span class="growth-hl-title">Nilai M-to-M</span>
+                            <span class="growth-hl-unit" id="unitGrowthNilaiMtom">US$ (FOB)</span>
+                        </div>
+                        <div class="growth-hl-main">
+                            <div class="growth-hl-val" id="kpiMtom"><span class="kpi-growth-pill is-na">—</span></div>
+                            <span class="growth-hl-dir is-na" id="dirGrowthNilaiMtom">Belum tersedia</span>
+                        </div>
+                        <div class="growth-hl-period" id="periodGrowthNilaiMtom">Bulan berjalan vs bulan sebelumnya</div>
+                        <div class="growth-hl-detail" id="detailGrowthNilaiMtom">Pembanding: —</div>
+                    </article>
+
+                    <article class="growth-highlight-card kpi-growth-na" id="cardGrowthNilaiQtoq">
+                        <div class="growth-hl-top">
+                            <span class="growth-hl-title">Nilai Q-to-Q</span>
+                            <span class="growth-hl-unit" id="unitGrowthNilaiQtoq">US$ (FOB)</span>
+                        </div>
+                        <div class="growth-hl-main">
+                            <div class="growth-hl-val" id="kpiQtoq"><span class="kpi-growth-pill is-na">—</span></div>
+                            <span class="growth-hl-dir is-na" id="dirGrowthNilaiQtoq">Belum tersedia</span>
+                        </div>
+                        <div class="growth-hl-period" id="periodGrowthNilaiQtoq">Triwulan berjalan vs triwulan sebelumnya</div>
+                        <div class="growth-hl-detail" id="detailGrowthNilaiQtoq">Pembanding: —</div>
+                    </article>
+
+                    <article class="growth-highlight-card kpi-growth-na" id="cardGrowthNilaiYoy">
+                        <div class="growth-hl-top">
+                            <span class="growth-hl-title" id="titleGrowthNilaiYoy">Nilai YoY (Bulanan)</span>
+                            <span class="growth-hl-unit" id="unitGrowthNilaiYoy">US$ (FOB)</span>
+                        </div>
+                        <div class="growth-hl-main">
+                            <div class="growth-hl-val" id="kpiYony"><span class="kpi-growth-pill is-na">—</span></div>
+                            <span class="growth-hl-dir is-na" id="dirGrowthNilaiYoy">Belum tersedia</span>
+                        </div>
+                        <div class="growth-hl-period" id="periodGrowthNilaiYoy">Bulan berjalan vs bulan sama tahun lalu</div>
+                        <div class="growth-hl-detail" id="detailGrowthNilaiYoy">Pembanding: —</div>
+                    </article>
+
+                    <article class="growth-highlight-card kpi-growth-na" id="cardGrowthNilaiYoyQtr">
+                        <div class="growth-hl-top">
+                            <span class="growth-hl-title">Nilai YoY (Triwulanan)</span>
+                            <span class="growth-hl-unit" id="unitGrowthNilaiYoyQtr">US$ (FOB)</span>
+                        </div>
+                        <div class="growth-hl-main">
+                            <div class="growth-hl-val" id="kpiYonyTriwulanNilai"><span class="kpi-growth-pill is-na">—</span></div>
+                            <span class="growth-hl-dir is-na" id="dirGrowthNilaiYoyQtr">Belum tersedia</span>
+                        </div>
+                        <div class="growth-hl-period" id="periodGrowthNilaiYoyQtr">Triwulan berjalan vs triwulan sama tahun lalu</div>
+                        <div class="growth-hl-detail" id="detailGrowthNilaiYoyQtr">Pembanding: —</div>
+                    </article>
+
+                    <article class="growth-highlight-card kpi-growth-na" id="cardGrowthNilaiCtoc">
+                        <div class="growth-hl-top">
+                            <span class="growth-hl-title">Nilai C-to-C</span>
+                            <span class="growth-hl-unit" id="unitGrowthNilaiCtoc">US$ (FOB)</span>
+                        </div>
+                        <div class="growth-hl-main">
+                            <div class="growth-hl-val" id="kpiCtoc"><span class="kpi-growth-pill is-na">—</span></div>
+                            <span class="growth-hl-dir is-na" id="dirGrowthNilaiCtoc">Belum tersedia</span>
+                        </div>
+                        <div class="growth-hl-period" id="periodGrowthNilaiCtoc">Kumulatif tahun berjalan vs tahun lalu</div>
+                        <div class="growth-hl-detail" id="detailGrowthNilaiCtoc">Pembanding: —</div>
+                    </article>
+                </div>
             </div>
-            <div class="kpi-card kpi-growth-na" id="cardGrowthYony">
-                <span class="kpi-label">Pertumbuhan Y-on-Y (Nilai)</span>
-                <div class="kpi-value" id="kpiYony" style="color: #64748b;">—</div>
-                <span class="kpi-subtext" id="subtextYonyNilai">vs periode sama tahun lalu</span>
-            </div>
-            <div class="kpi-card kpi-growth-na" id="cardGrowthYonyVolume">
-                <span class="kpi-label">Pertumbuhan Volume (YoY)</span>
-                <div class="kpi-value" id="kpiYonyVolume" style="color: #64748b;">—</div>
-                <span class="kpi-subtext" id="subtextYonyVolume">Volume Netto (kg) vs tahun lalu</span>
-            </div>
-            <div class="kpi-card kpi-growth-na" id="cardGrowthCtoc">
-                <span class="kpi-label">Pertumbuhan C-to-C</span>
-                <div class="kpi-value" id="kpiCtoc" style="color: #64748b;">—</div>
-                <span class="kpi-subtext" id="subtextCtoc">Kumulatif tahun berjalan</span>
+
+            <!-- Kelompok B: Pertumbuhan Volume (Netto KG) — 5 Kartu -->
+            <div class="growth-group-box is-volume" id="groupGrowthVolume" role="region" aria-label="Kelompok Pertumbuhan Volume">
+                <div class="growth-group-header">
+                    <span class="growth-group-pill">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+                        &bull; Pertumbuhan Volume (Netto KG)
+                    </span>
+                    <span style="font-size: 0.74rem; color: #475569; font-weight: 600;">Perbandingan volume fisik komoditas (kg Netto)</span>
+                </div>
+                <div class="growth-grid-5">
+                    <article class="growth-highlight-card kpi-growth-na" id="cardGrowthVolMtom">
+                        <div class="growth-hl-top">
+                            <span class="growth-hl-title">Volume M-to-M</span>
+                            <span class="growth-hl-unit" id="unitGrowthVolMtom">kg (Netto)</span>
+                        </div>
+                        <div class="growth-hl-main">
+                            <div class="growth-hl-val" id="kpiMtomVolume"><span class="kpi-growth-pill is-na">—</span></div>
+                            <span class="growth-hl-dir is-na" id="dirGrowthVolMtom">Belum tersedia</span>
+                        </div>
+                        <div class="growth-hl-period" id="periodGrowthVolMtom">Bulan berjalan vs bulan sebelumnya</div>
+                        <div class="growth-hl-detail" id="detailGrowthVolMtom">Pembanding: —</div>
+                    </article>
+
+                    <article class="growth-highlight-card kpi-growth-na" id="cardGrowthVolQtoq">
+                        <div class="growth-hl-top">
+                            <span class="growth-hl-title">Volume Q-to-Q</span>
+                            <span class="growth-hl-unit" id="unitGrowthVolQtoq">kg (Netto)</span>
+                        </div>
+                        <div class="growth-hl-main">
+                            <div class="growth-hl-val" id="kpiQtoqVolume"><span class="kpi-growth-pill is-na">—</span></div>
+                            <span class="growth-hl-dir is-na" id="dirGrowthVolQtoq">Belum tersedia</span>
+                        </div>
+                        <div class="growth-hl-period" id="periodGrowthVolQtoq">Triwulan berjalan vs triwulan sebelumnya</div>
+                        <div class="growth-hl-detail" id="detailGrowthVolQtoq">Pembanding: —</div>
+                    </article>
+
+                    <article class="growth-highlight-card kpi-growth-na" id="cardGrowthVolYoy">
+                        <div class="growth-hl-top">
+                            <span class="growth-hl-title" id="titleGrowthVolYoy">Volume YoY (Bulanan)</span>
+                            <span class="growth-hl-unit" id="unitGrowthVolYoy">kg (Netto)</span>
+                        </div>
+                        <div class="growth-hl-main">
+                            <div class="growth-hl-val" id="kpiYonyVolume"><span class="kpi-growth-pill is-na">—</span></div>
+                            <span class="growth-hl-dir is-na" id="dirGrowthVolYoy">Belum tersedia</span>
+                        </div>
+                        <div class="growth-hl-period" id="periodGrowthVolYoy">Bulan berjalan vs bulan sama tahun lalu</div>
+                        <div class="growth-hl-detail" id="detailGrowthVolYoy">Pembanding: —</div>
+                    </article>
+
+                    <article class="growth-highlight-card kpi-growth-na" id="cardGrowthVolYoyQtr">
+                        <div class="growth-hl-top">
+                            <span class="growth-hl-title">Volume YoY (Triwulanan)</span>
+                            <span class="growth-hl-unit" id="unitGrowthVolYoyQtr">kg (Netto)</span>
+                        </div>
+                        <div class="growth-hl-main">
+                            <div class="growth-hl-val" id="kpiYonyTriwulanVolume"><span class="kpi-growth-pill is-na">—</span></div>
+                            <span class="growth-hl-dir is-na" id="dirGrowthVolYoyQtr">Belum tersedia</span>
+                        </div>
+                        <div class="growth-hl-period" id="periodGrowthVolYoyQtr">Triwulan berjalan vs triwulan sama tahun lalu</div>
+                        <div class="growth-hl-detail" id="detailGrowthVolYoyQtr">Pembanding: —</div>
+                    </article>
+
+                    <article class="growth-highlight-card kpi-growth-na" id="cardGrowthVolCtoc">
+                        <div class="growth-hl-top">
+                            <span class="growth-hl-title">Volume C-to-C</span>
+                            <span class="growth-hl-unit" id="unitGrowthVolCtoc">kg (Netto)</span>
+                        </div>
+                        <div class="growth-hl-main">
+                            <div class="growth-hl-val" id="kpiCtocVolume"><span class="kpi-growth-pill is-na">—</span></div>
+                            <span class="growth-hl-dir is-na" id="dirGrowthVolCtoc">Belum tersedia</span>
+                        </div>
+                        <div class="growth-hl-period" id="periodGrowthVolCtoc">Kumulatif tahun berjalan vs tahun lalu</div>
+                        <div class="growth-hl-detail" id="detailGrowthVolCtoc">Pembanding: —</div>
+                    </article>
+                </div>
             </div>
         </div>
 
@@ -1397,18 +1761,6 @@
         <div class="period-comparison-banner" id="periodComparisonNotice" style="display: none;">
             <span id="periodComparisonText"></span>
             <span id="periodComparisonBadge" style="font-size: 0.72rem; font-weight: 700; padding: 0.18rem 0.55rem; border-radius: 999px; background: #e0f2fe; color: #0D425A;"></span>
-        </div>
-
-        <!-- Ringkasan Tunggal YoY Triwulanan (Total Nilai FOB/CIF Triwulan Terbaru vs Tahun Sebelumnya) -->
-        <div class="qtr-yoy-single-card is-na" id="cardQuarterlyYoyOverview">
-            <div class="qtr-yoy-info">
-                <h3 class="qtr-yoy-title" id="titleQuarterlyYoyCard">YoY Triwulanan &bull; Total</h3>
-                <p class="qtr-yoy-period" id="quarterlyYoyPeriodText">Memuat periode triwulanan...</p>
-                <p class="qtr-yoy-meta" id="quarterlyYoySubtext">Total Nilai (US$) &middot; Data pembanding belum tersedia</p>
-            </div>
-            <div class="qtr-yoy-badge-wrap" id="quarterlyYoyGrowthBadge">
-                <span class="kpi-growth-pill is-na" title="Data pembanding belum tersedia">&mdash;</span>
-            </div>
         </div>
 
         <!-- 5 Kartu KPI Utama (Konsisten & Anti-Overflow) -->
@@ -1477,7 +1829,10 @@
         <div class="charts-grid-2">
             <div class="content-card">
                 <div class="content-card-header">
-                    <h3 id="titleChartTrenNilaiBulan">Tren Nilai Bulanan (US$)</h3>
+                    <div>
+                        <h3 id="titleChartTrenNilaiBulan">Tren Nilai Bulanan (US$)</h3>
+                        <div class="viz-filter-tags" id="tagsChartTrenNilai"></div>
+                    </div>
                     <button type="button" class="btn-export-pdf" onclick="exportDashboardPdf('tren_nilai', this)" title="Export grafik tren nilai ke PDF">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                         <span>Export PDF</span>
@@ -1488,7 +1843,10 @@
 
             <div class="content-card">
                 <div class="content-card-header">
-                    <h3 id="titleChartTrenVolBulan">Tren Volume Bersih Netto per Bulan (kg)</h3>
+                    <div>
+                        <h3 id="titleChartTrenVolBulan">Tren Volume Bersih Netto per Bulan (kg)</h3>
+                        <div class="viz-filter-tags" id="tagsChartTrenVol"></div>
+                    </div>
                     <button type="button" class="btn-export-pdf" onclick="exportDashboardPdf('tren_netto', this)" title="Export grafik tren volume netto ke PDF">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                         <span>Export PDF</span>
@@ -1510,7 +1868,10 @@
         <div class="charts-grid-2">
             <div class="content-card">
                 <div class="content-card-header">
-                    <h3 id="titleChartMigasNilai">Perbandingan Nilai: Migas vs Non-Migas (US$)</h3>
+                    <div>
+                        <h3 id="titleChartMigasNilai">Perbandingan Nilai: Migas vs Non-Migas (US$)</h3>
+                        <div class="viz-filter-tags" id="tagsChartMigasNilai"></div>
+                    </div>
                     <button type="button" class="btn-export-pdf" onclick="exportDashboardPdf('migas_nilai', this)" title="Export grafik perbandingan nilai Migas vs Non-Migas ke PDF">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                         <span>Export PDF</span>
@@ -1521,7 +1882,10 @@
 
             <div class="content-card">
                 <div class="content-card-header">
-                    <h3>Perbandingan Berat Netto: Migas vs Non-Migas (kg)</h3>
+                    <div>
+                        <h3>Perbandingan Berat Netto: Migas vs Non-Migas (kg)</h3>
+                        <div class="viz-filter-tags" id="tagsChartMigasNetto"></div>
+                    </div>
                     <button type="button" class="btn-export-pdf" onclick="exportDashboardPdf('migas_netto', this)" title="Export grafik perbandingan berat netto Migas vs Non-Migas ke PDF">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                         <span>Export PDF</span>
@@ -1546,6 +1910,7 @@
                     <div>
                         <h3 id="titleChartTopNegaraOverview">Top 8 Negara Mitra Berdasarkan Nilai (US$)</h3>
                         <span style="font-size: 0.74rem; color: #64748b;">Nilai transaksi &amp; berat netto</span>
+                        <div class="viz-filter-tags" id="tagsChartTopNegara"></div>
                     </div>
                     <button type="button" class="btn-export-pdf" onclick="exportDashboardPdf('top_negara', this)" title="Export grafik negara mitra ke PDF">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
@@ -1563,6 +1928,7 @@
                     <div>
                         <h3 id="titleChartTopKomoditiOverview">Top 8 Kelompok Komoditas Berdasarkan Nilai (US$)</h3>
                         <span style="font-size: 0.74rem; color: #64748b;">Golongan HS teratas</span>
+                        <div class="viz-filter-tags" id="tagsChartTopKomoditi"></div>
                     </div>
                     <button type="button" class="btn-export-pdf" onclick="exportDashboardPdf('top_komoditi', this)" title="Export grafik kelompok komoditas ke PDF">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
@@ -1581,6 +1947,7 @@
                 <div>
                     <h3>Dinamika Pertumbuhan Perdagangan M-to-M (%)</h3>
                     <span style="font-size: 0.74rem; color: #64748b;">Perbandingan persentase perubahan nilai tiap bulan terhadap bulan tepat sebelumnya</span>
+                    <div class="viz-filter-tags" id="tagsChartMom"></div>
                 </div>
                 <button type="button" class="btn-export-pdf" onclick="exportDashboardPdf('pertumbuhan_mom', this)" title="Export grafik pertumbuhan M-to-M ke PDF">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
@@ -1743,20 +2110,25 @@
                             Peta Persebaran Kontribusi Daerah Provinsi Riau
                         </h3>
                         <span style="font-size: 0.75rem; color: #64748b;">Koordinat Sentra Kabupaten &amp; Kota di Riau</span>
+                        <div class="viz-filter-tags" id="tagsMapRiau"></div>
                     </div>
                     <button type="button" class="btn-export-pdf" onclick="exportDashboardPdf('peta_kabkota', this)" title="Export peta persebaran daerah ke PDF">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                         <span>Export PDF</span>
                     </button>
                 </div>
-                <div style="flex: 1; border-radius: 8px; overflow: hidden; border: 1px solid #e2e8f0; min-height: 340px;">
+                <div style="flex: 1; width: 100%; max-width: 100%; min-width: 0; border-radius: 8px; overflow: hidden; border: 1px solid #e2e8f0; min-height: 340px;">
                     <div id="mapInteractive" style="width: 100%; height: 100%; min-height: 340px;"></div>
                 </div>
+                <div id="mapRegionNotice" class="map-region-notice" role="status" aria-live="polite"></div>
             </div>
 
             <div class="content-card" style="min-height: 420px;">
                 <div class="content-card-header">
-                    <h3 id="titleChartKabkotaBar">Top 10 Kabupaten / Kota Penghasil (US$)</h3>
+                    <div>
+                        <h3 id="titleChartKabkotaBar">Top 10 Kabupaten / Kota Penghasil (US$)</h3>
+                        <div class="viz-filter-tags" id="tagsChartKabkota"></div>
+                    </div>
                     <button type="button" class="btn-export-pdf" onclick="exportDashboardPdf('kabkota_bar', this)" title="Export grafik kontribusi Kab/Kota ke PDF">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                         <span>Export PDF</span>
@@ -1775,7 +2147,7 @@
             <span style="font-size: 0.78rem; color: #64748b;">Unduh Excel per tabel sesuai filter aktif</span>
         </div>
 
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 1.25rem;">
+        <div class="detail-tables-grid-3">
             <!-- Tabulasi Negara -->
             <div class="content-card">
                 <div class="content-card-header">
@@ -1953,6 +2325,7 @@
                 <div>
                     <h3>Grafik Komparasi Nilai Ekspor (FOB) vs Impor (CIF) per Bulan</h3>
                     <span style="font-size: 0.75rem; color: #64748b;">Perbandingan devisa pada periode tahun terpilih</span>
+                    <div class="viz-filter-tags" id="tagsChartTradeCompare"></div>
                 </div>
                 <button type="button" class="btn-export-pdf" onclick="exportDashboardPdf('neraca_compare', this)" title="Export grafik komparasi neraca ke PDF">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
@@ -1991,7 +2364,147 @@
         </div>
     </section>
 
-</div>
+</div> <!-- /.dashboard-wrapper -->
+
+<button type="button" class="dash-filter-backdrop" id="dashFilterBackdrop" aria-label="Tutup panel filter dashboard" onclick="toggleDashboardFilterSidebar(false)"></button>
+
+<!-- SIDEBAR KHUSUS FILTER DASHBOARD (Terpisah dari Sidebar Navigasi Utama) -->
+<aside id="dashboardFilterSidebar" class="dash-filter-sidebar" aria-label="Sidebar Khusus Filter Dashboard">
+    <div class="dash-filter-head">
+        <div>
+            <h2 class="dash-filter-title">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1d4ed8" stroke-width="2.2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+                <span>Filter Dashboard</span>
+            </h2>
+            <span class="filter-status-pill is-applied" id="filterStatusPill" aria-live="polite" style="margin-top: 0.4rem;">Filter diterapkan</span>
+        </div>
+        <button type="button" id="btnCloseDashFilterSidebar" class="dash-filter-close-btn" onclick="toggleDashboardFilterSidebar(false)" aria-label="Sembunyikan panel filter" title="Sembunyikan panel filter">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+    </div>
+
+    <!-- Kelompok 1: Periode Waktu -->
+    <div class="dash-filter-group">
+        <span class="dash-filter-group-label">1. Periode Waktu</span>
+        <div class="filter-item" id="filterItemPeriodeMode">
+            <label for="filterPeriodeMode">Periode Analisis</label>
+            <select id="filterPeriodeMode" onchange="onPeriodeModeChanged()">
+                <option value="bulanan" selected>Bulanan</option>
+                <option value="triwulanan">Triwulanan (YoY)</option>
+                <option value="tahunan">Tahunan (YoY)</option>
+            </select>
+        </div>
+        <div class="filter-item" id="filterItemTahun">
+            <label for="filterTahun">Tahun</label>
+            <select id="filterTahun" onchange="onFilterChanged()">
+                <option value="ALL">Semua Tahun</option>
+                @foreach($availableYears as $y)
+                    <option value="{{ $y }}" {{ ($selectedTahun == $y) ? 'selected' : '' }}>{{ $y }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="filter-item" id="filterItemBulan">
+            <label for="filterBulan">Bulan</label>
+            <select id="filterBulan" onchange="onFilterChanged()">
+                <option value="ALL">Semua Bulan</option>
+                <option value="1">Januari</option>
+                <option value="2">Februari</option>
+                <option value="3">Maret</option>
+                <option value="4">April</option>
+                <option value="5">Mei</option>
+                <option value="6">Juni</option>
+                <option value="7">Juli</option>
+                <option value="8">Agustus</option>
+                <option value="9">September</option>
+                <option value="10">Oktober</option>
+                <option value="11">November</option>
+                <option value="12">Desember</option>
+            </select>
+        </div>
+        <div class="filter-item" id="filterItemTriwulan">
+            <label for="filterTriwulan">Triwulan</label>
+            <select id="filterTriwulan" onchange="onFilterChanged()">
+                <option value="ALL">Semua Triwulan</option>
+                <option value="1">Triwulan I (Jan-Mar)</option>
+                <option value="2">Triwulan II (Apr-Jun)</option>
+                <option value="3">Triwulan III (Jul-Sep)</option>
+                <option value="4">Triwulan IV (Okt-Des)</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- Kelompok 2: Komoditas & Kategori -->
+    <div class="dash-filter-group">
+        <span class="dash-filter-group-label">2. Kategori &amp; Komoditas</span>
+        <div class="filter-item" id="filterItemMigas">
+            <label for="filterMigas">Kategori Migas / Non-Migas</label>
+            <select id="filterMigas" onchange="onFilterChanged()">
+                <option value="ALL">Semua Kategori</option>
+                @foreach($migasOptions ?? ['Non-Migas', 'Migas'] as $mOpt)
+                    <option value="{{ $mOpt }}">{{ $mOpt }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="filter-item" id="filterItemKomoditi">
+            <label for="filterKomoditi">Komoditas (Golongan HS)</label>
+            <select id="filterKomoditi" onchange="onFilterChanged()">
+                <option value="ALL">Semua Komoditas</option>
+                @foreach($komoditis as $k)
+                    <option value="{{ $k->hs2 }}">HS {{ $k->hs2 }} — {{ \Illuminate\Support\Str::limit($k->hs2_desc, 22) }}</option>
+                @endforeach
+            </select>
+        </div>
+    </div>
+
+    <!-- Kelompok 3: Wilayah, Mitra & Pelabuhan -->
+    <div class="dash-filter-group">
+        <span class="dash-filter-group-label">3. Wilayah &amp; Kepabeanan</span>
+        <div class="filter-item" id="filterItemKabkota" @if($kabkotas->isEmpty()) style="display: none;" @endif>
+            <label for="filterKabkota" id="labelFilterKabkota">Kab/Kota Riau</label>
+            <select id="filterKabkota" onchange="onFilterChanged()">
+                <option value="ALL">Semua Wilayah</option>
+                @foreach($kabkotas as $kb)
+                    <option value="{{ $kb->kabkota_id }}">{{ $kb->nama_kabkota }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="filter-item" id="filterItemNegara">
+            <label for="filterNegara" id="labelFilterNegara">Negara Mitra</label>
+            <select id="filterNegara" onchange="onFilterChanged()">
+                <option value="ALL">Semua Negara</option>
+                @foreach($negaras as $neg)
+                    <option value="{{ $neg->negara_id }}">{{ $neg->kode_negara }} - {{ $neg->nama_negara }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="filter-item" id="filterItemPelabuhan">
+            <label for="filterPelabuhan" id="labelFilterPelabuhan">Pelabuhan</label>
+            <select id="filterPelabuhan" onchange="onFilterChanged()">
+                <option value="ALL">Semua Pelabuhan</option>
+                @foreach($pelabahans ?? [] as $pel)
+                    <option value="{{ $pel->pelabuhan_id }}">{{ $pel->nama_pelabuhan }}</option>
+                @endforeach
+            </select>
+        </div>
+    </div>
+
+    <!-- Aksi Filter & Tautan Data Terfilter -->
+    <div class="dash-filter-actions">
+        <button type="button" id="btnApplyDashboardFilter" class="btn-apply-filter" style="width: 100%; height: 38px;" onclick="applyDashboardFilters()" title="Terapkan seluruh pilihan filter ke grafik, KPI, peta, tabel, dan ekspor">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            <span>Terapkan Filter</span>
+        </button>
+        <button type="button" id="btnResetDashboardFilter" class="btn-reset-filter" style="width: 100%; height: 36px;" onclick="resetAllFilters()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>
+            <span>Reset Filter</span>
+        </button>
+        <button type="button" id="btnViewFilteredData" class="btn-view-filtered-data" onclick="openFilteredDataInNewTab()" title="Buka halaman Filtering Data pada tab baru dengan parameter filter Dashboard yang sedang aktif">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+            <span>Lihat Data yang Sudah Difilter</span>
+        </button>
+    </div>
+</aside>
+</div> <!-- /.sdx-dash-workspace -->
 @endsection
 
 @push('scripts')
@@ -2006,6 +2519,112 @@ let dashboardCharts = {};
 let riauMap = null;
 let riauMapLayer = null;
 let appliedFilterState = null;
+
+const defaultDashboardTahun = @json((string) ($selectedTahun ?? '2026'));
+const filterOptionsBySource = @json($filterOptionsBySource ?? []);
+const filteringDataRoute = @json(route('filtering-data'));
+
+/**
+ * Sinkronisasi seluruh opsi dropdown filter Dashboard berdasarkan data aktual sumber aktif
+ * sehingga tidak muncul opsi kosong/tidak didukung (mis. Kab/Kota pada Neraca).
+ */
+function populateFilterSelect(selectEl, defaultLabel, items, getValue, getLabel, preserveSelection = true) {
+    if (!selectEl || typeof document === 'undefined' || typeof document.createElement !== 'function') return;
+    const prevValue = preserveSelection ? (selectEl.value || 'ALL') : 'ALL';
+    while (selectEl.options && selectEl.options.length > 0) {
+        selectEl.remove(0);
+    }
+    const defaultOpt = document.createElement('option');
+    defaultOpt.value = 'ALL';
+    defaultOpt.textContent = defaultLabel;
+    selectEl.appendChild(defaultOpt);
+
+    let hasPrev = false;
+    (items || []).forEach((item) => {
+        const val = String(getValue(item));
+        const opt = document.createElement('option');
+        opt.value = val;
+        opt.textContent = String(getLabel(item));
+        selectEl.appendChild(opt);
+        if (val === String(prevValue)) {
+            hasPrev = true;
+        }
+    });
+
+    selectEl.value = (preserveSelection && hasPrev) ? prevValue : 'ALL';
+}
+
+function syncDashboardSourceOptions(sumber, preserveSelection = true) {
+    const srcOpts = (filterOptionsBySource && filterOptionsBySource[sumber]) ? filterOptionsBySource[sumber] : null;
+    if (!srcOpts) return;
+
+    const tahunEl = document.getElementById('filterTahun');
+    if (tahunEl && Array.isArray(srcOpts.years)) {
+        const prevTahun = preserveSelection ? (tahunEl.value || defaultDashboardTahun) : defaultDashboardTahun;
+        populateFilterSelect(tahunEl, 'Semua Tahun', srcOpts.years, y => y, y => y, false);
+        const yearStrings = srcOpts.years.map(y => String(y));
+        if (prevTahun === 'ALL' || yearStrings.includes(String(prevTahun))) {
+            tahunEl.value = String(prevTahun);
+        } else if (yearStrings.includes(String(defaultDashboardTahun))) {
+            tahunEl.value = String(defaultDashboardTahun);
+        } else if (yearStrings.length > 0) {
+            tahunEl.value = yearStrings[0];
+        }
+    }
+
+    const migasEl = document.getElementById('filterMigas');
+    if (migasEl && Array.isArray(srcOpts.migas_options)) {
+        populateFilterSelect(migasEl, 'Semua Kategori', srcOpts.migas_options, m => m, m => m, preserveSelection);
+    }
+
+    const komEl = document.getElementById('filterKomoditi');
+    if (komEl && Array.isArray(srcOpts.komoditis)) {
+        populateFilterSelect(
+            komEl,
+            'Semua Komoditas',
+            srcOpts.komoditis,
+            k => k.hs2,
+            k => {
+                const desc = String(k.hs2_desc || '');
+                return `HS ${k.hs2} — ${desc.length > 22 ? desc.slice(0, 22) + '...' : desc}`;
+            },
+            preserveSelection
+        );
+    }
+
+    const kabItemEl = document.getElementById('filterItemKabkota');
+    const kabEl = document.getElementById('filterKabkota');
+    const kabByJenis = (srcOpts.kabkotas_by_jenis && (currentJenis === 'Ekspor' || currentJenis === 'Impor'))
+        ? srcOpts.kabkotas_by_jenis[currentJenis]
+        : srcOpts.kabkotas;
+    const kabList = Array.isArray(kabByJenis) ? kabByJenis : [];
+    if (kabItemEl && kabItemEl.style) {
+        kabItemEl.style.display = kabList.length > 0 ? '' : 'none';
+    }
+    if (kabEl) {
+        populateFilterSelect(kabEl, 'Semua Wilayah', kabList, k => k.kabkota_id, k => k.nama_kabkota, preserveSelection);
+        if (kabList.length === 0) {
+            kabEl.value = 'ALL';
+        }
+    }
+
+    const negEl = document.getElementById('filterNegara');
+    if (negEl && Array.isArray(srcOpts.negaras)) {
+        populateFilterSelect(
+            negEl,
+            'Semua Negara',
+            srcOpts.negaras,
+            n => n.negara_id,
+            n => n.kode_negara ? `${n.kode_negara} - ${n.nama_negara}` : n.nama_negara,
+            preserveSelection
+        );
+    }
+
+    const pelEl = document.getElementById('filterPelabuhan');
+    if (pelEl && Array.isArray(srcOpts.pelabuhans)) {
+        populateFilterSelect(pelEl, 'Semua Pelabuhan', srcOpts.pelabuhans, p => p.pelabuhan_id, p => p.nama_pelabuhan, preserveSelection);
+    }
+}
 
 // Peta Koordinat 12 Kabupaten / Kota di Provinsi Riau
 const riauCoords = {
@@ -2022,6 +2641,36 @@ const riauCoords = {
     "Kuantan Singingi": [-0.5303, 101.4485],
     "Kepulauan Meranti": [1.0113, 102.7118]
 };
+
+/**
+ * Normalisasi nama Kabupaten/Kota dengan menghapus awalan Kab./Kabupaten/Kota,
+ * merapikan spasi berlebih, dan menyeragamkan huruf kecil untuk pencocokan koordinat.
+ */
+function normalizeKabkotaName(rawName) {
+    return String(rawName ?? '')
+        .trim()
+        .replace(/\s+/g, ' ')
+        .replace(/^(?:kab\.?|kabupaten|kota)\s+/i, '')
+        .trim()
+        .toLowerCase();
+}
+
+const riauCoordsNormalized = Object.fromEntries(
+    Object.entries(riauCoords).map(([name, coords]) => [normalizeKabkotaName(name), coords])
+);
+
+/**
+ * Mengembalikan koordinat [lat, lng] untuk Kabupaten/Kota Riau yang valid.
+ * Wilayah non-kabupaten/kota (seperti "Daerah Lain") atau nama tak dikenal mengembalikan null
+ * agar tidak menumpuk di koordinat Pekanbaru secara keliru.
+ */
+function resolveKabkotaCoords(rawName) {
+    const normalized = normalizeKabkotaName(rawName);
+    if (!normalized || normalized === 'daerah lain') {
+        return null;
+    }
+    return Object.hasOwn(riauCoordsNormalized, normalized) ? riauCoordsNormalized[normalized] : null;
+}
 
 /**
  * Validasi Nilai Numerik Ketat (membedakan 0 riil vs null/undefined/NaN)
@@ -2117,6 +2766,7 @@ function syncSumberUI(sumber) {
         noticeText.textContent = "Berdasarkan provinsi asal barang Riau (PROVORIG) & kantor pabean KPPBC — Rilis resmi Berita Resmi Statistik (BRS) & PDRB.";
     }
 
+    syncDashboardSourceOptions(currentSumber, true);
     updateDynamicLabels();
     updateFilterContextUI();
 }
@@ -2125,7 +2775,7 @@ function readPendingFilterState() {
     const modeEl = document.getElementById('filterPeriodeMode');
     return {
         periode_mode: modeEl ? (modeEl.value || 'bulanan') : 'bulanan',
-        tahun: document.getElementById('filterTahun')?.value || '{{ $selectedTahun ?? "2026" }}',
+        tahun: document.getElementById('filterTahun')?.value || defaultDashboardTahun,
         bulan: document.getElementById('filterBulan')?.value || 'ALL',
         triwulan: document.getElementById('filterTriwulan')?.value || 'ALL',
         migas: document.getElementById('filterMigas')?.value || 'ALL',
@@ -2155,8 +2805,15 @@ function hasPendingFilterChanges() {
  */
 function setDashboardSumber(sumber) {
     syncSumberUI(sumber);
+    const pendingNow = readPendingFilterState();
     if (appliedFilterState) {
         appliedFilterState.tipe_sumber = currentSumber;
+        appliedFilterState.tahun = pendingNow.tahun;
+        appliedFilterState.migas = pendingNow.migas;
+        appliedFilterState.kabkota_id = pendingNow.kabkota_id;
+        appliedFilterState.komoditi = pendingNow.komoditi;
+        appliedFilterState.negara_id = pendingNow.negara_id;
+        appliedFilterState.pelabuhan_id = pendingNow.pelabuhan_id;
     } else {
         commitAppliedFilterState();
     }
@@ -2178,6 +2835,7 @@ function syncJenisUI(jenis) {
         switchDashboardTab('tabTradeBalance', document.getElementById('btnTabTradeBalance'));
     }
 
+    syncDashboardSourceOptions(currentSumber, true);
     updateDynamicLabels();
     updateFilterContextUI();
 }
@@ -2187,8 +2845,10 @@ function syncJenisUI(jenis) {
  */
 function setDashboardJenis(jenis) {
     syncJenisUI(jenis);
+    const pendingNow = readPendingFilterState();
     if (appliedFilterState) {
         appliedFilterState.jenis = currentJenis;
+        appliedFilterState.kabkota_id = pendingNow.kabkota_id;
     } else {
         commitAppliedFilterState();
     }
@@ -2246,6 +2906,16 @@ function updateFilterContextUI() {
     const badge = document.getElementById('filterContextBadge');
     const state = appliedFilterState || readPendingFilterState();
 
+    const optionalKeys = ['bulan', 'triwulan', 'migas', 'kabkota_id', 'komoditi', 'negara_id', 'pelabuhan_id'];
+    let activeCount = 0;
+    optionalKeys.forEach((key) => {
+        const val = state[key];
+        if (!val || val === 'ALL') return;
+        if (key === 'bulan' && state.periode_mode !== 'bulanan') return;
+        if (key === 'triwulan' && state.periode_mode === 'tahunan') return;
+        activeCount++;
+    });
+
     if (badge) {
         const sumberLabel = (currentSumber === 'neraca') ? 'Neraca' : 'Distribusi';
         const jenisLabel = (currentJenis === 'Neraca') ? 'Neraca Perdagangan' : currentJenis;
@@ -2260,18 +2930,16 @@ function updateFilterContextUI() {
         const modeLabels = { bulanan: 'Bulanan', triwulanan: 'Triwulanan', tahunan: 'Tahunan' };
         const modeLabel = modeLabels[state.periode_mode] || 'Bulanan';
 
-        const optionalKeys = ['bulan', 'triwulan', 'migas', 'kabkota_id', 'komoditi', 'negara_id', 'pelabuhan_id'];
-        let activeCount = 0;
-        optionalKeys.forEach((key) => {
-            const val = state[key];
-            if (!val || val === 'ALL') return;
-            if (key === 'bulan' && state.periode_mode !== 'bulanan') return;
-            if (key === 'triwulan' && state.periode_mode === 'tahunan') return;
-            activeCount++;
-        });
-
         const filterSuffix = activeCount > 0 ? ` · ${activeCount} filter aktif` : '';
         badge.textContent = `${sumberLabel} · ${jenisLabel} · ${modeLabel} · ${tabLabel}${filterSuffix}`;
+    }
+
+    const filterCountPill = document.getElementById('dashFilterCountPill');
+    if (filterCountPill) {
+        filterCountPill.textContent = String(activeCount);
+        if (filterCountPill.style) {
+            filterCountPill.style.display = activeCount > 0 ? 'inline-flex' : 'none';
+        }
     }
 
     const dirty = hasPendingFilterChanges();
@@ -2403,14 +3071,16 @@ function setDashboardError(message) {
 function resetAllFilters() {
     const modeEl = document.getElementById('filterPeriodeMode');
     if (modeEl) modeEl.value = 'bulanan';
-    document.getElementById('filterTahun').value = '{{ $selectedTahun ?? "2026" }}';
-    document.getElementById('filterBulan').value = 'ALL';
-    document.getElementById('filterTriwulan').value = 'ALL';
-    document.getElementById('filterMigas').value = 'ALL';
-    document.getElementById('filterKabkota').value = 'ALL';
-    document.getElementById('filterKomoditi').value = 'ALL';
-    document.getElementById('filterNegara').value = 'ALL';
-    document.getElementById('filterPelabuhan').value = 'ALL';
+    syncDashboardSourceOptions(currentSumber, false);
+    const tahunEl = document.getElementById('filterTahun');
+    if (tahunEl) tahunEl.value = defaultDashboardTahun;
+    if (document.getElementById('filterBulan')) document.getElementById('filterBulan').value = 'ALL';
+    if (document.getElementById('filterTriwulan')) document.getElementById('filterTriwulan').value = 'ALL';
+    if (document.getElementById('filterMigas')) document.getElementById('filterMigas').value = 'ALL';
+    if (document.getElementById('filterKabkota')) document.getElementById('filterKabkota').value = 'ALL';
+    if (document.getElementById('filterKomoditi')) document.getElementById('filterKomoditi').value = 'ALL';
+    if (document.getElementById('filterNegara')) document.getElementById('filterNegara').value = 'ALL';
+    if (document.getElementById('filterPelabuhan')) document.getElementById('filterPelabuhan').value = 'ALL';
     syncPeriodeModeControls();
     commitAppliedFilterState();
     updateFilterContextUI();
@@ -2418,14 +3088,17 @@ function resetAllFilters() {
 }
 
 /**
- * Ambil Data Terintegrasi dari Backend via AJAX
+ * Ambil Data Terintegrasi dari Backend via AJAX (Menggunakan Pop-up Loading Tunggal SidatexUI)
  */
 function fetchDashboardData() {
     const params = buildDashboardFilterParams();
 
     setDashboardError('');
+    if (typeof window !== 'undefined' && window.SidatexUI && typeof window.SidatexUI.showLoading === 'function') {
+        window.SidatexUI.showLoading('Memuat data statistik dan visualisasi...');
+    }
 
-    fetch(`{{ route('dashboard.data') }}?${params.toString()}`)
+    return fetch(`{{ route('dashboard.data') }}?${params.toString()}`)
         .then(async response => {
             const payload = await response.json().catch(() => null);
             if (!response.ok || !payload || !payload.success) {
@@ -2438,10 +3111,16 @@ function fetchDashboardData() {
             updateTab2TimeSeries(res);
             updateTab3DetailMapping(res);
             updateTab4TradeBalance(res);
+            renderAllVizFilterTags(res);
         })
         .catch(err => {
             console.error('Error fetching dashboard data:', err);
             setDashboardError(err && err.message ? err.message : 'Terjadi kesalahan saat memuat data dashboard.');
+        })
+        .finally(() => {
+            if (typeof window !== 'undefined' && window.SidatexUI && typeof window.SidatexUI.hideLoading === 'function') {
+                window.SidatexUI.hideLoading(true);
+            }
         });
 }
 
@@ -2451,7 +3130,9 @@ function fetchDashboardData() {
 function setGrowthKpiValue(elementId, val) {
     const el = document.getElementById(elementId);
     if (!el) return;
-    const card = (typeof el.closest === 'function') ? el.closest('.kpi-card') : null;
+    const card = (typeof el.closest === 'function')
+        ? (el.closest('.growth-highlight-card') || el.closest('.kpi-card'))
+        : null;
     if (card) {
         card.classList.remove('kpi-growth-pos', 'kpi-growth-neg', 'kpi-growth-zero', 'kpi-growth-na');
     }
@@ -2495,40 +3176,9 @@ function formatAxisValue(v, unitMode = 'currency') {
 }
 
 /**
- * Update Elemen Tab 1: Overview Global & Tren — YoY Triwulanan Cards
+ * Helper Pemilihan Triwulan Target untuk Kartu YoY Triwulanan
  */
-function buildQuarterGrowthPillHtml(val, compact = false) {
-    const clsExtra = compact ? ' style="font-size: 0.74rem; padding: 0.14rem 0.5rem;"' : '';
-    if (!isValidNumber(val)) {
-        return `<span class="kpi-growth-pill is-na"${clsExtra} title="Data pembanding belum tersedia">—</span>`;
-    }
-    const n = Number(val);
-    if (n > 0) {
-        return `<span class="kpi-growth-pill is-pos"${clsExtra}>▲ ${formatGrowthText(n)}</span>`;
-    }
-    if (n < 0) {
-        return `<span class="kpi-growth-pill is-neg"${clsExtra}>▼ ${formatGrowthText(n)}</span>`;
-    }
-    return `<span class="kpi-growth-pill is-zero"${clsExtra}>${formatGrowthText(n)}</span>`;
-}
-
-function renderQuarterlyYoySummaryCard(rows, currYear) {
-    const card = document.getElementById('cardQuarterlyYoyOverview');
-    const titleEl = document.getElementById('titleQuarterlyYoyCard');
-    const periodEl = document.getElementById('quarterlyYoyPeriodText');
-    const subtextEl = document.getElementById('quarterlyYoySubtext');
-    const badgeWrap = document.getElementById('quarterlyYoyGrowthBadge');
-    if (!card || !periodEl || !subtextEl || !badgeWrap) return;
-
-    card.classList.remove('is-pos', 'is-neg', 'is-zero', 'is-na');
-
-    const romanMap = ['', 'I', 'II', 'III', 'IV'];
-    const parsedYear = Number(currYear);
-    const hasNumericYear = Number.isFinite(parsedYear) && parsedYear > 1900;
-    const currYearText = hasNumericYear ? String(parsedYear) : 'Tahun Berjalan';
-    const prevYearText = hasNumericYear ? String(parsedYear - 1) : 'Tahun Sebelumnya';
-    const valLabel = (currentJenis === 'Impor') ? 'Impor (CIF)' : 'Ekspor (FOB)';
-
+function resolveTargetQuarterlyRow(rows, mode = 'bulanan') {
     const list = Array.isArray(rows) ? rows : [];
     const hasCurr = (item) => Boolean(
         item && (
@@ -2537,77 +3187,24 @@ function renderQuarterlyYoySummaryCard(rows, currYear) {
                 : (Array.isArray(item.curr_months) ? item.curr_months.length > 0 : isValidNumber(item.curr_fob))
         )
     );
-
     const twFilterEl = document.getElementById('filterTriwulan');
     const selectedTw = twFilterEl ? Number(twFilterEl.value) : NaN;
+    const bulanFilterEl = document.getElementById('filterBulan');
+    const selectedBulan = bulanFilterEl ? Number(bulanFilterEl.value) : NaN;
     let targetQuarter = null;
 
     if (Number.isInteger(selectedTw) && selectedTw >= 1 && selectedTw <= 4) {
         targetQuarter = list.find(item => Number(item.triwulan) === selectedTw) || null;
     }
+    if (!targetQuarter && mode === 'bulanan' && Number.isInteger(selectedBulan) && selectedBulan >= 1 && selectedBulan <= 12) {
+        const qFromBulan = Math.ceil(selectedBulan / 3);
+        targetQuarter = list.find(item => Number(item.triwulan) === qFromBulan) || null;
+    }
     if (!targetQuarter) {
-        for (let i = list.length - 1; i >= 0; i--) {
-            if (hasCurr(list[i])) {
-                targetQuarter = list[i];
-                break;
-            }
-        }
+        targetQuarter = list.findLast(item => hasCurr(item)) || null;
     }
 
-    if (titleEl) {
-        titleEl.textContent = 'YoY Triwulanan • Total';
-    }
-
-    if (!targetQuarter || !hasCurr(targetQuarter)) {
-        const qRomanFallback = (Number.isInteger(selectedTw) && selectedTw >= 1 && selectedTw <= 4)
-            ? romanMap[selectedTw]
-            : null;
-        periodEl.textContent = qRomanFallback
-            ? `Triwulan ${qRomanFallback} (${currYearText}) vs Triwulan ${qRomanFallback} (${prevYearText})`
-            : `Periode Triwulan (${currYearText}) vs (${prevYearText})`;
-        subtextEl.classList.remove('is-partial');
-        subtextEl.textContent = `Total Nilai ${valLabel} (US$) · Data pembanding belum tersedia`;
-        badgeWrap.innerHTML = buildQuarterGrowthPillHtml(null, false);
-        card.classList.add('is-na');
-        return;
-    }
-
-    const qNum = Number(targetQuarter.triwulan) || 1;
-    const qRoman = romanMap[qNum] || String(qNum);
-    const fobYoy = targetQuarter.fob_yoy;
-
-    periodEl.textContent = `Triwulan ${qRoman} (${currYearText}) vs Triwulan ${qRoman} (${prevYearText})`;
-
-    const formattedCurrTotal = isValidNumber(targetQuarter.curr_fob)
-        ? formatNullableCurrency(targetQuarter.curr_fob, '$ ')
-        : '—';
-
-    subtextEl.classList.toggle('is-partial', Boolean(targetQuarter.is_partial) && isValidNumber(fobYoy));
-
-    if (!isValidNumber(fobYoy)) {
-        subtextEl.textContent = `Total Nilai ${valLabel} (US$): ${formattedCurrTotal} · Data pembanding belum tersedia`;
-        badgeWrap.innerHTML = buildQuarterGrowthPillHtml(null, false);
-        card.classList.add('is-na');
-        return;
-    }
-
-    const n = Number(fobYoy);
-    card.classList.add(n > 0 ? 'is-pos' : (n < 0 ? 'is-neg' : 'is-zero'));
-    badgeWrap.innerHTML = buildQuarterGrowthPillHtml(n, false);
-
-    const coverageInfo = targetQuarter.is_matched_months_adjusted
-        ? 'Cakupan bulan setara (parsial)'
-        : (targetQuarter.is_partial ? 'Cakupan parsial' : 'Triwulan lengkap');
-    subtextEl.textContent = `Total Nilai ${valLabel} (US$): ${formattedCurrTotal} · ${coverageInfo}`;
-    subtextEl.title = targetQuarter.comparison_note || '';
-}
-
-function renderQuarterlyYoyCards(rows, currYear) {
-    renderQuarterlyYoySummaryCard(rows, currYear);
-}
-
-function renderQuarterlyYoyTable(rows, currYear) {
-    renderQuarterlyYoySummaryCard(rows, currYear);
+    return { targetQuarter, selectedTw, hasCurr: hasCurr(targetQuarter) };
 }
 
 function updateTab1Overview(res) {
@@ -2661,25 +3258,8 @@ function updateTab1Overview(res) {
         if (subKomoditi) subKomoditi.textContent = 'Golongan barang HS aktif';
     }
 
-    // Pertumbuhan Resmi BPS (null -> '—', 0 riil -> '0,00%')
-    setGrowthKpiValue('kpiMtom', sum.mtom);
-    setGrowthKpiValue('kpiQtoq', sum.qtoq);
-    setGrowthKpiValue('kpiYony', sum.yony);
-    setGrowthKpiValue('kpiYonyVolume', sum.yony_volume);
-    setGrowthKpiValue('kpiCtoc', sum.ctoc);
-
-    const subNilai = document.getElementById('subtextYonyNilai');
-    const subVol = document.getElementById('subtextYonyVolume');
-    const subMtom = document.getElementById('subtextMtom');
-    const subQtoq = document.getElementById('subtextQtoq');
-    const subCtoc = document.getElementById('subtextCtoc');
-
-    const compLabel = periodAnalysis.comparison_label || 'vs periode sama tahun lalu';
-    if (subNilai) subNilai.textContent = compLabel;
-    if (subVol) subVol.textContent = isValidNumber(sum.yony_volume) ? `Netto (kg) · ${compLabel}` : 'Pembanding volume (kg) tidak tersedia';
-    if (subMtom) subMtom.textContent = mode === 'bulanan' ? 'Bulan ke bulan sebelumnya' : 'Non-aktif pada mode ' + mode;
-    if (subQtoq) subQtoq.textContent = mode === 'bulanan' ? 'Triwulan ke triwulan sebelumnya' : 'Non-aktif pada mode ' + mode;
-    if (subCtoc) subCtoc.textContent = mode === 'bulanan' ? 'Kumulatif tahun berjalan' : 'Non-aktif pada mode ' + mode;
+    // 2 Kelompok Indikator Pertumbuhan (5 Kartu Nilai + 5 Kartu Volume tanpa duplikasi)
+    renderGrowthHighlights(res);
 
     const compBanner = document.getElementById('periodComparisonNotice');
     const compText = document.getElementById('periodComparisonText');
@@ -2696,9 +3276,6 @@ function updateTab1Overview(res) {
             compBanner.style.display = 'none';
         }
     }
-
-    const activeTahunForQtr = periodAnalysis.tahun || sum.tahun || document.getElementById('filterTahun')?.value || '';
-    renderQuarterlyYoyCards(res.quarterly_yoy || periodAnalysis.quarterly_yoy || [], activeTahunForQtr);
 
     // Pilih serial grafik sesuai mode periode (Bulanan vs Triwulanan) agar konsisten dengan filter
     const isTriwulanMode = (mode === 'triwulanan');
@@ -3031,15 +3608,22 @@ function renderDualLineChart(canvasId, labels, dataMigas, dataNonMigas, labelMig
     if (dashboardCharts[canvasId]) dashboardCharts[canvasId].destroy();
     const canvas = document.getElementById(canvasId);
     if (!canvas) return;
+    const activeMigasFilter = (appliedFilterState && appliedFilterState.migas)
+        ? appliedFilterState.migas
+        : (document.getElementById('filterMigas')?.value || 'ALL');
+    const datasets = [];
+    if (activeMigasFilter !== 'Migas') {
+        datasets.push({ label: labelNonMigas, data: dataNonMigas, borderColor: '#017A87', backgroundColor: '#017A8715', pointBackgroundColor: '#017A87', fill: true, tension: 0.28, borderWidth: 2.2, pointRadius: 3.5 });
+    }
+    if (activeMigasFilter !== 'Non-Migas') {
+        datasets.push({ label: labelMigas, data: dataMigas, borderColor: '#F79039', backgroundColor: '#F7903915', pointBackgroundColor: '#F79039', fill: true, tension: 0.28, borderWidth: 2.2, pointRadius: 3.5 });
+    }
     const ctx = canvas.getContext('2d');
     dashboardCharts[canvasId] = new Chart(ctx, {
         type: 'line',
         data: {
             labels: labels,
-            datasets: [
-                { label: labelNonMigas, data: dataNonMigas, borderColor: '#017A87', backgroundColor: '#017A8715', pointBackgroundColor: '#017A87', fill: true, tension: 0.28, borderWidth: 2.2, pointRadius: 3.5 },
-                { label: labelMigas, data: dataMigas, borderColor: '#F79039', backgroundColor: '#F7903915', pointBackgroundColor: '#F79039', fill: true, tension: 0.28, borderWidth: 2.2, pointRadius: 3.5 }
-            ]
+            datasets: datasets
         },
         options: {
             responsive: true,
@@ -3304,12 +3888,31 @@ function renderLeafletMap(kabList) {
     }
     riauMapLayer.clearLayers();
 
+    const noticeEl = document.getElementById('mapRegionNotice');
+    if (noticeEl) {
+        noticeEl.style.display = 'none';
+        noticeEl.textContent = '';
+    }
+
     if (!kabList || kabList.length === 0) return;
 
+    const daerahLainItems = [];
+    const unknownRegions = [];
+
     kabList.forEach(item => {
-        const coords = riauCoords[item.kabkota] || [0.5071, 101.4478];
+        const coords = resolveKabkotaCoords(item.kabkota);
+        if (!coords) {
+            const norm = normalizeKabkotaName(item.kabkota);
+            if (norm === 'daerah lain') {
+                daerahLainItems.push(item);
+            } else {
+                unknownRegions.push(item.kabkota || 'Wilayah Tidak Dikenal');
+            }
+            return;
+        }
+
         const circle = L.circleMarker(coords, {
-            radius: Math.min(Math.max((item.fob / 50000000) * 12, 8), 24),
+            radius: Math.min(Math.max((Number(item.fob || 0) / 50000000) * 12, 8), 24),
             fillColor: '#017A87',
             color: '#ffffff',
             weight: 2,
@@ -3324,6 +3927,346 @@ function renderLeafletMap(kabList) {
         `);
         circle.addTo(riauMapLayer);
     });
+
+    if (noticeEl && (daerahLainItems.length > 0 || unknownRegions.length > 0)) {
+        const parts = [];
+        if (daerahLainItems.length > 0) {
+            const dlVal = daerahLainItems.reduce((acc, r) => acc + Number(r.fob || 0), 0);
+            const dlNetto = daerahLainItems.reduce((acc, r) => acc + Number(r.netto || 0), 0);
+            parts.push(`"Daerah Lain" (${formatNullableCurrency(dlVal, 'US$ ')}, ${formatNullableNumber(dlNetto)} kg) tidak memiliki titik koordinat kabupaten/kota sehingga tidak diplot sebagai marker wilayah.`);
+        }
+        if (unknownRegions.length > 0) {
+            parts.push(`Wilayah tanpa referensi koordinat tidak diplot: ${unknownRegions.join(', ')}.`);
+        }
+        noticeEl.textContent = parts.join(' ');
+        noticeEl.style.display = 'block';
+    }
+}
+
+/**
+ * Merender 2 Kelompok Indikator Pertumbuhan (5 Kartu Nilai & 5 Kartu Volume tanpa duplikasi)
+ */
+function renderGrowthHighlights(res) {
+    const sum = (res && res.summary) ? res.summary : {};
+    const pa = (res && res.period_analysis) ? res.period_analysis : {};
+    const hl = (res && res.growth_highlights) ? res.growth_highlights : {};
+    const mode = res?.periode_mode || pa.mode || 'bulanan';
+    const isImpor = (currentJenis === 'Impor');
+    const valUnit = isImpor ? 'US$ (CIF)' : (currentJenis === 'Neraca' ? 'US$ (FOB/CIF)' : 'US$ (FOB)');
+    const volUnit = 'kg (Netto)';
+
+    const subNilaiGroup = document.getElementById('subtitleGroupGrowthNilai');
+    if (subNilaiGroup) {
+        subNilaiGroup.textContent = isImpor
+            ? 'Perbandingan nilai impor (CIF) dalam US$'
+            : (currentJenis === 'Neraca'
+                ? 'Perbandingan nilai ekspor/impor (US$ FOB/CIF)'
+                : 'Perbandingan nilai ekspor (FOB) dalam US$');
+    }
+
+    const fmtPairDetail = (currV, prevV, isNilai) => {
+        if (isValidNumber(currV) && isValidNumber(prevV)) {
+            const curTxt = isNilai
+                ? formatNullableCurrency(currV, 'US$ ')
+                : `${formatNullableNumber(currV, 2)} kg`;
+            const prevTxt = isNilai
+                ? formatNullableCurrency(prevV, 'US$ ')
+                : `${formatNullableNumber(prevV, 2)} kg`;
+            return `Pembanding: ${curTxt} vs ${prevTxt}`;
+        }
+        return 'Pembanding: Data periode pembanding belum tersedia';
+    };
+
+    const applyCard = ({
+        valId, unitId, dirId, periodId, detailId, titleId = null, titleText = null,
+        pct = null, unitText = '', periodText = '', detailText = '', inactiveLabel = null,
+    }) => {
+        if (titleId && titleText) {
+            const titleEl = document.getElementById(titleId);
+            if (titleEl) titleEl.textContent = titleText;
+        }
+        const unitEl = unitId ? document.getElementById(unitId) : null;
+        if (unitEl && unitText) unitEl.textContent = unitText;
+
+        setGrowthKpiValue(valId, pct);
+
+        const dirEl = dirId ? document.getElementById(dirId) : null;
+        if (dirEl) {
+            if (!isValidNumber(pct)) {
+                dirEl.textContent = inactiveLabel || 'Belum tersedia';
+                dirEl.className = 'growth-hl-dir is-na';
+            } else {
+                const n = Number(pct);
+                dirEl.textContent = n > 0 ? '▲ Naik' : (n < 0 ? '▼ Turun' : '• Tetap');
+                dirEl.className = `growth-hl-dir ${n > 0 ? 'is-up' : (n < 0 ? 'is-down' : 'is-flat')}`;
+            }
+        }
+        const periodEl = periodId ? document.getElementById(periodId) : null;
+        if (periodEl) periodEl.textContent = periodText || '—';
+
+        const detailEl = detailId ? document.getElementById(detailId) : null;
+        if (detailEl) detailEl.textContent = detailText || 'Pembanding: —';
+    };
+
+    const activeTahun = pa.tahun || sum.tahun || document.getElementById('filterTahun')?.value || '';
+    const parsedYear = Number(activeTahun);
+    const hasNumericYear = Number.isFinite(parsedYear) && parsedYear > 1900;
+    const currYearText = hasNumericYear ? String(parsedYear) : 'Tahun Berjalan';
+    const prevYearText = hasNumericYear ? String(parsedYear - 1) : 'Tahun Sebelumnya';
+    const romanMap = ['', 'I', 'II', 'III', 'IV'];
+
+    const { targetQuarter, selectedTw, hasCurr: qtrHasCurr } = resolveTargetQuarterlyRow(res?.quarterly_yoy || pa.quarterly_yoy || [], mode);
+    let qtrPeriod = `Periode Triwulan (${currYearText}) vs (${prevYearText})`;
+    let qtrNilaiPct = null;
+    let qtrVolPct = null;
+    let qtrNilaiDetail = 'Pembanding: Data periode pembanding belum tersedia';
+    let qtrVolDetail = 'Pembanding: Data periode pembanding belum tersedia';
+
+    if (targetQuarter && qtrHasCurr) {
+        const qNum = Number(targetQuarter.triwulan) || 1;
+        const qRoman = romanMap[qNum] || String(qNum);
+        qtrPeriod = `Triwulan ${qRoman} ${currYearText} vs Triwulan ${qRoman} ${prevYearText}`;
+        const covInfo = targetQuarter.is_matched_months_adjusted
+            ? 'Cakupan bulan setara (parsial)'
+            : (targetQuarter.is_partial ? 'Cakupan parsial' : 'Triwulan lengkap');
+        qtrNilaiPct = targetQuarter.fob_yoy;
+        qtrVolPct = targetQuarter.volume_yoy;
+        const currQtrFobTxt = isValidNumber(targetQuarter.curr_fob) ? formatNullableCurrency(targetQuarter.curr_fob, 'US$ ') : '—';
+        const currQtrVolTxt = isValidNumber(targetQuarter.curr_netto) ? `${formatNullableNumber(targetQuarter.curr_netto, 2)} kg` : '—';
+        qtrNilaiDetail = isValidNumber(qtrNilaiPct) ? `${currQtrFobTxt} · ${covInfo}` : `Total: ${currQtrFobTxt} · Pembanding belum tersedia`;
+        qtrVolDetail = isValidNumber(qtrVolPct) ? `${currQtrVolTxt} · ${covInfo}` : `Total: ${currQtrVolTxt} · Pembanding belum tersedia`;
+    } else if (Number.isInteger(selectedTw) && selectedTw >= 1 && selectedTw <= 4) {
+        const qRomanFb = romanMap[selectedTw];
+        qtrPeriod = `Triwulan ${qRomanFb} ${currYearText} vs Triwulan ${qRomanFb} ${prevYearText}`;
+    }
+
+    const qtoqDet = pa.qtoq_detail || {};
+    const ctocDet = pa.ctoc_detail || {};
+    const annual = pa.annual_yoy || {};
+    const isBulanan = (mode === 'bulanan');
+    const isTriwulanan = (mode === 'triwulanan');
+    const isTahunan = (mode === 'tahunan');
+
+    // 1. M-to-M (Nilai & Volume)
+    applyCard({
+        valId: 'kpiMtom', unitId: 'unitGrowthNilaiMtom', dirId: 'dirGrowthNilaiMtom',
+        periodId: 'periodGrowthNilaiMtom', detailId: 'detailGrowthNilaiMtom',
+        pct: isBulanan ? sum.mtom : null, unitText: valUnit,
+        inactiveLabel: isBulanan ? 'Belum tersedia' : 'Non-aktif',
+        periodText: isBulanan ? (pa.mtom_comparison_label || hl.nilai_mtom?.comparison_period || 'Bulan berjalan vs bulan sebelumnya') : `Khusus mode Bulanan (aktif: ${mode})`,
+        detailText: isBulanan ? fmtPairDetail(hl.nilai_mtom?.current_value, hl.nilai_mtom?.previous_value, true) : 'Gunakan mode Bulanan untuk M-to-M',
+    });
+    applyCard({
+        valId: 'kpiMtomVolume', unitId: 'unitGrowthVolMtom', dirId: 'dirGrowthVolMtom',
+        periodId: 'periodGrowthVolMtom', detailId: 'detailGrowthVolMtom',
+        pct: isBulanan ? sum.mtom_volume : null, unitText: volUnit,
+        inactiveLabel: isBulanan ? 'Belum tersedia' : 'Non-aktif',
+        periodText: isBulanan ? (pa.mtom_comparison_label || hl.volume_mtom?.comparison_period || 'Bulan berjalan vs bulan sebelumnya') : `Khusus mode Bulanan (aktif: ${mode})`,
+        detailText: isBulanan ? fmtPairDetail(hl.volume_mtom?.current_value, hl.volume_mtom?.previous_value, false) : 'Gunakan mode Bulanan untuk M-to-M',
+    });
+
+    // 2. Q-to-Q (Nilai & Volume — aktif pada mode Bulanan & Triwulanan)
+    const allowQtoq = isBulanan || isTriwulanan;
+    applyCard({
+        valId: 'kpiQtoq', unitId: 'unitGrowthNilaiQtoq', dirId: 'dirGrowthNilaiQtoq',
+        periodId: 'periodGrowthNilaiQtoq', detailId: 'detailGrowthNilaiQtoq',
+        pct: allowQtoq ? sum.qtoq : null, unitText: valUnit,
+        inactiveLabel: allowQtoq ? 'Belum tersedia' : 'Non-aktif',
+        periodText: allowQtoq ? (pa.qtoq_comparison_label || 'Triwulan berjalan vs triwulan sebelumnya') : `Khusus Bulanan / Triwulanan`,
+        detailText: allowQtoq ? fmtPairDetail(qtoqDet.curr_nilai, qtoqDet.prev_nilai, true) : 'Gunakan mode Bulanan/Triwulanan',
+    });
+    applyCard({
+        valId: 'kpiQtoqVolume', unitId: 'unitGrowthVolQtoq', dirId: 'dirGrowthVolQtoq',
+        periodId: 'periodGrowthVolQtoq', detailId: 'detailGrowthVolQtoq',
+        pct: allowQtoq ? sum.qtoq_volume : null, unitText: volUnit,
+        inactiveLabel: allowQtoq ? 'Belum tersedia' : 'Non-aktif',
+        periodText: allowQtoq ? (pa.qtoq_comparison_label || 'Triwulan berjalan vs triwulan sebelumnya') : `Khusus Bulanan / Triwulanan`,
+        detailText: allowQtoq ? fmtPairDetail(qtoqDet.curr_volume, qtoqDet.prev_volume, false) : 'Gunakan mode Bulanan/Triwulanan',
+    });
+
+    // 3. YoY Bulanan (berubah menjadi YoY Tahunan saat mode === 'tahunan'; non-aktif pada Triwulanan agar tidak duplikasi)
+    const yoyNilaiPct = isTahunan ? (annual.fob_yoy ?? sum.yony) : (isBulanan ? sum.yony : null);
+    const yoyVolPct = isTahunan ? (annual.volume_yoy ?? sum.yony_volume) : (isBulanan ? sum.yony_volume : null);
+    applyCard({
+        titleId: 'titleGrowthNilaiYoy', titleText: isTahunan ? 'Nilai YoY (Tahunan)' : 'Nilai YoY (Bulanan)',
+        valId: 'kpiYony', unitId: 'unitGrowthNilaiYoy', dirId: 'dirGrowthNilaiYoy',
+        periodId: 'periodGrowthNilaiYoy', detailId: 'detailGrowthNilaiYoy',
+        pct: yoyNilaiPct, unitText: valUnit,
+        inactiveLabel: isTriwulanan ? 'Non-aktif' : 'Belum tersedia',
+        periodText: isTahunan
+            ? (pa.comparison_label || `Tahunan ${currYearText} vs ${prevYearText}`)
+            : (isBulanan ? (pa.comparison_label || hl.nilai_yoy?.comparison_period || 'Bulan berjalan vs tahun lalu') : 'Khusus Bulanan (lihat YoY Triwulanan)'),
+        detailText: isTahunan
+            ? fmtPairDetail(annual.curr_fob_matched, annual.prev_fob_matched, true)
+            : (isBulanan ? fmtPairDetail(hl.nilai_yoy?.current_value, hl.nilai_yoy?.previous_value, true) : 'Periode triwulanan aktif di kartu YoY Triwulanan'),
+    });
+    applyCard({
+        titleId: 'titleGrowthVolYoy', titleText: isTahunan ? 'Volume YoY (Tahunan)' : 'Volume YoY (Bulanan)',
+        valId: 'kpiYonyVolume', unitId: 'unitGrowthVolYoy', dirId: 'dirGrowthVolYoy',
+        periodId: 'periodGrowthVolYoy', detailId: 'detailGrowthVolYoy',
+        pct: yoyVolPct, unitText: volUnit,
+        inactiveLabel: isTriwulanan ? 'Non-aktif' : 'Belum tersedia',
+        periodText: isTahunan
+            ? (pa.comparison_label || `Tahunan ${currYearText} vs ${prevYearText}`)
+            : (isBulanan ? (pa.comparison_label || hl.volume_yoy?.comparison_period || 'Bulan berjalan vs tahun lalu') : 'Khusus Bulanan (lihat YoY Triwulanan)'),
+        detailText: isTahunan
+            ? fmtPairDetail(annual.curr_netto_matched, annual.prev_netto_matched, false)
+            : (isBulanan ? fmtPairDetail(hl.volume_yoy?.current_value, hl.volume_yoy?.previous_value, false) : 'Periode triwulanan aktif di kartu YoY Triwulanan'),
+    });
+
+    // 4. YoY Triwulanan (Nilai & Volume)
+    applyCard({
+        valId: 'kpiYonyTriwulanNilai', unitId: 'unitGrowthNilaiYoyQtr', dirId: 'dirGrowthNilaiYoyQtr',
+        periodId: 'periodGrowthNilaiYoyQtr', detailId: 'detailGrowthNilaiYoyQtr',
+        pct: qtrNilaiPct, unitText: valUnit,
+        periodText: qtrPeriod, detailText: qtrNilaiDetail,
+    });
+    applyCard({
+        valId: 'kpiYonyTriwulanVolume', unitId: 'unitGrowthVolYoyQtr', dirId: 'dirGrowthVolYoyQtr',
+        periodId: 'periodGrowthVolYoyQtr', detailId: 'detailGrowthVolYoyQtr',
+        pct: qtrVolPct, unitText: volUnit,
+        periodText: qtrPeriod, detailText: qtrVolDetail,
+    });
+
+    // 5. C-to-C (Nilai & Volume)
+    applyCard({
+        valId: 'kpiCtoc', unitId: 'unitGrowthNilaiCtoc', dirId: 'dirGrowthNilaiCtoc',
+        periodId: 'periodGrowthNilaiCtoc', detailId: 'detailGrowthNilaiCtoc',
+        pct: isBulanan ? sum.ctoc : null, unitText: valUnit,
+        inactiveLabel: isBulanan ? 'Belum tersedia' : 'Non-aktif',
+        periodText: isBulanan ? (pa.ctoc_comparison_label || 'Kumulatif tahun berjalan vs tahun lalu') : `Khusus mode Bulanan (aktif: ${mode})`,
+        detailText: isBulanan ? fmtPairDetail(ctocDet.curr_nilai, ctocDet.prev_nilai, true) : 'Gunakan mode Bulanan untuk C-to-C',
+    });
+    applyCard({
+        valId: 'kpiCtocVolume', unitId: 'unitGrowthVolCtoc', dirId: 'dirGrowthVolCtoc',
+        periodId: 'periodGrowthVolCtoc', detailId: 'detailGrowthVolCtoc',
+        pct: isBulanan ? sum.ctoc_volume : null, unitText: volUnit,
+        inactiveLabel: isBulanan ? 'Belum tersedia' : 'Non-aktif',
+        periodText: isBulanan ? (pa.ctoc_comparison_label || 'Kumulatif tahun berjalan vs tahun lalu') : `Khusus mode Bulanan (aktif: ${mode})`,
+        detailText: isBulanan ? fmtPairDetail(ctocDet.curr_volume, ctocDet.prev_volume, false) : 'Gunakan mode Bulanan untuk C-to-C',
+    });
+}
+
+/**
+ * Merender Tag Keterangan Konteks Filter Aktif (Titik Warna + Label Ringkas) pada Setiap Visualisasi
+ */
+function renderAllVizFilterTags(res) {
+    const slotIds = [
+        'tagsGrowthHighlights',
+        'tagsChartTrenNilai',
+        'tagsChartTrenVol',
+        'tagsChartMigasNilai',
+        'tagsChartMigasNetto',
+        'tagsChartTopNegara',
+        'tagsChartTopKomoditi',
+        'tagsChartMom',
+        'tagsMapRiau',
+        'tagsChartKabkota',
+        'tagsChartTradeCompare'
+    ];
+    const tags = (res && res.filter_context && Array.isArray(res.filter_context.active_filters))
+        ? res.filter_context.active_filters
+        : [];
+
+    const markup = tags.map((t) => {
+        const dotColor = escapeHtml(t && t.color ? t.color : '#1d4ed8');
+        const labelText = escapeHtml(t && t.label ? t.label : '');
+        return `<span class="viz-filter-tag"><span class="viz-filter-dot" style="background:${dotColor};"></span><span>${labelText}</span></span>`;
+    }).join('');
+
+    slotIds.forEach((id) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.innerHTML = tags.length > 0 ? markup : '';
+        if (el.classList) {
+            el.classList.toggle('has-tags', tags.length > 0);
+        }
+    });
+}
+
+/**
+ * Toggle Buka/Tutup Sidebar Khusus Filter Dashboard (Desktop Sticky Column vs Drawer < 1200px)
+ */
+function toggleDashboardFilterSidebar(explicitOpen) {
+    const workspace = document.getElementById('dashWorkspace');
+    const toggleBtn = document.getElementById('btnToggleDashFilterSidebar');
+    if (!workspace || !workspace.classList) return;
+
+    const isMobile = (typeof window !== 'undefined' && typeof window.innerWidth === 'number')
+        ? window.innerWidth < 1200
+        : false;
+
+    if (isMobile) {
+        const nextOpen = (typeof explicitOpen === 'boolean')
+            ? explicitOpen
+            : !workspace.classList.contains('is-drawer-open');
+        workspace.classList.remove('is-filter-hidden');
+        workspace.classList.toggle('is-drawer-open', nextOpen);
+        if (toggleBtn && typeof toggleBtn.setAttribute === 'function') {
+            toggleBtn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+        }
+    } else {
+        const currentlyVisible = !workspace.classList.contains('is-filter-hidden');
+        const nextVisible = (typeof explicitOpen === 'boolean') ? explicitOpen : !currentlyVisible;
+        workspace.classList.remove('is-drawer-open');
+        workspace.classList.toggle('is-filter-hidden', !nextVisible);
+        if (toggleBtn && typeof toggleBtn.setAttribute === 'function') {
+            toggleBtn.setAttribute('aria-expanded', nextVisible ? 'true' : 'false');
+        }
+    }
+
+    if (typeof window !== 'undefined' && typeof setTimeout === 'function') {
+        setTimeout(() => {
+            Object.values(dashboardCharts || {}).forEach((ch) => {
+                if (ch && typeof ch.resize === 'function') ch.resize();
+            });
+            if (riauMap && typeof riauMap.invalidateSize === 'function') {
+                riauMap.invalidateSize();
+            }
+        }, 240);
+    }
+}
+
+/**
+ * Buka Halaman Filtering Data pada Tab Baru dengan Meneruskan Filter Aktif Dashboard melalui Query URL
+ */
+function openFilteredDataInNewTab() {
+    if (typeof window === 'undefined') return;
+    const state = appliedFilterState || readPendingFilterState();
+    const params = new URLSearchParams({
+        tipe_sumber: state.tipe_sumber || currentSumber,
+        periode_mode: state.periode_mode || 'bulanan',
+        tahun: state.tahun || defaultDashboardTahun,
+        from_dashboard: '1',
+    });
+
+    if (currentJenis === 'Ekspor' || currentJenis === 'Impor') {
+        params.set('jenis_transaksi', currentJenis);
+    }
+    if (state.periode_mode === 'bulanan' && state.bulan && state.bulan !== 'ALL') {
+        params.set('bulan', state.bulan);
+    }
+    if (state.periode_mode !== 'tahunan' && state.triwulan && state.triwulan !== 'ALL') {
+        params.set('triwulan', state.triwulan);
+    }
+    if (state.migas && state.migas !== 'ALL') {
+        params.set('migas', state.migas);
+    }
+    if (state.kabkota_id && state.kabkota_id !== 'ALL') {
+        params.set('kabkota_id', state.kabkota_id);
+    }
+    if (state.komoditi && state.komoditi !== 'ALL') {
+        params.set('hs2', state.komoditi);
+    }
+    if (state.negara_id && state.negara_id !== 'ALL') {
+        params.set('negara_id', state.negara_id);
+    }
+    if (state.pelabuhan_id && state.pelabuhan_id !== 'ALL') {
+        params.set('pelabuhan_id', state.pelabuhan_id);
+    }
+
+    const url = `${filteringDataRoute}?${params.toString()}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
 }
 
 /**
@@ -3335,7 +4278,7 @@ function buildDashboardFilterParams(extra = {}) {
         tipe_sumber: state.tipe_sumber || currentSumber,
         jenis: state.jenis || currentJenis,
         periode_mode: state.periode_mode || 'bulanan',
-        tahun: state.tahun || '{{ $selectedTahun ?? "2026" }}',
+        tahun: state.tahun || defaultDashboardTahun,
         bulan: state.bulan || 'ALL',
         triwulan: state.triwulan || 'ALL',
         migas: state.migas || 'ALL',
@@ -3356,6 +4299,7 @@ function buildDashboardFilterParams(extra = {}) {
  * Ekspor Visualisasi Grafik Dashboard ke PDF (Satu Grafik atau Semua Visualisasi)
  */
 function exportDashboardPdf(chartKey, btnEl) {
+    if (typeof window === 'undefined') return;
     const params = buildDashboardFilterParams({ chart: chartKey });
     const url = `{{ route('dashboard.export.pdf') }}?${params.toString()}`;
     const label = chartKey === 'all' ? 'Membuat PDF gabungan...' : 'Membuat PDF grafik...';
@@ -3372,6 +4316,7 @@ function exportDashboardPdf(chartKey, btnEl) {
  * Ekspor Tabel Dashboard Terfilter Penuh ke Excel (.xlsx) dari Backend
  */
 function exportDashboardExcel(tableKey, btnEl) {
+    if (typeof window === 'undefined') return;
     const params = buildDashboardFilterParams({ table: tableKey });
     const url = `{{ route('dashboard.export.excel') }}?${params.toString()}`;
     window.SidatexUI?.downloadFile(url, btnEl, {
@@ -3424,14 +4369,33 @@ function initMethodologyTooltip() {
 }
 
 // Inisialisasi Pertama Kali Muat Halaman
-document.addEventListener('DOMContentLoaded', function() {
-    initMethodologyTooltip();
-    syncSumberUI(currentSumber);
-    syncJenisUI(currentJenis);
-    syncPeriodeModeControls();
-    commitAppliedFilterState();
-    updateFilterContextUI();
-    fetchDashboardData();
-});
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('DOMContentLoaded', function() {
+        initMethodologyTooltip();
+        syncSumberUI(currentSumber);
+        syncJenisUI(currentJenis);
+        syncPeriodeModeControls();
+        commitAppliedFilterState();
+        updateFilterContextUI();
+        fetchDashboardData();
+
+        if (typeof window !== 'undefined') {
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'Escape') {
+                    const ws = document.getElementById('dashWorkspace');
+                    if (ws && ws.classList.contains('is-drawer-open')) {
+                        toggleDashboardFilterSidebar(false);
+                    }
+                }
+            });
+            window.addEventListener('resize', function() {
+                const ws = document.getElementById('dashWorkspace');
+                if (ws && window.innerWidth >= 1200 && ws.classList.contains('is-drawer-open')) {
+                    ws.classList.remove('is-drawer-open');
+                }
+            });
+        }
+    });
+}
 </script>
 @endpush

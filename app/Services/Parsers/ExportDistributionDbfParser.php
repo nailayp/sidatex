@@ -51,9 +51,9 @@ class ExportDistributionDbfParser implements DbfParserInterface
         }
 
         if (!$tahun || !$bulan) {
-            if ($originalFilename && preg_match('/(\d{2})(\d{2})/', $originalFilename, $matches)) {
-                $tahun = 2000 + (int)$matches[1];
-                $bulan = (int)$matches[2];
+            if ($originalFilename && preg_match('/(?:^|[^0-9])([123]\d)(0[1-9]|1[0-2])(?=[^0-9]|$)/', pathinfo(basename($originalFilename), PATHINFO_FILENAME), $matches)) {
+                $tahun = 2000 + (int) $matches[1];
+                $bulan = (int) $matches[2];
             }
         }
 

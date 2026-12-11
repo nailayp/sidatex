@@ -119,7 +119,7 @@
     <div class="bd-card" style="border-top: 3px solid {{ $tipeSumber === 'neraca' ? '#f79039' : '#017a87' }};">
         <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.85rem;">
             <div>
-                <a href="{{ route('manajemen-data') }}" class="sdx-btn sdx-btn-outline sdx-btn-sm" style="margin-bottom: 0.65rem;">
+                <a href="{{ route('manajemen-data') }}" class="sdx-btn sdx-btn-outline sdx-btn-sm" style="margin-bottom: 0.65rem;" data-sdx-nav-loading>
                     &larr; Kembali ke Manajemen Data
                 </a>
                 <h1 style="margin: 0; font-size: 1.28rem; font-weight: 800; color: #0f1e3d;">{{ $batch->nama_file }}</h1>
@@ -173,7 +173,7 @@
     </div>
 
     <div class="bd-card">
-        <form method="GET" action="{{ route('manajemen-data.show', $batch->batch_id) }}" class="bd-filter-grid">
+        <form method="GET" action="{{ route('manajemen-data.show', $batch->batch_id) }}" class="bd-filter-grid" data-sdx-loading data-sdx-loading-title="Menyaring Transaksi Batch..." data-sdx-loading-desc="Mengambil rincian baris transaksi yang sesuai filter.">
             <div class="bd-field">
                 <label for="bd_q">Cari Transaksi (HS / Uraian / Negara / Pelabuhan)</label>
                 <input type="text" id="bd_q" name="q" value="{{ request('q') }}" placeholder="Ketik kode HS, komoditas, negara, KPPBC...">

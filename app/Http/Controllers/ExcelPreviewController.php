@@ -584,12 +584,11 @@ class ExcelPreviewController extends Controller
                 }
                 $rowCounter++;
 
-                if ($detectedTahun === null && $tahunColKey && isset($rData[$tahunColKey]) && is_numeric(trim((string) $rData[$tahunColKey]))) {
-                    $tInt = (int) trim((string) $rData[$tahunColKey]);
-                    $detectedTahun = ($tInt >= 20 && $tInt <= 29) ? (2000 + $tInt) : $tInt;
+                if ($detectedTahun === null && $tahunColKey && array_key_exists($tahunColKey, $rData)) {
+                    $detectedTahun = \App\Services\DbfReaderService::parseSpreadsheetYear($rData[$tahunColKey]);
                 }
-                if ($detectedBulan === null && $bulanColKey && isset($rData[$bulanColKey]) && is_numeric(trim((string) $rData[$bulanColKey]))) {
-                    $detectedBulan = (int) trim((string) $rData[$bulanColKey]);
+                if ($detectedBulan === null && $bulanColKey && array_key_exists($bulanColKey, $rData)) {
+                    $detectedBulan = \App\Services\DbfReaderService::parseSpreadsheetMonth($rData[$bulanColKey]);
                 }
 
                 $rawHsCell = $hsColKey && isset($rData[$hsColKey]) ? trim((string) $rData[$hsColKey]) : '';
@@ -692,16 +691,31 @@ class ExcelPreviewController extends Controller
             // Ambil beberapa baris pertama untuk ditampilkan sebagai pratinjau.
             $dataPreview = array_slice(array_values($rows), 1, 10);
 
+            $existingExcelBatch = null;
+            if ($detectedTahun !== null && $detectedBulan !== null) {
+                $existingExcelBatch = \Illuminate\Support\Facades\DB::table('data_batches')
+                    ->where('tipe_sumber', $sumberExcel)
+                    ->whereRaw('LOWER(jenis_data) = ?', [strtolower($jenisData)])
+                    ->where('periode_tahun', sprintf('%04d', $detectedTahun))
+                    ->where('periode_bulan', sprintf('%02d', $detectedBulan))
+                    ->whereNotIn('batch_id', function ($query) {
+                        $query->select('batch_id')->from('trash')->whereNull('restored_at');
+                    })
+                    ->orderByDesc('batch_id')
+                    ->first();
+            }
+
             // Ambil data tren bulanan historis untuk visualisasi komparatif simulasi Excel
             $historicalMonthly = [];
-            $currentYear = (int)date('Y');
+            $currentYear = $detectedTahun ?? (int)date('Y');
             $histYears = [$currentYear, $currentYear - 1, $currentYear - 2];
             $histYearCodes = array_map(fn ($yr) => sprintf('%04d', $yr), $histYears);
             $histRecordsQuery = \Illuminate\Support\Facades\DB::table('monthly_trade_summaries as mts')
                 ->where('mts.jenis_transaksi', ucfirst(strtolower($jenisData)))
-                ->where('mts.tipe_sumber', 'distribusi')
-                ->whereIn('mts.tahun', $histYearCodes)
-                ->where(function ($q) {
+                ->where('mts.tipe_sumber', $sumberExcel)
+                ->whereIn('mts.tahun', $histYearCodes);
+            if ($sumberExcel === 'distribusi') {
+                $histRecordsQuery->where(function ($q) {
                     $q->where('mts.tahun', '<', '2026')
                       ->orWhere(function ($q2) {
                           $q2->where('mts.tahun', '2026')
@@ -709,6 +723,7 @@ class ExcelPreviewController extends Controller
                       })
                       ->orWhere('mts.pelabuhan_key', '>', 0);
                 });
+            }
             $this->statService->applyMonthlySummaryVisibility($histRecordsQuery, ['RILIS'], 'mts');
 
             $histRecords = $histRecordsQuery
@@ -766,6 +781,10 @@ class ExcelPreviewController extends Controller
                     'total_berat_ribu_ton' => $totalBeratRibu,
                     'errors' => $excelErrors,
                     'preview_sample' => $excelSampleRows,
+                    'duplikasi_batch' => $existingExcelBatch ? [
+                        'exists' => true,
+                        'batch_id' => $existingExcelBatch->batch_id,
+                    ] : null,
                 ],
                 'historical_monthly' => $historicalMonthly,
                 'message' => 'Struktur file Excel berhasil diperiksa.',

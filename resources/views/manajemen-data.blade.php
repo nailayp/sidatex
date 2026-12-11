@@ -907,7 +907,7 @@
 
     <!-- Filter Card Standard SiPantau -->
     <div class="filter-card-bar">
-        <form method="GET" action="{{ route('manajemen-data') }}" class="filter-form-grid">
+        <form method="GET" action="{{ route('manajemen-data') }}" class="filter-form-grid" data-sdx-loading data-sdx-loading-title="Menyaring Daftar Batch..." data-sdx-loading-desc="Memuat daftar batch data sesuai kriteria pencarian.">
             <div class="form-group-custom">
                 <label for="q">Pencarian Dokumen</label>
                 <input type="text" id="q" name="q" value="{{ request('q') }}" class="form-input-custom" placeholder="Ketik nama berkas, nomor batch, atau jenis...">
@@ -1104,7 +1104,7 @@
                                     Catatan Telaah
                                 </button>
                                 @endif
-                                <a href="{{ route('manajemen-data.show', $docId) }}" style="display: flex; align-items: center; gap: 0.55rem; width: 100%; padding: 0.55rem 0.85rem; color: #1e293b; text-decoration: none; font-size: 0.82rem; font-weight: 600;">
+                                <a href="{{ route('manajemen-data.show', $docId) }}" data-sdx-nav-loading data-sdx-loading-title="Membuka Detail Batch..." data-sdx-loading-desc="Memuat rincian metadata dan tabel transaksi batch." style="display: flex; align-items: center; gap: 0.55rem; width: 100%; padding: 0.55rem 0.85rem; color: #1e293b; text-decoration: none; font-size: 0.82rem; font-weight: 600;">
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
                                     Lihat Transaksi Batch
                                 </a>
@@ -1117,7 +1117,7 @@
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
                                     Edit Dokumen
                                 </button>
-                                <form action="{{ route('manajemen-data.toggle-release', $docId) }}" method="POST" onsubmit="return confirm('Apakah Anda yakin ingin {{ ($doc->status == 'RILIS' || $doc->status == 'Public') ? 'menarik status ke Private' : 'mempublikasikan data ini ke Public' }}?');" style="margin: 0; padding: 0;">
+                                <form action="{{ route('manajemen-data.toggle-release', $docId) }}" method="POST" data-sdx-loading data-sdx-loading-title="Memperbarui Status Rilis..." data-sdx-loading-desc="Menyelaraskan status batch pada data mart statistik." onsubmit="return confirm('Apakah Anda yakin ingin {{ ($doc->status == 'RILIS' || $doc->status == 'Public') ? 'menarik status ke Private' : 'mempublikasikan data ini ke Public' }}?');" style="margin: 0; padding: 0;">
                                     @csrf
                                     <button type="submit" style="{{ ($doc->status == 'RILIS' || $doc->status == 'Public') ? 'color: #b45309;' : 'color: #065f46;' }}">
                                         @if($doc->status == 'RILIS' || $doc->status == 'Public')
@@ -1129,7 +1129,7 @@
                                         @endif
                                     </button>
                                 </form>
-                                <form action="{{ route('manajemen-data.destroy', $docId) }}" method="POST" onsubmit="return confirm('Apakah Anda yakin ingin memindahkan dokumen \'{{ addslashes($doc->nama_file) }}\' ke Trash? Data dapat dipulihkan kembali sewaktu-waktu.');" style="margin: 0; padding: 0;">
+                                <form action="{{ route('manajemen-data.destroy', $docId) }}" method="POST" data-sdx-loading data-sdx-loading-title="Memindahkan ke Trash..." data-sdx-loading-desc="Mengarsipkan batch terpilih ke folder Trash." onsubmit="return confirm('Apakah Anda yakin ingin memindahkan dokumen \'{{ addslashes($doc->nama_file) }}\' ke Trash? Data dapat dipulihkan kembali sewaktu-waktu.');" style="margin: 0; padding: 0;">
                                     @csrf
                                     <button type="submit" style="color: #ef4444;">
                                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
@@ -1246,7 +1246,7 @@
             <h3>Edit Dokumen Data</h3>
             <button type="button" class="modal-close-btn" onclick="closeEditModal()">&times;</button>
         </div>
-        <form id="form-edit-batch" method="POST" action="">
+        <form id="form-edit-batch" method="POST" action="" data-sdx-loading data-sdx-loading-title="Menyimpan Perubahan..." data-sdx-loading-desc="Memperbarui metadata dokumen batch.">
             @csrf
             <div style="margin-bottom: 1.2rem;">
                 <label style="display: block; font-weight: 600; color: #475569; margin-bottom: 0.4rem; font-size: 0.85rem;">Nama Dokumen / File</label>
@@ -1564,6 +1564,9 @@
         }
         if (btnCancel) btnCancel.disabled = true;
 
+        closeBulkDeleteDialog();
+        window.SidatexUI?.showLoading('Menghapus Batch Terpilih...', 'Memindahkan dokumen batch yang dipilih ke Trash.');
+
         try {
             const token = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
             const response = await fetch('{{ route('manajemen-data.bulk-delete') }}', {
@@ -1578,7 +1581,6 @@
             });
 
             const data = await response.json().catch(() => ({}));
-            closeBulkDeleteDialog();
 
             if (!response.ok || !data.success) {
                 showBulkNotice(data.message || 'Gagal memindahkan data terpilih ke Trash.', 'error');
@@ -1596,6 +1598,7 @@
             closeBulkDeleteDialog();
             showBulkNotice('Terjadi kesalahan jaringan saat menghapus data terpilih.', 'error');
         } finally {
+            window.SidatexUI?.hideLoading(true);
             if (btnConfirm) {
                 btnConfirm.disabled = false;
                 btnConfirm.textContent = 'Ya, Hapus ke Trash';
@@ -1779,6 +1782,7 @@
         btn.textContent = 'Mengirim...';
 
         const token = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+        window.SidatexUI?.showLoading('Menyimpan Catatan...', 'Mengirim catatan verifikasi batch.');
 
         fetch('/comments', {
             method: 'POST',
@@ -1801,7 +1805,7 @@
             `;
 
             if (!res.success) {
-                alert(res.message || 'Gagal menambahkan catatan.');
+                window.SidatexUI?.toast(res.message || 'Gagal menambahkan catatan.', 'error');
                 return;
             }
 
@@ -1812,7 +1816,10 @@
             console.error(err);
             btn.disabled = false;
             btn.textContent = 'Kirim Catatan';
-            alert('Terjadi kesalahan jaringan saat mengirim catatan.');
+            window.SidatexUI?.toast('Terjadi kesalahan jaringan saat mengirim catatan.', 'error');
+        })
+        .finally(() => {
+            window.SidatexUI?.hideLoading(true);
         });
     }
     @endif

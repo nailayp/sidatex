@@ -341,22 +341,28 @@
         <span class="eyebrow">BPS PROVINSI RIAU</span>
         <h1>Filtering &amp; Penelusuran Data</h1>
         <p>Eksplorasi transaksi ekspor dan impor berdasarkan komoditas, negara mitra, pelabuhan, dan periode waktu.</p>
+        @if(!empty($initialFilters['from_dashboard']))
+            <div id="fromDashboardContextNotice" style="margin: 0.75rem 0 0 1rem; display: inline-flex; align-items: center; gap: 0.45rem; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; border-radius: 999px; padding: 0.28rem 0.85rem; font-size: 0.76rem; font-weight: 700;">
+                <span style="width: 7px; height: 7px; border-radius: 999px; background: #1d4ed8;"></span>
+                <span>Filter awal diterapkan dari Dashboard — perubahan filter di halaman ini hanya berlaku untuk tab ini.</span>
+            </div>
+        @endif
     </section>
 
     <!-- Filter Card -->
     <div class="filter-card">
         <form id="filterForm">
-            <input type="hidden" name="tipe_sumber" id="filterTipeSumber" value="distribusi">
+            <input type="hidden" name="tipe_sumber" id="filterTipeSumber" value="{{ $initialFilters['tipe_sumber'] ?? 'distribusi' }}">
 
             <!-- Header Filter: Switcher Metodologi & Data per Halaman -->
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; padding-bottom: 1rem; border-bottom: 1px solid #f1f5f9; flex-wrap: wrap; gap: 1rem;">
                 <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
                     <span style="font-size: 0.76rem; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: 0.03em;">Metodologi Cakupan:</span>
                     <div class="methodology-pills" id="methodologyPills">
-                        <button type="button" class="methodology-pill-btn active" data-tipe="distribusi" onclick="setFilterTipeSumber('distribusi')">
+                        <button type="button" class="methodology-pill-btn {{ ($initialFilters['tipe_sumber'] ?? 'distribusi') === 'distribusi' ? 'active' : '' }}" data-tipe="distribusi" onclick="setFilterTipeSumber('distribusi')">
                             Distribusi (Pelabuhan Riau)
                         </button>
-                        <button type="button" class="methodology-pill-btn" data-tipe="neraca" onclick="setFilterTipeSumber('neraca')">
+                        <button type="button" class="methodology-pill-btn {{ ($initialFilters['tipe_sumber'] ?? 'distribusi') === 'neraca' ? 'active' : '' }}" data-tipe="neraca" onclick="setFilterTipeSumber('neraca')">
                             Neraca (Asal Barang Riau)
                         </button>
                     </div>
@@ -365,28 +371,43 @@
                 <div style="display: flex; align-items: center; gap: 0.5rem;">
                     <label for="filterPerPage" style="font-size: 0.76rem; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: 0.03em;">Data per Halaman:</label>
                     <select name="per_page" id="filterPerPage" style="height: 36px; padding: 0 0.75rem; border-radius: 8px; border: 1px solid #cbd5e1; font-size: 0.85rem; color: #1e293b; background: #ffffff;">
-                        <option value="10" selected>10 data</option>
-                        <option value="25">25 data</option>
-                        <option value="50">50 data</option>
-                        <option value="100">100 data</option>
+                        @foreach([10, 25, 50, 100] as $pp)
+                            <option value="{{ $pp }}" {{ ($initialFilters['per_page'] ?? 10) === $pp ? 'selected' : '' }}>{{ $pp }} data</option>
+                        @endforeach
                     </select>
                 </div>
             </div>
 
-            <!-- Filter Grid 4x2 Desktop -->
+            <!-- Filter Grid Konsisten dengan Dashboard -->
             <div class="filter-grid-4x2">
-                <!-- Row 1: Tahun, Bulan, Triwulan, Kategori Transaksi -->
+                <div class="form-group">
+                    <label for="filterPeriodeMode">Periode Analisis</label>
+                    <select name="periode_mode" id="filterPeriodeMode">
+                        <option value="bulanan" {{ ($initialFilters['periode_mode'] ?? 'bulanan') === 'bulanan' ? 'selected' : '' }}>Bulanan</option>
+                        <option value="triwulanan" {{ ($initialFilters['periode_mode'] ?? 'bulanan') === 'triwulanan' ? 'selected' : '' }}>Triwulanan</option>
+                        <option value="tahunan" {{ ($initialFilters['periode_mode'] ?? 'bulanan') === 'tahunan' ? 'selected' : '' }}>Tahunan</option>
+                    </select>
+                </div>
+
                 <div class="form-group">
                     <label for="filterTahun">Tahun</label>
-                    <input type="number" name="tahun" id="filterTahun" value="{{ date('Y') }}" min="2000" max="2099">
+                    <select name="tahun" id="filterTahun">
+                        <option value="ALL" {{ ($initialFilters['tahun'] ?? '') === 'ALL' ? 'selected' : '' }}>Semua Tahun</option>
+                        @foreach($availableYears as $yr)
+                            <option value="{{ $yr }}" {{ (string) ($initialFilters['tahun'] ?? '') === (string) $yr ? 'selected' : '' }}>{{ $yr }}</option>
+                        @endforeach
+                    </select>
                 </div>
 
                 <div class="form-group">
                     <label for="filterBulan">Bulan</label>
                     <select name="bulan" id="filterBulan">
-                        <option value="">Semua Bulan (1 - 12)</option>
+                        <option value="">Semua Bulan</option>
+                        @php
+                            $bulanNames = [1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus', 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember'];
+                        @endphp
                         @for($m = 1; $m <= 12; $m++)
-                            <option value="{{ $m }}">Bulan {{ $m }}</option>
+                            <option value="{{ $m }}" {{ (string) ($initialFilters['bulan'] ?? '') === (string) $m ? 'selected' : '' }}>{{ $bulanNames[$m] }}</option>
                         @endfor
                     </select>
                 </div>
@@ -395,29 +416,38 @@
                     <label for="filterTriwulan">Triwulan</label>
                     <select name="triwulan" id="filterTriwulan">
                         <option value="">Semua Triwulan</option>
-                        <option value="1">Triwulan I (Jan - Mar)</option>
-                        <option value="2">Triwulan II (Apr - Jun)</option>
-                        <option value="3">Triwulan III (Jul - Sep)</option>
-                        <option value="4">Triwulan IV (Okt - Des)</option>
+                        <option value="1" {{ (string) ($initialFilters['triwulan'] ?? '') === '1' ? 'selected' : '' }}>Triwulan I (Jan-Mar)</option>
+                        <option value="2" {{ (string) ($initialFilters['triwulan'] ?? '') === '2' ? 'selected' : '' }}>Triwulan II (Apr-Jun)</option>
+                        <option value="3" {{ (string) ($initialFilters['triwulan'] ?? '') === '3' ? 'selected' : '' }}>Triwulan III (Jul-Sep)</option>
+                        <option value="4" {{ (string) ($initialFilters['triwulan'] ?? '') === '4' ? 'selected' : '' }}>Triwulan IV (Okt-Des)</option>
                     </select>
                 </div>
 
                 <div class="form-group">
-                    <label for="filterJenis">Kategori Transaksi</label>
+                    <label for="filterJenis">Jenis Data</label>
                     <select name="jenis_transaksi" id="filterJenis">
-                        <option value="">Semua Kategori</option>
-                        <option value="Ekspor" selected>Ekspor</option>
-                        <option value="Impor">Impor</option>
+                        <option value="" {{ ($initialFilters['jenis_transaksi'] ?? '') === '' ? 'selected' : '' }}>Semua (Ekspor &amp; Impor)</option>
+                        <option value="Ekspor" {{ ($initialFilters['jenis_transaksi'] ?? '') === 'Ekspor' ? 'selected' : '' }}>Ekspor (FOB)</option>
+                        <option value="Impor" {{ ($initialFilters['jenis_transaksi'] ?? '') === 'Impor' ? 'selected' : '' }}>Impor (CIF)</option>
                     </select>
                 </div>
 
-                <!-- Row 2: Kabupaten/Kota, Komoditas HS, Negara Mitra, Pelabuhan -->
                 <div class="form-group">
-                    <label for="filterKabkota">Kabupaten / Kota</label>
+                    <label for="filterMigas">Kategori</label>
+                    <select name="migas" id="filterMigas">
+                        <option value="ALL" {{ ($initialFilters['migas'] ?? 'ALL') === 'ALL' ? 'selected' : '' }}>Semua Kategori</option>
+                        @foreach($migasOptions as $mOpt)
+                            <option value="{{ $mOpt }}" {{ ($initialFilters['migas'] ?? 'ALL') === $mOpt ? 'selected' : '' }}>{{ $mOpt }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="form-group" id="filterItemKabkota" @if($kabkotas->isEmpty()) style="display: none;" @endif>
+                    <label for="filterKabkota">Kabupaten / Kota Riau</label>
                     <select name="kabkota_id" id="filterKabkota">
-                        <option value="ALL">Semua Kabupaten / Kota</option>
+                        <option value="ALL">Semua Wilayah</option>
                         @foreach($kabkotas as $kab)
-                            <option value="{{ $kab->kabkota_id }}">{{ $kab->nama_kabkota }}</option>
+                            <option value="{{ $kab->kabkota_id }}" {{ (string) ($initialFilters['kabkota_id'] ?? 'ALL') === (string) $kab->kabkota_id ? 'selected' : '' }}>{{ $kab->nama_kabkota }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -425,9 +455,9 @@
                 <div class="form-group">
                     <label for="filterHs2">Komoditas (Golongan HS)</label>
                     <select name="hs2" id="filterHs2">
-                        <option value="ALL">Semua Golongan HS</option>
+                        <option value="ALL">Semua Komoditas</option>
                         @foreach($hs_codes as $h)
-                            <option value="{{ $h->hs2 }}">HS {{ $h->hs2 }} - {{ \Illuminate\Support\Str::limit($h->hs2_desc, 28) }}</option>
+                            <option value="{{ $h->hs2 }}" {{ (string) ($initialFilters['hs2'] ?? 'ALL') === (string) $h->hs2 ? 'selected' : '' }}>HS {{ $h->hs2 }} &mdash; {{ \Illuminate\Support\Str::limit($h->hs2_desc, 26) }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -437,17 +467,17 @@
                     <select name="negara_id" id="filterNegara">
                         <option value="ALL">Semua Negara</option>
                         @foreach($negaras as $neg)
-                            <option value="{{ $neg->negara_id }}">{{ $neg->kode_negara }} - {{ $neg->nama_negara }}</option>
+                            <option value="{{ $neg->negara_id }}" {{ (string) ($initialFilters['negara_id'] ?? 'ALL') === (string) $neg->negara_id ? 'selected' : '' }}>{{ $neg->kode_negara }} - {{ $neg->nama_negara }}</option>
                         @endforeach
                     </select>
                 </div>
 
                 <div class="form-group">
-                    <label for="filterPelabuhan">Pelabuhan Muat / Bongkar</label>
+                    <label for="filterPelabuhan">Pelabuhan</label>
                     <select name="pelabuhan_id" id="filterPelabuhan">
                         <option value="ALL">Semua Pelabuhan</option>
                         @foreach($pelabahans as $pel)
-                            <option value="{{ $pel->pelabuhan_id }}">{{ $pel->nama_pelabuhan }}</option>
+                            <option value="{{ $pel->pelabuhan_id }}" {{ (string) ($initialFilters['pelabuhan_id'] ?? 'ALL') === (string) $pel->pelabuhan_id ? 'selected' : '' }}>{{ $pel->nama_pelabuhan }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -588,10 +618,170 @@
 document.addEventListener('DOMContentLoaded', function () {
     const form = document.getElementById('filterForm');
     const filteringTable = document.getElementById('filteringDataTable');
+    const filterOptionsBySource = @json($filterOptionsBySource ?? []);
+    const defaultTahun = @json((string) ($availableYears[0] ?? date('Y')));
+    const initialFilters = @json($initialFilters ?? []);
     let currentPage = 1;
     let currentTransactions = [];
     let currentSortBy = 'periode';
     let currentSortDir = 'desc';
+
+    function populateSelectOptions(selectEl, defaultLabel, defaultValue, items, valueKey, labelBuilder, currentVal) {
+        if (!selectEl) return;
+        const prev = currentVal !== undefined ? String(currentVal) : String(selectEl.value || defaultValue);
+        selectEl.innerHTML = '';
+        const optDef = document.createElement('option');
+        optDef.value = defaultValue;
+        optDef.textContent = defaultLabel;
+        selectEl.appendChild(optDef);
+
+        let matched = false;
+        (items || []).forEach(row => {
+            const val = String(row[valueKey] ?? '');
+            if (!val) return;
+            const opt = document.createElement('option');
+            opt.value = val;
+            opt.textContent = labelBuilder(row);
+            if (val === prev) {
+                opt.selected = true;
+                matched = true;
+            }
+            selectEl.appendChild(opt);
+        });
+        selectEl.value = matched ? prev : defaultValue;
+    }
+
+    function syncSourceFilterOptions(tipe, preserveSelections = true) {
+        const opts = filterOptionsBySource[tipe] || null;
+        if (!opts) return;
+
+        const yearEl = document.getElementById('filterTahun');
+        if (yearEl && Array.isArray(opts.years) && opts.years.length > 0) {
+            const curYear = preserveSelections ? yearEl.value : defaultTahun;
+            yearEl.innerHTML = '';
+            const allOpt = document.createElement('option');
+            allOpt.value = 'ALL';
+            allOpt.textContent = 'Semua Tahun';
+            yearEl.appendChild(allOpt);
+            let foundYear = (curYear === 'ALL');
+            opts.years.forEach(y => {
+                const o = document.createElement('option');
+                o.value = String(y);
+                o.textContent = String(y);
+                if (String(y) === String(curYear)) foundYear = true;
+                yearEl.appendChild(o);
+            });
+            yearEl.value = foundYear ? String(curYear) : String(opts.years[0]);
+        }
+
+        const migasEl = document.getElementById('filterMigas');
+        if (migasEl && Array.isArray(opts.migas_options)) {
+            const curMigas = preserveSelections ? migasEl.value : 'ALL';
+            migasEl.innerHTML = '';
+            const mAll = document.createElement('option');
+            mAll.value = 'ALL';
+            mAll.textContent = 'Semua Kategori';
+            migasEl.appendChild(mAll);
+            let foundM = false;
+            opts.migas_options.forEach(m => {
+                const o = document.createElement('option');
+                o.value = m;
+                o.textContent = m;
+                if (m === curMigas) foundM = true;
+                migasEl.appendChild(o);
+            });
+            migasEl.value = foundM ? curMigas : 'ALL';
+        }
+
+        const kabWrap = document.getElementById('filterItemKabkota');
+        const kabEl = document.getElementById('filterKabkota');
+        const activeJenis = document.getElementById('filterJenis')?.value || 'ALL';
+        const kabSource = (opts.kabkotas_by_jenis && (activeJenis === 'Ekspor' || activeJenis === 'Impor'))
+            ? opts.kabkotas_by_jenis[activeJenis]
+            : opts.kabkotas;
+        const kabList = Array.isArray(kabSource) ? kabSource : [];
+        if (kabWrap && kabEl) {
+            if (kabList.length === 0) {
+                kabWrap.style.display = 'none';
+                kabEl.value = 'ALL';
+                kabEl.disabled = true;
+            } else {
+                kabWrap.style.display = '';
+                kabEl.disabled = false;
+                populateSelectOptions(
+                    kabEl,
+                    'Semua Wilayah',
+                    'ALL',
+                    kabList,
+                    'kabkota_id',
+                    (r) => r.nama_kabkota,
+                    preserveSelections ? undefined : 'ALL'
+                );
+            }
+        }
+
+        populateSelectOptions(
+            document.getElementById('filterHs2'),
+            'Semua Komoditas',
+            'ALL',
+            opts.komoditis || [],
+            'hs2',
+            (r) => {
+                const desc = String(r.hs2_desc || '');
+                const shortDesc = desc.length > 26 ? desc.slice(0, 24) + '...' : desc;
+                return `HS ${r.hs2} — ${shortDesc}`;
+            },
+            preserveSelections ? undefined : 'ALL'
+        );
+
+        populateSelectOptions(
+            document.getElementById('filterNegara'),
+            'Semua Negara',
+            'ALL',
+            opts.negaras || [],
+            'negara_id',
+            (r) => `${r.kode_negara ? r.kode_negara + ' - ' : ''}${r.nama_negara}`,
+            preserveSelections ? undefined : 'ALL'
+        );
+
+        populateSelectOptions(
+            document.getElementById('filterPelabuhan'),
+            'Semua Pelabuhan',
+            'ALL',
+            opts.pelabuhans || [],
+            'pelabuhan_id',
+            (r) => r.nama_pelabuhan,
+            preserveSelections ? undefined : 'ALL'
+        );
+    }
+
+    function syncPeriodeModeControls() {
+        const modeEl = document.getElementById('filterPeriodeMode');
+        const bulanEl = document.getElementById('filterBulan');
+        const twEl = document.getElementById('filterTriwulan');
+        if (!modeEl) return;
+
+        const mode = modeEl.value || 'bulanan';
+        if (mode === 'triwulanan') {
+            if (bulanEl) {
+                bulanEl.value = '';
+                bulanEl.disabled = true;
+            }
+            if (twEl) twEl.disabled = false;
+        } else if (mode === 'tahunan') {
+            if (bulanEl) {
+                bulanEl.value = '';
+                bulanEl.disabled = true;
+            }
+            if (twEl) {
+                twEl.value = '';
+                twEl.disabled = true;
+            }
+        } else {
+            if (bulanEl) bulanEl.disabled = false;
+            if (twEl) twEl.disabled = false;
+        }
+    }
 
     function syncFilteringSortHeaders() {
         if (!filteringTable) return;
@@ -673,15 +863,20 @@ document.addEventListener('DOMContentLoaded', function () {
             <tr><td colspan="11" style="text-align: center; padding: 2rem; color: #64748b;">Memuat data transaksi dari database...</td></tr>
         `;
 
+        window.SidatexUI?.showLoading(
+            'Memuat Data Transaksi...',
+            'Menjalankan query data transaksi sesuai parameter filter aktif.'
+        );
+
         fetch(`{{ route('filtering-data.query') }}?${params.toString()}`)
-            .then(res => res.json())
-            .then(res => {
-                if (!res.success) {
-                    if (window.SidatexUI?.toast) {
-                        window.SidatexUI.toast('Gagal mengambil data: ' + (res.message || 'Terjadi kesalahan query.'), 'error');
-                    }
-                    return;
+            .then(async res => {
+                const payload = await res.json().catch(() => null);
+                if (!res.ok || !payload || !payload.success) {
+                    throw new Error((payload && payload.message) ? payload.message : `Gagal mengambil data (HTTP ${res.status}).`);
                 }
+                return payload;
+            })
+            .then(res => {
 
                 // Update Ringkasan
                 document.getElementById('summaryText').textContent = `Ditemukan ${res.summary.total_rows.toLocaleString('id-ID')} transaksi (${res.summary.tipe_sumber === 'neraca' ? 'Metodologi Neraca' : 'Metodologi Distribusi'})`;
@@ -740,7 +935,12 @@ document.addEventListener('DOMContentLoaded', function () {
             })
             .catch(err => {
                 console.error(err);
-                document.getElementById('tableBody').innerHTML = `<tr><td colspan="11" style="text-align: center; color: red; padding: 2rem;">Terjadi kesalahan saat memuat data.</td></tr>`;
+                const msg = err && err.message ? err.message : 'Terjadi kesalahan saat memuat data.';
+                document.getElementById('tableBody').innerHTML = `<tr><td colspan="11" style="text-align: center; color: #dc2626; padding: 2rem;">${escapeHtml(msg)}</td></tr>`;
+                window.SidatexUI?.toast(msg, 'error');
+            })
+            .finally(() => {
+                window.SidatexUI?.hideLoading(true);
             });
     }
 
@@ -827,6 +1027,7 @@ document.addEventListener('DOMContentLoaded', function () {
         document.querySelectorAll('.methodology-pill-btn').forEach(btn => {
             btn.classList.toggle('active', btn.getAttribute('data-tipe') === tipe);
         });
+        syncSourceFilterOptions(tipe, true);
         loadData(1);
     };
 
@@ -836,15 +1037,20 @@ document.addEventListener('DOMContentLoaded', function () {
         document.querySelectorAll('.methodology-pill-btn').forEach(btn => {
             btn.classList.toggle('active', btn.getAttribute('data-tipe') === 'distribusi');
         });
-        document.getElementById('filterTahun').value = '{{ date("Y") }}';
+        document.getElementById('filterJenis').value = 'Ekspor';
+        syncSourceFilterOptions('distribusi', false);
+        const modeEl = document.getElementById('filterPeriodeMode');
+        if (modeEl) modeEl.value = 'bulanan';
+        document.getElementById('filterTahun').value = defaultTahun;
         document.getElementById('filterBulan').value = '';
         document.getElementById('filterTriwulan').value = '';
-        document.getElementById('filterJenis').value = 'Ekspor';
+        document.getElementById('filterMigas').value = 'ALL';
         document.getElementById('filterKabkota').value = 'ALL';
         document.getElementById('filterHs2').value = 'ALL';
         document.getElementById('filterNegara').value = 'ALL';
         document.getElementById('filterPelabuhan').value = 'ALL';
         document.getElementById('filterPerPage').value = '10';
+        syncPeriodeModeControls();
         currentSortBy = 'periode';
         currentSortDir = 'desc';
         syncFilteringSortHeaders();
@@ -856,11 +1062,23 @@ document.addEventListener('DOMContentLoaded', function () {
         loadData(1);
     });
 
+    document.getElementById('filterPeriodeMode')?.addEventListener('change', function () {
+        syncPeriodeModeControls();
+    });
+
+    document.getElementById('filterJenis')?.addEventListener('change', function () {
+        const currentTipe = document.getElementById('filterTipeSumber')?.value || 'distribusi';
+        syncSourceFilterOptions(currentTipe, true);
+    });
+
     document.getElementById('filterPerPage').addEventListener('change', function() {
         loadData(1);
     });
 
-    // Auto load data pertama kali
+    // Terapkan filter awal tervalidasi (termasuk parameter query string dari Dashboard)
+    syncSourceFilterOptions(initialFilters.tipe_sumber || 'distribusi', true);
+    syncPeriodeModeControls();
+    syncFilteringSortHeaders();
     loadData(1);
 });
 </script>

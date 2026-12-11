@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1540" height="980" viewBox="0 0 1540 980" style="background:#FFFFFF;font-family:Helvetica,Arial,sans-serif;">
+<rect x="0" y="0" width="1540" height="980" fill="#FFFFFF"/>
+<text x="770" y="40" text-anchor="middle" font-size="20" font-weight="bold" fill="#000000">USE CASE DIAGRAM SIDATEX</text>
+<text x="770" y="64" text-anchor="middle" font-size="13" fill="#000000">Sistem Informasi Data Ekspor-Impor — Badan Pusat Statistik Provinsi Riau</text>
+<rect x="340" y="98" width="860" height="820" fill="#FFFFFF" stroke="#000000" stroke-width="1.8"/>
+<text x="770" y="122" text-anchor="middle" font-size="13" font-weight="bold" fill="#000000">SISTEM INFORMASI DATA EKSPOR-IMPOR (SIDATEX) — BPS PROVINSI RIAU</text>
+<rect x="375" y="144" width="790" height="106" fill="none" stroke="#000000" stroke-width="1.1" stroke-dasharray="6,4"/>
+<text x="387" y="163" font-size="11.5" font-weight="bold" fill="#000000">1. Autentikasi</text>
+<rect x="375" y="266" width="790" height="296" fill="none" stroke="#000000" stroke-width="1.1" stroke-dasharray="6,4"/>
+<text x="387" y="285" font-size="11.5" font-weight="bold" fill="#000000">2. Pengelolaan Data (Eksklusif Super Admin)</text>
+<rect x="375" y="578" width="790" height="318" fill="none" stroke="#000000" stroke-width="1.1" stroke-dasharray="6,4"/>
+<text x="387" y="597" font-size="11.5" font-weight="bold" fill="#000000">3. Akses Informasi, Telaah &amp; Diseminasi Ekspor</text>
+<polyline points="185,500 290,500 290,205 545,205" fill="none" stroke="#000000" stroke-width="1.3"/>
+<polyline points="290,328 545,328" fill="none" stroke="#000000" stroke-width="1.3"/>
+<polyline points="290,392 545,392" fill="none" stroke="#000000" stroke-width="1.3"/>
+<polyline points="290,456 545,456" fill="none" stroke="#000000" stroke-width="1.3"/>
+<polyline points="290,520 545,520" fill="none" stroke="#000000" stroke-width="1.3"/>
+<polyline points="290,641 545,641" fill="none" stroke="#000000" stroke-width="1.3"/>
+<polyline points="290,707 545,707" fill="none" stroke="#000000" stroke-width="1.3"/>
+<polyline points="290,773 545,773" fill="none" stroke="#000000" stroke-width="1.3"/>
+<polyline points="290,500 290,843 545,843" fill="none" stroke="#000000" stroke-width="1.3"/>
+<polyline points="1310,405 1225,405 1225,214 995,214" fill="none" stroke="#000000" stroke-width="1.3"/>
+<polyline points="1225,405 1225,632 995,632" fill="none" stroke="#000000" stroke-width="1.3"/>
+<polyline points="1225,698 995,698" fill="none" stroke="#000000" stroke-width="1.3"/>
+<polyline points="1225,632 1225,764 995,764" fill="none" stroke="#000000" stroke-width="1.3"/>
+<polyline points="1390,725 1465,725 1465,196 995,196" fill="none" stroke="#000000" stroke-width="1.3"/>
+<path d="M 1310,725 L 1260,725 L 1260,650 L 1231,650 A 6,6 0 0,0 1219,650 L 995,650" fill="none" stroke="#000000" stroke-width="1.3"/>
+<path d="M 1260,716 L 1231,716 A 6,6 0 0,0 1219,716 L 995,716" fill="none" stroke="#000000" stroke-width="1.3"/>
+<polyline points="1260,782 995,782" fill="none" stroke="#000000" stroke-width="1.3"/>
+<polyline points="1260,725 1260,843 995,843" fill="none" stroke="#000000" stroke-width="1.3"/>
+<ellipse cx="770" cy="205" rx="225" ry="27" fill="#FFFFFF" stroke="#000000" stroke-width="1.4"/>
+<text x="770" y="209" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#000000">UC-01: Login &amp; Logout Sistem</text>
+<ellipse cx="770" cy="328" rx="225" ry="26" fill="#FFFFFF" stroke="#000000" stroke-width="1.4"/>
+<text x="770" y="332" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#000000">UC-02: Upload &amp; Pratinjau DBF / Excel</text>
+<ellipse cx="770" cy="392" rx="225" ry="26" fill="#FFFFFF" stroke="#000000" stroke-width="1.4"/>
+<text x="770" y="396" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#000000">UC-03: Kelola Batch &amp; Alih Status (PRIVATE / RILIS)</text>
+<ellipse cx="770" cy="456" rx="225" ry="26" fill="#FFFFFF" stroke="#000000" stroke-width="1.4"/>
+<text x="770" y="460" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#000000">UC-04: Soft Delete &amp; Kelola Trash Data</text>
+<ellipse cx="770" cy="520" rx="225" ry="26" fill="#FFFFFF" stroke="#000000" stroke-width="1.4"/>
+<text x="770" y="524" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#000000">UC-05: Lihat Log Aktivitas Audit Trail</text>
+<ellipse cx="770" cy="641" rx="225" ry="27" fill="#FFFFFF" stroke="#000000" stroke-width="1.4"/>
+<text x="770" y="645" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#000000">UC-06: Lihat Single Dashboard Statistik 4-Tab (Distribusi / Neraca)</text>
+<ellipse cx="770" cy="707" rx="225" ry="27" fill="#FFFFFF" stroke="#000000" stroke-width="1.4"/>
+<text x="770" y="711" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#000000">UC-07: Filtering Data Mikro &amp; Analisis Perdagangan</text>
+<ellipse cx="770" cy="773" rx="225" ry="27" fill="#FFFFFF" stroke="#000000" stroke-width="1.4"/>
+<text x="770" y="777" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#000000">UC-08: Ekspor Grafik PDF &amp; Tabel Excel</text>
+<ellipse cx="770" cy="843" rx="225" ry="27" fill="#FFFFFF" stroke="#000000" stroke-width="1.4"/>
+<text x="770" y="847" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#000000">UC-09: Kelola Catatan / Komentar Verifikasi Batch</text>
+<circle cx="145" cy="473" r="14" fill="#FFFFFF" stroke="#000000" stroke-width="1.6"/>
+<line x1="145" y1="487" x2="145" y2="521" stroke="#000000" stroke-width="1.6"/>
+<line x1="121" y1="501" x2="169" y2="501" stroke="#000000" stroke-width="1.6"/>
+<line x1="145" y1="521" x2="125" y2="550" stroke="#000000" stroke-width="1.6"/>
+<line x1="145" y1="521" x2="165" y2="550" stroke="#000000" stroke-width="1.6"/>
+<text x="145" y="568" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#000000">Super Admin</text>
+<text x="145" y="583" text-anchor="middle" font-size="11.5" font-weight="normal" fill="#000000">(Role 1)</text>
+<circle cx="1350" cy="378" r="14" fill="#FFFFFF" stroke="#000000" stroke-width="1.6"/>
+<line x1="1350" y1="392" x2="1350" y2="426" stroke="#000000" stroke-width="1.6"/>
+<line x1="1326" y1="406" x2="1374" y2="406" stroke="#000000" stroke-width="1.6"/>
+<line x1="1350" y1="426" x2="1330" y2="455" stroke="#000000" stroke-width="1.6"/>
+<line x1="1350" y1="426" x2="1370" y2="455" stroke="#000000" stroke-width="1.6"/>
+<text x="1350" y="473" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#000000">Pegawai BPS</text>
+<text x="1350" y="488" text-anchor="middle" font-size="11.5" font-weight="normal" fill="#000000">(Role 2)</text>
+<text x="1350" y="503" text-anchor="middle" font-size="10.5" font-weight="normal" fill="#000000">[Hanya Data RILIS]</text>
+<circle cx="1350" cy="698" r="14" fill="#FFFFFF" stroke="#000000" stroke-width="1.6"/>
+<line x1="1350" y1="712" x2="1350" y2="746" stroke="#000000" stroke-width="1.6"/>
+<line x1="1326" y1="726" x2="1374" y2="726" stroke="#000000" stroke-width="1.6"/>
+<line x1="1350" y1="746" x2="1330" y2="775" stroke="#000000" stroke-width="1.6"/>
+<line x1="1350" y1="746" x2="1370" y2="775" stroke="#000000" stroke-width="1.6"/>
+<text x="1350" y="793" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#000000">Viewer Eksekutif</text>
+<text x="1350" y="808" text-anchor="middle" font-size="11.5" font-weight="normal" fill="#000000">(Role 3)</text>
+<text x="1350" y="823" text-anchor="middle" font-size="10.5" font-weight="normal" fill="#000000">[RILIS &amp; PRIVATE]</text>
+<rect x="340" y="928" width="860" height="38" fill="#FFFFFF" stroke="#000000" stroke-width="1.0"/>
+<text x="770" y="944" text-anchor="middle" font-size="10.2" fill="#000000">RBAC Server-Side: Pegawai BPS hanya mengakses data RILIS (ditolak HTTP 403 pada Upload, Mutasi, Trash, Log, Komentar).</text>
+<text x="770" y="959" text-anchor="middle" font-size="10.2" fill="#000000">Viewer Eksekutif menelaah data RILIS &amp; PRIVATE serta Komentar, namun ditolak pada Upload, Mutasi Batch, Trash, dan Log Aktivitas.</text>
+</svg>

@@ -516,8 +516,8 @@
                     <img src="{{ asset('images/bps.png') }}" alt="">
                 </div>
                 <span class="login-kicker">Portal Internal Statistik</span>
-                <h1 id="loginHeading">Masuk ke SIDATEX</h1>
-                <p>Akses sistem pengelolaan &amp; analisis data ekspor-impor BPS Provinsi Riau.</p>
+                <h1 id="loginHeading">Selamat Datang di SIDATEX</h1>
+                <p>Sistem Informasi Data Ekspor-Impor BPS Provinsi Riau</p>
             </div>
 
             @if ($errors->any())
@@ -664,8 +664,21 @@
                     submitBtn.disabled = true;
                     submitBtn.classList.add('is-loading');
                     if (submitText) submitText.textContent = 'Memverifikasi...';
+                    window.SidatexUI?.showLoading(
+                        'Memverifikasi Akun SIDATEX...',
+                        'Sedang memeriksa kredensial dan menyiapkan sesi kerja Anda.'
+                    );
                 });
             }
+
+            window.addEventListener('pageshow', function () {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.classList.remove('is-loading');
+                }
+                if (submitText) submitText.textContent = 'Masuk ke Dashboard';
+                window.SidatexUI?.hideLoading(true);
+            });
         })();
     </script>
 </body>

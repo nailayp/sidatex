@@ -22,39 +22,11 @@ class ImportDistributionDbfParser implements DbfParserInterface
     }
 
     /**
-     * Mengekstrak metadata kolom dinamis volume & nilai dari daftar field tanpa rekursi.
+     * Mengekstrak metadata kolom dinamis volume & nilai serta periode aktual dari header DBF atau nama berkas.
      */
-    protected function detectDynamicColumns(array $fields): array
+    protected function detectDynamicColumns(array $fields, ?string $originalFilename = null): array
     {
-        $volCol = null;
-        $valCol = null;
-        $bulan = null;
-        $tahun = null;
-
-        foreach ($fields as $f) {
-            if (preg_match('/^B(\d{2})(\d{2})$/i', $f, $matches)) {
-                $volCol = $f;
-                $bulan = (int)$matches[1];
-                $tahun = 2000 + (int)$matches[2];
-            } elseif (preg_match('/^N(\d{2})(\d{2})$/i', $f, $matches)) {
-                $valCol = $f;
-                if (!$bulan) {
-                    $bulan = (int)$matches[1];
-                    $tahun = 2000 + (int)$matches[2];
-                }
-            }
-        }
-
-        if (!$volCol || !$valCol) {
-            throw new Exception("Kolom dinamis volume (BMMYY) atau nilai (NMMYY) tidak ditemukan pada berkas Impor Distribusi.");
-        }
-
-        return [
-            'vol_col' => $volCol,
-            'val_col' => $valCol,
-            'bulan' => $bulan,
-            'tahun' => $tahun,
-        ];
+        return DbfReaderService::resolveImportDynamicColumns($fields, $originalFilename, 'Impor Distribusi');
     }
 
     /**
@@ -75,7 +47,8 @@ class ImportDistributionDbfParser implements DbfParserInterface
             throw new Exception("Struktur berkas Impor Distribusi tidak valid. Kolom dasar tidak ditemukan: " . implode(', ', $missing));
         }
 
-        $dyn = $this->detectDynamicColumns($fields);
+        $effectiveFilename = ($originalFilename !== null && trim($originalFilename) !== '') ? $originalFilename : basename($filePath);
+        $dyn = $this->detectDynamicColumns($fields, $effectiveFilename);
 
         // Ambil sampel awal secara langsung tanpa memanggil inspect kembali
         $sampleRows = [];
@@ -104,7 +77,8 @@ class ImportDistributionDbfParser implements DbfParserInterface
     {
         $meta = $this->dbfReader->getHeader($filePath);
         $fields = array_keys($meta['fields']);
-        $dyn = $this->detectDynamicColumns($fields);
+        $effectiveFilename = ($originalFilename !== null && trim($originalFilename) !== '') ? $originalFilename : basename($filePath);
+        $dyn = $this->detectDynamicColumns($fields, $effectiveFilename);
 
         return $this->parseRecords($filePath, $dyn['vol_col'], $dyn['val_col'], $dyn['tahun'], $dyn['bulan'], $limit, $offset);
     }

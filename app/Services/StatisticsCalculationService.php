@@ -233,30 +233,39 @@ class StatisticsCalculationService
 
         // Default seluruh pertumbuhan adalah null (unavailable / '—') bila tidak dapat dihitung valid
         $mtom = null;
+        $mtomVolume = null;
         $qtoq = null;
+        $qtoqVolume = null;
         $yony = null;
         $yonyVolume = null;
         $ctoc = null;
+        $ctocVolume = null;
+        $hasPrevM = false;
+        $valPrevM = '0.000000';
+        $volPrevM = '0.000000';
 
         if ($hasData) {
             $valLatest = $nilaiBulanCurrent[$latestMonth];
             $beratLatest = $beratBulanCurrent[$latestMonth];
 
-            // 4. M-to-M: Bulan $latestMonth vs bulan tepat sebelumnya ($latestMonth - 1, wrap Jan -> Des Y-1)
+            // 4. M-to-M (Nilai & Volume): Bulan $latestMonth vs bulan tepat sebelumnya ($latestMonth - 1, wrap Jan -> Des Y-1)
             $prevMonth = ($latestMonth === 1) ? 12 : ($latestMonth - 1);
             $hasPrevM = ($latestMonth === 1) ? $hasMonthPrev[12] : $hasMonthCurrent[$prevMonth];
             $valPrevM = ($latestMonth === 1) ? $nilaiBulanPrev[12] : $nilaiBulanCurrent[$prevMonth];
+            $volPrevM = ($latestMonth === 1) ? $beratBulanPrev[12] : $beratBulanCurrent[$prevMonth];
             if ($hasPrevM) {
                 $mtom = $this->calcBpsGrowth($valLatest, $valPrevM);
+                $mtomVolume = $this->calcBpsGrowth($beratLatest, $volPrevM);
             }
 
-            // 5. Q-to-Q (Kebijakan B): Wajib kelengkapan 3 bulan penuh pada KEDUA triwulan
+            // 5. Q-to-Q Nilai & Volume (Kebijakan B): Wajib kelengkapan 3 bulan penuh pada KEDUA triwulan
             // ($currentQuarter vs $prevQuarter), termasuk menolak celah bulan internal; tanpa fallback.
             $currentQuarter = (int) ceil($latestMonth / 3);
             $currQStart = ($currentQuarter - 1) * 3 + 1;
             $currQEnd = $currentQuarter * 3;
             $currQComplete = true;
             $qCurrentSum = '0.000000';
+            $qCurrentVolSum = '0.000000';
 
             for ($m = $currQStart; $m <= $currQEnd; $m++) {
                 if (!$hasMonthCurrent[$m]) {
@@ -264,6 +273,7 @@ class StatisticsCalculationService
                     break;
                 }
                 $qCurrentSum = bcadd($qCurrentSum, $nilaiBulanCurrent[$m], 6);
+                $qCurrentVolSum = bcadd($qCurrentVolSum, $beratBulanCurrent[$m], 6);
             }
 
             $prevQuarter = ($currentQuarter === 1) ? 4 : ($currentQuarter - 1);
@@ -271,19 +281,23 @@ class StatisticsCalculationService
             $prevQEnd = $prevQuarter * 3;
             $prevQComplete = true;
             $qPrevSum = '0.000000';
+            $qPrevVolSum = '0.000000';
 
             for ($m = $prevQStart; $m <= $prevQEnd; $m++) {
                 $hasM = ($currentQuarter === 1) ? $hasMonthPrev[$m] : $hasMonthCurrent[$m];
                 $valM = ($currentQuarter === 1) ? $nilaiBulanPrev[$m] : $nilaiBulanCurrent[$m];
+                $volM = ($currentQuarter === 1) ? $beratBulanPrev[$m] : $beratBulanCurrent[$m];
                 if (!$hasM) {
                     $prevQComplete = false;
                     break;
                 }
                 $qPrevSum = bcadd($qPrevSum, $valM, 6);
+                $qPrevVolSum = bcadd($qPrevVolSum, $volM, 6);
             }
 
             if ($currQComplete && $prevQComplete) {
                 $qtoq = $this->calcBpsGrowth($qCurrentSum, $qPrevSum);
+                $qtoqVolume = $this->calcBpsGrowth($qCurrentVolSum, $qPrevVolSum);
             }
 
             // 6. Y-on-Y (Nilai FOB/CIF & Volume Netto): Bulan $latestMonth tahun ini vs bulan sama tahun lalu
@@ -292,21 +306,26 @@ class StatisticsCalculationService
                 $yonyVolume = $this->calcBpsGrowth($beratLatest, $beratBulanPrev[$latestMonth]);
             }
 
-            // 7. C-to-C: Kumulatif Jan–$latestMonth tahun ini vs Jan–$latestMonth tahun lalu
+            // 7. C-to-C (Nilai & Volume): Kumulatif Jan–$latestMonth tahun ini vs Jan–$latestMonth tahun lalu
             $cumCurrent = '0.000000';
             $cumPrev = '0.000000';
+            $cumVolCurrent = '0.000000';
+            $cumVolPrev = '0.000000';
             $hasAnyPrevCum = false;
 
             for ($m = 1; $m <= $latestMonth; $m++) {
                 $cumCurrent = bcadd($cumCurrent, $nilaiBulanCurrent[$m], 6);
+                $cumVolCurrent = bcadd($cumVolCurrent, $beratBulanCurrent[$m], 6);
                 if ($hasMonthPrev[$m]) {
                     $cumPrev = bcadd($cumPrev, $nilaiBulanPrev[$m], 6);
+                    $cumVolPrev = bcadd($cumVolPrev, $beratBulanPrev[$m], 6);
                     $hasAnyPrevCum = true;
                 }
             }
 
             if ($hasAnyPrevCum) {
                 $ctoc = $this->calcBpsGrowth($cumCurrent, $cumPrev);
+                $ctocVolume = $this->calcBpsGrowth($cumVolCurrent, $cumVolPrev);
             }
         }
 
@@ -352,15 +371,248 @@ class StatisticsCalculationService
             'total_netto' => $totalNetto,
             'total_netto_ribu_ton' => round((float) bcdiv($totalNettoStr, '1000000', 8), 2),
             'mtom' => $mtom,
+            'mtom_volume' => $mtomVolume,
             'qtoq' => $qtoq,
+            'qtoq_volume' => $qtoqVolume,
             'yony' => $yony,
             'yony_volume' => $yonyVolume,
             'volume_unit' => 'kg',
+            'latest_month_nilai' => $hasData ? (float) $nilaiBulanCurrent[$latestMonth] : null,
+            'prev_month_nilai' => ($hasData && $hasPrevM) ? (float) $valPrevM : null,
+            'prev_year_month_nilai' => ($hasData && $hasMonthPrev[$latestMonth]) ? (float) $nilaiBulanPrev[$latestMonth] : null,
             'latest_month_volume' => $hasData ? (float) $beratBulanCurrent[$latestMonth] : 0.0,
+            'prev_month_volume' => ($hasData && $hasPrevM) ? (float) $volPrevM : null,
             'prev_year_month_volume' => $hasData ? (float) $beratBulanPrev[$latestMonth] : 0.0,
             'ctoc' => $ctoc,
+            'ctoc_volume' => $ctocVolume,
             'quarterly_yoy' => $quarterlyYoy,
             'monthly_trend' => $monthlyTrend,
+        ];
+    }
+
+    /**
+     * Mengambil daftar opsi filter aktual yang benar-benar didukung oleh data transaksi/mart
+     * per metodologi (Distribusi vs Neraca) dan hak visibilitas pengguna.
+     *
+     * @param array<int, string> $allowedStatuses
+     * @return array<string, mixed>
+     */
+    public function getAvailableFilterOptions(array $allowedStatuses): array
+    {
+        $statuses = $this->sanitizeAllowedStatuses($allowedStatuses);
+        $dist = $this->buildSourceFilterOptions($statuses, 'distribusi');
+        $neraca = $this->buildSourceFilterOptions($statuses, 'neraca');
+
+        $years = array_values(array_unique(array_merge($dist['years'], $neraca['years'])));
+        rsort($years);
+        if (empty($years)) {
+            $years = [2026, 2025, 2024, 2023];
+        }
+
+        $mergeMasters = function (array $a, array $b, string $idField, string $sortField) {
+            $map = [];
+            foreach (array_merge($a, $b) as $row) {
+                $key = (string) ($row->{$idField} ?? '');
+                if ($key !== '' && !isset($map[$key])) {
+                    $map[$key] = $row;
+                }
+            }
+            $vals = array_values($map);
+            usort($vals, fn ($x, $y) => strcmp((string) ($x->{$sortField} ?? ''), (string) ($y->{$sortField} ?? '')));
+            return collect($vals);
+        };
+
+        $migasCombined = array_values(array_unique(array_merge($dist['migas_options'], $neraca['migas_options'])));
+
+        return [
+            'years' => $years,
+            'komoditis' => $mergeMasters($dist['komoditis']->all(), $neraca['komoditis']->all(), 'hs2', 'hs2'),
+            'kabkotas' => $mergeMasters($dist['kabkotas']->all(), $neraca['kabkotas']->all(), 'kabkota_id', 'nama_kabkota'),
+            'negaras' => $mergeMasters($dist['negaras']->all(), $neraca['negaras']->all(), 'negara_id', 'nama_negara'),
+            'pelabuhans' => $mergeMasters($dist['pelabuhans']->all(), $neraca['pelabuhans']->all(), 'pelabuhan_id', 'nama_pelabuhan'),
+            'migas_options' => $migasCombined,
+            'by_source' => [
+                'distribusi' => $this->serializeSourceFilterOptions($dist),
+                'neraca' => $this->serializeSourceFilterOptions($neraca),
+            ],
+        ];
+    }
+
+    /**
+     * @param array<int, string> $statuses
+     * @return array<string, mixed>
+     */
+    private function buildSourceFilterOptions(array $statuses, string $source): array
+    {
+        $txTable = ($source === 'neraca') ? 'neraca_transactions' : 'distribusi_transactions';
+
+        $baseTx = fn () => DB::table("{$txTable} as t")
+            ->join('data_batches as b', 't.batch_id', '=', 'b.batch_id')
+            ->whereIn('b.status', $statuses)
+            ->where('t.tipe_sumber', $source)
+            ->where('b.tipe_sumber', $source)
+            ->whereNotIn('t.batch_id', function ($sub) {
+                $sub->select('batch_id')->from('trash')->whereNull('restored_at');
+            });
+
+        $baseMts = function () use ($statuses, $source) {
+            $q = DB::table('monthly_trade_summaries as mts')
+                ->where('mts.tipe_sumber', $source);
+            return $this->applyMonthlySummaryVisibility($q, $statuses, 'mts');
+        };
+
+        $txYears = $baseTx()->distinct()->pluck('t.tahun')->toArray();
+        $mtsYears = $baseMts()->distinct()->pluck('mts.tahun')->toArray();
+        $years = array_values(array_unique(array_filter(array_map('intval', array_merge($txYears, $mtsYears)), fn ($y) => $y > 1900)));
+        rsort($years);
+
+        $txJenis = $baseTx()->whereNotNull('t.jenis_transaksi')->distinct()->pluck('t.jenis_transaksi')->toArray();
+        $mtsJenis = $baseMts()->whereNotNull('mts.jenis_transaksi')->distinct()->pluck('mts.jenis_transaksi')->toArray();
+        $jenisList = array_values(array_unique(array_filter(array_merge($txJenis, $mtsJenis))));
+
+        $txHsIds = $baseTx()->whereNotNull('t.hs_id')->distinct()->pluck('t.hs_id')->toArray();
+        $mtsHsIds = $baseMts()->whereNotNull('mts.hs_id')->distinct()->pluck('mts.hs_id')->toArray();
+        $mtsHs2 = $baseMts()->whereNotNull('mts.hs2')->distinct()->pluck('mts.hs2')->toArray();
+
+        $allHsIds = array_values(array_unique(array_map('intval', array_merge($txHsIds, $mtsHsIds))));
+        $hs2FromIds = !empty($allHsIds)
+            ? DB::table('master_hs')->whereIn('hs_id', $allHsIds)->whereNotNull('hs2')->distinct()->pluck('hs2')->toArray()
+            : [];
+
+        $rawHs2 = [];
+        if ($source === 'neraca') {
+            $rawHs2 = $baseTx()
+                ->whereNull('t.hs_id')
+                ->whereNotNull('t.hs_code_raw')
+                ->selectRaw('DISTINCT SUBSTR(t.hs_code_raw, 1, 2) as hs2')
+                ->pluck('hs2')
+                ->toArray();
+        }
+
+        $usedHs2 = array_values(array_unique(array_filter(array_map(
+            fn ($v) => trim((string) $v),
+            array_merge($hs2FromIds, $mtsHs2, $rawHs2)
+        ), fn ($v) => $v !== '')));
+
+        $komoditis = !empty($usedHs2)
+            ? DB::table('master_hs')
+                ->whereIn('hs2', $usedHs2)
+                ->whereNotNull('hs2')
+                ->whereNotNull('hs2_desc')
+                ->select('hs2', 'hs2_desc')
+                ->distinct()
+                ->orderBy('hs2')
+                ->get()
+            : collect();
+
+        $kabIds = $baseTx()->whereNotNull('t.kabkota_id')->distinct()->pluck('t.kabkota_id')->toArray();
+        $kabkotas = !empty($kabIds)
+            ? DB::table('master_kabkota')->whereIn('kabkota_id', $kabIds)->orderBy('nama_kabkota')->get()
+            : collect();
+
+        $kabEksporIds = $baseTx()->where('t.jenis_transaksi', 'Ekspor')->whereNotNull('t.kabkota_id')->distinct()->pluck('t.kabkota_id')->toArray();
+        $kabImporIds = $baseTx()->where('t.jenis_transaksi', 'Impor')->whereNotNull('t.kabkota_id')->distinct()->pluck('t.kabkota_id')->toArray();
+        $kabkotasByJenis = [
+            'Ekspor' => !empty($kabEksporIds)
+                ? DB::table('master_kabkota')->whereIn('kabkota_id', $kabEksporIds)->orderBy('nama_kabkota')->get()
+                : collect(),
+            'Impor' => !empty($kabImporIds)
+                ? DB::table('master_kabkota')->whereIn('kabkota_id', $kabImporIds)->orderBy('nama_kabkota')->get()
+                : collect(),
+        ];
+
+        $txNegIds = $baseTx()->whereNotNull('t.negara_id')->distinct()->pluck('t.negara_id')->toArray();
+        $mtsNegIds = $baseMts()->whereNotNull('mts.negara_id')->distinct()->pluck('mts.negara_id')->toArray();
+        $negIds = array_values(array_unique(array_map('intval', array_merge($txNegIds, $mtsNegIds))));
+        $negaras = !empty($negIds)
+            ? DB::table('master_negara')->whereIn('negara_id', $negIds)->orderBy('nama_negara')->get()
+            : collect();
+
+        $txPelIds = $baseTx()->whereNotNull('t.pelabuhan_id')->distinct()->pluck('t.pelabuhan_id')->toArray();
+        $mtsPelIds = $baseMts()->whereNotNull('mts.pelabuhan_id')->distinct()->pluck('mts.pelabuhan_id')->toArray();
+        $pelIds = array_values(array_unique(array_map('intval', array_merge($txPelIds, $mtsPelIds))));
+        $pelabuhans = !empty($pelIds)
+            ? DB::table('master_pelabuhan')->whereIn('pelabuhan_id', $pelIds)->orderBy('nama_pelabuhan')->get()
+            : collect();
+
+        $hasMigasTx = $baseTx()
+            ->leftJoin('master_hs as h', 't.hs_id', '=', 'h.hs_id')
+            ->where(function ($q) use ($source) {
+                $q->where('h.sektor', 'like', '%Gas%')->orWhere('h.hs2', '27');
+                if ($source === 'neraca') {
+                    $q->orWhereRaw("SUBSTR(t.hs_code_raw, 1, 2) = '27'");
+                }
+            })
+            ->exists();
+        $hasMigas = $hasMigasTx || $baseMts()->where('mts.is_migas', true)->exists();
+
+        $hasNonMigasTxQuery = $baseTx()
+            ->leftJoin('master_hs as h', 't.hs_id', '=', 'h.hs_id')
+            ->where(function ($q) {
+                $q->whereNull('h.sektor')->orWhere('h.sektor', 'not like', '%Gas%');
+            })
+            ->where(function ($q) {
+                $q->whereNull('h.hs2')->orWhere('h.hs2', '!=', '27');
+            });
+        if ($source === 'neraca') {
+            $hasNonMigasTxQuery->whereRaw("SUBSTR(COALESCE(t.hs_code_raw, ''), 1, 2) != '27'");
+        }
+        $hasNonMigasTx = $hasNonMigasTxQuery->exists();
+        $hasNonMigas = $hasNonMigasTx || $baseMts()->where('mts.is_migas', false)->exists();
+
+        $migasOptions = [];
+        if ($hasNonMigas) {
+            $migasOptions[] = 'Non-Migas';
+        }
+        if ($hasMigas) {
+            $migasOptions[] = 'Migas';
+        }
+
+        return [
+            'years' => $years,
+            'jenis_list' => $jenisList,
+            'komoditis' => $komoditis,
+            'kabkotas' => $kabkotas,
+            'kabkotas_by_jenis' => $kabkotasByJenis,
+            'negaras' => $negaras,
+            'pelabuhans' => $pelabuhans,
+            'migas_options' => $migasOptions,
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $sourceOpts
+     * @return array<string, mixed>
+     */
+    private function serializeSourceFilterOptions(array $sourceOpts): array
+    {
+        $mapKab = fn ($k) => [
+            'kabkota_id' => (int) $k->kabkota_id,
+            'nama_kabkota' => (string) $k->nama_kabkota,
+        ];
+
+        return [
+            'years' => $sourceOpts['years'],
+            'jenis_list' => $sourceOpts['jenis_list'],
+            'migas_options' => $sourceOpts['migas_options'],
+            'komoditis' => $sourceOpts['komoditis']->map(fn ($k) => [
+                'hs2' => (string) $k->hs2,
+                'hs2_desc' => (string) $k->hs2_desc,
+            ])->values()->all(),
+            'kabkotas' => $sourceOpts['kabkotas']->map($mapKab)->values()->all(),
+            'kabkotas_by_jenis' => [
+                'Ekspor' => ($sourceOpts['kabkotas_by_jenis']['Ekspor'] ?? collect())->map($mapKab)->values()->all(),
+                'Impor' => ($sourceOpts['kabkotas_by_jenis']['Impor'] ?? collect())->map($mapKab)->values()->all(),
+            ],
+            'negaras' => $sourceOpts['negaras']->map(fn ($n) => [
+                'negara_id' => (int) $n->negara_id,
+                'kode_negara' => (string) ($n->kode_negara ?? ''),
+                'nama_negara' => (string) $n->nama_negara,
+            ])->values()->all(),
+            'pelabuhans' => $sourceOpts['pelabuhans']->map(fn ($p) => [
+                'pelabuhan_id' => (int) $p->pelabuhan_id,
+                'nama_pelabuhan' => (string) $p->nama_pelabuhan,
+            ])->values()->all(),
         ];
     }
 

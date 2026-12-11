@@ -179,9 +179,103 @@ onReady(() => {
     }
 });
 
-// 5. Global Toast Notification & Native Dialog Helper API
+// 5. Global Toast Notification, Unified Loading Popup & Native Dialog Helper API
 window.SidatexUI = {
-    toast(message, type = 'info', duration = 4200) {
+    _loadingCount: 0,
+    _loadingDialog: null,
+    _pendingToasts: [],
+
+    _ensureLoadingDialog() {
+        if (this._loadingDialog && document.body.contains(this._loadingDialog)) {
+            return this._loadingDialog;
+        }
+        let existing = document.getElementById('sdxGlobalLoadingDialog');
+        if (!existing) {
+            existing = document.createElement('dialog');
+            existing.id = 'sdxGlobalLoadingDialog';
+            existing.className = 'sdx-loading-dialog';
+            existing.setAttribute('closedby', 'none');
+            existing.setAttribute('aria-labelledby', 'sdxLoadingTitle');
+            existing.setAttribute('aria-describedby', 'sdxLoadingDesc');
+            existing.innerHTML = `
+                <div class="sdx-loading-body">
+                    <div class="sdx-loading-spinner" aria-hidden="true"></div>
+                    <h2 class="sdx-loading-title" id="sdxLoadingTitle">Memproses Data...</h2>
+                    <p class="sdx-loading-desc" id="sdxLoadingDesc">Mohon tunggu sebentar, sistem sedang memuat data.</p>
+                </div>
+            `;
+            existing.addEventListener('cancel', (e) => {
+                if (this._loadingCount > 0) {
+                    e.preventDefault();
+                }
+            });
+            document.body.appendChild(existing);
+        }
+        this._loadingDialog = existing;
+        return existing;
+    },
+
+    isLoadingOpen() {
+        const dlg = this._loadingDialog || document.getElementById('sdxGlobalLoadingDialog');
+        return this._loadingCount > 0 || Boolean(dlg && dlg.open);
+    },
+
+    showLoading(title = 'Memproses Permintaan...', description = 'Mohon tunggu sebentar, sistem sedang memproses data.') {
+        const dlg = this._ensureLoadingDialog();
+        const titleEl = dlg.querySelector('#sdxLoadingTitle');
+        const descEl = dlg.querySelector('#sdxLoadingDesc');
+        if (titleEl && title) titleEl.textContent = title;
+        if (descEl && description) descEl.textContent = description;
+
+        this._loadingCount = Math.max(1, this._loadingCount + 1);
+
+        if (!dlg.open) {
+            if (typeof dlg.showModal === 'function') {
+                dlg.showModal();
+            } else {
+                dlg.setAttribute('open', 'open');
+            }
+        }
+    },
+
+    hideLoading(force = false) {
+        this._loadingCount = force ? 0 : Math.max(0, this._loadingCount - 1);
+        if (this._loadingCount > 0) return;
+
+        const dlg = this._loadingDialog || document.getElementById('sdxGlobalLoadingDialog');
+        if (dlg && (dlg.open || dlg.hasAttribute('open'))) {
+            if (typeof dlg.close === 'function') {
+                dlg.close('');
+            } else {
+                dlg.removeAttribute('open');
+            }
+            dlg.returnValue = '';
+        }
+
+        if (this._pendingToasts.length > 0) {
+            const queued = this._pendingToasts.splice(0, this._pendingToasts.length);
+            queued.forEach((item) => this._renderToast(item.message, item.type, item.duration, item.options));
+        }
+    },
+
+    async withLoading(taskOrFn, title, description) {
+        this.showLoading(title, description);
+        try {
+            return typeof taskOrFn === 'function' ? await taskOrFn() : await taskOrFn;
+        } finally {
+            this.hideLoading();
+        }
+    },
+
+    toast(message, type = 'info', duration = 4200, options = {}) {
+        if (options.waitForLoading && this.isLoadingOpen()) {
+            this._pendingToasts.push({ message, type, duration, options });
+            return;
+        }
+        this._renderToast(message, type, duration, options);
+    },
+
+    _renderToast(message, type = 'info', duration = 4200, options = {}) {
         let region = document.getElementById('sdxToastRegion');
         if (!region) {
             region = document.createElement('div');
@@ -197,6 +291,7 @@ window.SidatexUI = {
             error: { cls: 'is-error', label: 'Kesalahan' },
             warning: { cls: 'is-warning', label: 'Peringatan' },
             info: { cls: 'is-info', label: 'Informasi' },
+            welcome: { cls: 'is-welcome', label: 'Selamat Datang' },
         };
         const cfg = toneMap[type] || toneMap.info;
 
@@ -207,7 +302,7 @@ window.SidatexUI = {
         const textWrap = document.createElement('div');
         textWrap.className = 'sdx-toast-content';
         const titleEl = document.createElement('strong');
-        titleEl.textContent = cfg.label;
+        titleEl.textContent = options.title || cfg.label;
         const msgEl = document.createElement('span');
         msgEl.textContent = message;
         textWrap.appendChild(titleEl);
@@ -403,6 +498,10 @@ window.SidatexUI = {
         }
 
         try {
+            this.showLoading(
+                options.loadingTitle || 'Menyiapkan Berkas Ekspor...',
+                options.loadingDesc || 'Sistem sedang menyusun berkas yang Anda minta.'
+            );
             const response = await fetch(url, {
                 method: 'GET',
                 credentials: 'same-origin',
@@ -447,12 +546,15 @@ window.SidatexUI = {
             anchor.remove();
             setTimeout(() => window.URL.revokeObjectURL(blobUrl), 1500);
 
+            this.hideLoading(true);
             this.toast(options.successMessage || `Berkas "${filename}" berhasil diunduh.`, 'success');
             return true;
         } catch (err) {
+            this.hideLoading(true);
             this.toast(err && err.message ? err.message : 'Gagal mengekspor data.', 'error');
             return false;
         } finally {
+            this.hideLoading(true);
             if (buttonEl && savedNodes) {
                 buttonEl.replaceChildren(...savedNodes);
                 buttonEl.disabled = false;
@@ -465,8 +567,47 @@ window.SidatexUI = {
 
 onReady(() => {
     window.SidatexUI.syncSortHeaderIcons(document);
+    window.SidatexUI.hideLoading(true);
+
+    window.addEventListener('pageshow', () => {
+        window.SidatexUI?.hideLoading(true);
+    });
+
+    // Global declarative loading hooks for logout, server forms, and navigation/pagination links
+    document.addEventListener('submit', (e) => {
+        const form = e.target;
+        if (!(form instanceof HTMLFormElement) || e.defaultPrevented) return;
+        if (form.classList.contains('sidebar-logout-form') || form.hasAttribute('data-sdx-logout-form')) {
+            window.SidatexUI?.showLoading('Mengakhiri Sesi...', 'Menutup sesi kerja SIDATEX secara aman.');
+            return;
+        }
+        if (form.hasAttribute('data-sdx-loading')) {
+            if (typeof form.checkValidity === 'function' && !form.checkValidity()) return;
+            window.SidatexUI?.showLoading(
+                form.dataset.sdxLoadingTitle || 'Memproses Data...',
+                form.dataset.sdxLoadingDesc || 'Mohon tunggu sebentar, sistem sedang memproses permintaan.'
+            );
+        }
+    });
 
     document.addEventListener('click', (e) => {
+        const link = e.target.closest?.('a.nav-item[href], a[data-sdx-nav-loading], .bps-pagination a.bps-page-link[href]');
+        if (link && !e.defaultPrevented) {
+            if (
+                e.button === 0 &&
+                !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey &&
+                (!link.target || link.target === '_self') &&
+                !link.hasAttribute('download') &&
+                link.getAttribute('href') &&
+                !link.getAttribute('href').startsWith('#') &&
+                !link.classList.contains('ellipsis')
+            ) {
+                const label = link.dataset.sdxLoadingTitle || 'Memuat Halaman...';
+                const desc = link.dataset.sdxLoadingDesc || 'Sedang mengambil data halaman dari server SIDATEX.';
+                window.SidatexUI?.showLoading(label, desc);
+            }
+        }
+
         const th = e.target.closest?.('th[data-sdx-sort]');
         if (!th) return;
         const table = th.closest('table');

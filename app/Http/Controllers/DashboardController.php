@@ -46,65 +46,29 @@ class DashboardController extends Controller
 
         $tahun = $request->filled('tahun') && $request->tahun !== 'ALL' ? (int) $request->tahun : null;
 
-        // Ambil daftar tahun unik dari kedua sumber (terfilter visibilitas & eksklusi Trash)
-        $distYears = DB::table('distribusi_transactions as t')
-            ->join('data_batches as b', 't.batch_id', '=', 'b.batch_id')
-            ->whereIn('b.status', $allowedStatuses)
-            ->where('t.tipe_sumber', 'distribusi')
-            ->where('b.tipe_sumber', 'distribusi')
-            ->whereNotIn('t.batch_id', function ($sub) {
-                $sub->select('batch_id')->from('trash')->whereNull('restored_at');
-            })
-            ->distinct()
-            ->pluck('t.tahun')
-            ->toArray();
+        $filterOptions = $this->statService->getAvailableFilterOptions($allowedStatuses);
+        $availableYears = $filterOptions['years'];
+        $selectedTahun = $tahun ?? (int) ($availableYears[0] ?? date('Y'));
 
-        $neracaYears = DB::table('neraca_transactions as t')
-            ->join('data_batches as b', 't.batch_id', '=', 'b.batch_id')
-            ->whereIn('b.status', $allowedStatuses)
-            ->where('t.tipe_sumber', 'neraca')
-            ->where('b.tipe_sumber', 'neraca')
-            ->whereNotIn('t.batch_id', function ($sub) {
-                $sub->select('batch_id')->from('trash')->whereNull('restored_at');
-            })
-            ->distinct()
-            ->pluck('t.tahun')
-            ->toArray();
+        $sourceOptions = $filterOptions['by_source'][$initialSumber] ?? [
+            'komoditis' => [],
+            'kabkotas' => [],
+            'kabkotas_by_jenis' => ['Ekspor' => [], 'Impor' => []],
+            'negaras' => [],
+            'pelabuhans' => [],
+            'migas_options' => $filterOptions['migas_options'] ?? [],
+        ];
 
-        $historicalYearsQuery = DB::table('monthly_trade_summaries as mts');
-        $this->statService->applyMonthlySummaryVisibility($historicalYearsQuery, $allowedStatuses, 'mts');
-        $historicalYears = $historicalYearsQuery
-            ->distinct()
-            ->pluck('mts.tahun')
-            ->toArray();
+        $rawKabInitial = in_array($initialJenis, ['Ekspor', 'Impor'], true)
+            ? ($sourceOptions['kabkotas_by_jenis'][$initialJenis] ?? [])
+            : ($sourceOptions['kabkotas'] ?? []);
 
-        $availableYears = array_values(array_unique(array_map('intval', array_merge($distYears, $neracaYears, $historicalYears))));
-        rsort($availableYears);
-        if (empty($availableYears)) {
-            $availableYears = [2026, 2025, 2024, 2023];
-        }
-
-        $selectedTahun = $tahun ?? (int) $availableYears[0];
-
-        // Master lookup untuk dropdown filter
-        $komoditis = DB::table('master_hs')
-            ->whereNotNull('hs2_desc')
-            ->select('hs2', 'hs2_desc')
-            ->distinct()
-            ->orderBy('hs2')
-            ->get();
-
-        $kabkotas = DB::table('master_kabkota')
-            ->orderBy('nama_kabkota')
-            ->get();
-
-        $negaras = DB::table('master_negara')
-            ->orderBy('nama_negara')
-            ->get();
-
-        $pelabahans = DB::table('master_pelabuhan')
-            ->orderBy('nama_pelabuhan')
-            ->get();
+        $komoditis = collect($sourceOptions['komoditis'])->map(fn ($r) => (object) $r);
+        $kabkotas = collect($rawKabInitial)->map(fn ($r) => (object) $r);
+        $negaras = collect($sourceOptions['negaras'])->map(fn ($r) => (object) $r);
+        $pelabahans = collect($sourceOptions['pelabuhans'])->map(fn ($r) => (object) $r);
+        $filterOptionsBySource = $filterOptions['by_source'];
+        $migasOptions = $sourceOptions['migas_options'] ?? ['Non-Migas', 'Migas'];
 
         // Ringkasan ringkas berdampingan untuk kartu ikhtisar metodologi
         $distribusiSummary = DB::table('distribusi_transactions as t')
@@ -186,6 +150,8 @@ class DashboardController extends Controller
             'kabkotas',
             'negaras',
             'pelabahans',
+            'filterOptionsBySource',
+            'migasOptions',
             'distribusiSummary',
             'neracaSummary',
             'batchStats',
@@ -413,23 +379,32 @@ class DashboardController extends Controller
             $baseQuery->where('t.pelabuhan_id', (int) $request->pelabuhan_id);
         }
 
-        // Filter Kategori Migas / Non-Migas (konsisten dengan definisi BPS SIDATEX)
+        // Filter Kategori Migas / Non-Migas (konsisten dengan definisi BPS SIDATEX, termasuk HS unmapped Neraca)
         if ($request->filled('migas') && $request->migas !== 'ALL') {
             if ($request->migas === 'Migas') {
-                $baseQuery->where(function ($q) {
+                $baseQuery->where(function ($q) use ($tipeSumber) {
                     $q->where('h.sektor', 'like', '%Gas%')
                         ->orWhere('h.hs2', '27');
+                    if ($tipeSumber === 'neraca') {
+                        $q->orWhere(function ($raw) {
+                            $raw->whereNull('t.hs_id')
+                                ->whereRaw("SUBSTR(t.hs_code_raw, 1, 2) = '27'");
+                        });
+                    }
                 });
             } else {
                 $baseQuery->where(function ($q) {
-                    $q->where(function ($sub) {
-                        $sub->whereNull('h.sektor')
-                            ->orWhere('h.sektor', 'not like', '%Gas%');
-                    })->where(function ($sub2) {
-                        $sub2->whereNull('h.hs2')
-                            ->orWhere('h.hs2', '!=', '27');
-                    });
+                    $q->whereNull('h.sektor')->orWhere('h.sektor', 'not like', '%Gas%');
+                })->where(function ($q2) {
+                    $q2->whereNull('h.hs2')->orWhere('h.hs2', '!=', '27');
                 });
+                if ($tipeSumber === 'neraca') {
+                    $baseQuery->where(function ($raw) {
+                        $raw->whereNotNull('t.hs_id')
+                            ->orWhereNull('t.hs_code_raw')
+                            ->orWhereRaw("SUBSTR(t.hs_code_raw, 1, 2) != '27'");
+                    });
+                }
             }
         }
 
@@ -889,12 +864,16 @@ class DashboardController extends Controller
                 'migas_netto' => $migasNetto,
                 'non_migas_netto' => $nonMigasNetto,
                 'mtom' => $periodeMode === 'bulanan' ? ($periodAnalysis['mtom'] ?? $metricsOfficial['mtom']) : null,
-                'qtoq' => $periodeMode === 'bulanan' ? ($periodAnalysis['qtoq'] ?? $metricsOfficial['qtoq']) : null,
+                'mtom_volume' => $periodeMode === 'bulanan' ? ($periodAnalysis['mtom_volume'] ?? $metricsOfficial['mtom_volume'] ?? null) : null,
+                'qtoq' => in_array($periodeMode, ['bulanan', 'triwulanan'], true) ? ($periodAnalysis['qtoq'] ?? ($periodeMode === 'bulanan' ? $metricsOfficial['qtoq'] : null)) : null,
+                'qtoq_volume' => in_array($periodeMode, ['bulanan', 'triwulanan'], true) ? ($periodAnalysis['qtoq_volume'] ?? ($periodeMode === 'bulanan' ? ($metricsOfficial['qtoq_volume'] ?? null) : null)) : null,
                 'yony' => $periodAnalysis['yony_fob'],
                 'yony_volume' => $periodAnalysis['yony_volume'],
                 'volume_unit' => 'kg',
                 'ctoc' => $periodeMode === 'bulanan' ? ($periodAnalysis['ctoc'] ?? $metricsOfficial['ctoc']) : null,
+                'ctoc_volume' => $periodeMode === 'bulanan' ? ($periodAnalysis['ctoc_volume'] ?? $metricsOfficial['ctoc_volume'] ?? null) : null,
             ],
+            'growth_highlights' => $periodAnalysis['growth_highlights'] ?? null,
             'period_analysis' => $periodAnalysis,
             'quarterly_yoy' => $periodAnalysis['quarterly_yoy'],
             'monthly' => $monthlyChronological,
@@ -958,24 +937,80 @@ class DashboardController extends Controller
         }
 
         $filters = [];
+        $optionalTags = [];
+
+        if ($periodeMode === 'bulanan' && $selectedBulan !== null && isset($namaBulan[$selectedBulan])) {
+            $filters[] = 'Bulan: ' . $namaBulan[$selectedBulan];
+            $optionalTags[] = ['key' => 'bulan', 'label' => $namaBulan[$selectedBulan], 'color' => '#2563eb'];
+        } elseif ($periodeMode !== 'tahunan' && $selectedTriwulan !== null) {
+            $twTag = 'Triwulan ' . ($twRomans[$selectedTriwulan] ?? $selectedTriwulan);
+            $filters[] = $twTag;
+            $optionalTags[] = ['key' => 'triwulan', 'label' => $twTag, 'color' => '#2563eb'];
+        }
+
         if ($request->filled('migas') && $request->migas !== 'ALL') {
-            $filters[] = 'Kategori: ' . $request->migas;
+            $migasVal = (string) $request->migas;
+            $filters[] = 'Kategori: ' . $migasVal;
+            $optionalTags[] = [
+                'key' => 'migas',
+                'label' => $migasVal,
+                'color' => $migasVal === 'Migas' ? '#c45824' : '#017a87',
+            ];
         }
         if ($request->filled('kabkota_id') && $request->kabkota_id !== 'ALL') {
             $kName = DB::table('master_kabkota')->where('kabkota_id', (int) $request->kabkota_id)->value('nama_kabkota');
-            if ($kName) $filters[] = 'Wilayah: ' . $kName;
+            if ($kName) {
+                $filters[] = 'Wilayah: ' . $kName;
+                $optionalTags[] = ['key' => 'kabkota_id', 'label' => $kName, 'color' => '#1d4ed8'];
+            }
         }
         if ($request->filled('komoditi') && $request->komoditi !== 'ALL') {
             $hDesc = DB::table('master_hs')->where('hs2', (string) $request->komoditi)->value('hs2_desc');
             $filters[] = 'Komoditas: HS ' . $request->komoditi . ($hDesc ? ' (' . \Illuminate\Support\Str::limit($hDesc, 24) . ')' : '');
+            $optionalTags[] = ['key' => 'komoditi', 'label' => 'HS ' . $request->komoditi, 'color' => '#0284c7'];
         }
         if ($request->filled('negara_id') && $request->negara_id !== 'ALL') {
             $nName = DB::table('master_negara')->where('negara_id', (int) $request->negara_id)->value('nama_negara');
-            if ($nName) $filters[] = 'Negara: ' . $nName;
+            if ($nName) {
+                $filters[] = 'Negara: ' . $nName;
+                $optionalTags[] = ['key' => 'negara_id', 'label' => $nName, 'color' => '#059669'];
+            }
         }
         if ($request->filled('pelabuhan_id') && $request->pelabuhan_id !== 'ALL') {
             $pName = DB::table('master_pelabuhan')->where('pelabuhan_id', (int) $request->pelabuhan_id)->value('nama_pelabuhan');
-            if ($pName) $filters[] = 'Pelabuhan: ' . $pName;
+            if ($pName) {
+                $filters[] = 'Pelabuhan: ' . $pName;
+                $optionalTags[] = ['key' => 'pelabuhan_id', 'label' => $pName, 'color' => '#7c3aed'];
+            }
+        }
+
+        // Indikator konteks aktif hanya muncul jika ada filter kustom / perubahan cakupan dari kondisi default
+        $activeFilters = [];
+        $hasCustomState = !empty($optionalTags)
+            || $jenis !== 'Ekspor'
+            || $tipeSumber !== 'distribusi'
+            || $periodeMode !== 'bulanan';
+
+        if ($hasCustomState) {
+            if ($tipeSumber === 'neraca') {
+                $activeFilters[] = ['key' => 'tipe_sumber', 'label' => 'Neraca', 'color' => '#c45824'];
+            } elseif (!empty($optionalTags)) {
+                $activeFilters[] = ['key' => 'tipe_sumber', 'label' => 'Distribusi', 'color' => '#017a87'];
+            }
+
+            if ($jenis === 'Impor') {
+                $activeFilters[] = ['key' => 'jenis', 'label' => 'Impor', 'color' => '#c45824'];
+            } elseif ($jenis === 'Ekspor') {
+                $activeFilters[] = ['key' => 'jenis', 'label' => 'Ekspor', 'color' => '#0d425a'];
+            }
+
+            if ($periodeMode === 'triwulanan') {
+                $activeFilters[] = ['key' => 'periode_mode', 'label' => 'Triwulanan', 'color' => '#4f46e5'];
+            } elseif ($periodeMode === 'tahunan') {
+                $activeFilters[] = ['key' => 'periode_mode', 'label' => 'Tahunan', 'color' => '#4f46e5'];
+            }
+
+            $activeFilters = array_merge($activeFilters, $optionalTags);
         }
 
         $jenisFileSlug = match ($jenis) {
@@ -993,6 +1028,7 @@ class DashboardController extends Controller
             'periode_slug' => $periodeSlug,
             'filename_slug' => "{$jenisFileSlug}_{$periodeSlug}",
             'filter_summary' => empty($filters) ? 'Semua Wilayah, Komoditas, Negara, & Pelabuhan' : implode(' | ', $filters),
+            'active_filters' => $activeFilters,
             'source_label' => "SIDATEX BPS Provinsi Riau ({$sourceScope})",
             'exported_at' => now()->timezone('Asia/Jakarta')->translatedFormat('d F Y, H:i') . ' WIB',
         ];
@@ -1205,6 +1241,10 @@ class DashboardController extends Controller
         $sharedAnnualMonths = array_values(array_intersect($currMonths, $prevMonths));
         $annualFobYoy = null;
         $annualVolYoy = null;
+        $annualMatchedCurrF = null;
+        $annualMatchedPrevF = null;
+        $annualMatchedCurrV = null;
+        $annualMatchedPrevV = null;
         $annualPartial = !empty($currMonths) && (count($currMonths) < 12 || count($prevMonths) < 12);
         $annualNote = '';
 
@@ -1225,22 +1265,41 @@ class DashboardController extends Controller
             }
             $annualFobYoy = $this->statService->calcBpsGrowth($currMatchedF, $prevMatchedF);
             $annualVolYoy = $this->statService->calcBpsGrowth($currMatchedV, $prevMatchedV);
+            $annualMatchedCurrF = (float) $currMatchedF;
+            $annualMatchedPrevF = (float) $prevMatchedF;
+            $annualMatchedCurrV = (float) $currMatchedV;
+            $annualMatchedPrevV = (float) $prevMatchedV;
             $annualNote = ($currMonths === $prevMonths && count($currMonths) === 12)
                 ? "Perbandingan tahun penuh {$tahun} terhadap " . ($tahun - 1) . "."
                 : "Perbandingan tahunan berbasis " . count($sharedAnnualMonths) . " bulan setara ({$tahun} vs " . ($tahun - 1) . ").";
         }
 
         $namaBulan = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+        $namaBulanSingkat = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
         $mtomVal = null;
+        $mtomVol = null;
         $qtoqVal = null;
+        $qtoqVol = null;
         $ctocVal = null;
+        $ctocVol = null;
         $yonyFob = null;
         $yonyVol = null;
         $comparisonLabel = '';
+        $mtomComparisonLabel = '';
+        $qtoqComparisonLabel = 'Khusus periode Bulanan / Triwulanan';
+        $ctocComparisonLabel = 'Khusus periode Bulanan';
+        $qtoqDetail = ['curr_nilai' => null, 'prev_nilai' => null, 'curr_volume' => null, 'prev_volume' => null];
+        $ctocDetail = ['curr_nilai' => null, 'prev_nilai' => null, 'curr_volume' => null, 'prev_volume' => null];
         $comparisonNote = '';
         $isPartial = false;
         $isComparable = false;
         $activeQuarter = null;
+        $currMonthNilai = null;
+        $prevMonthNilaiMom = null;
+        $prevMonthNilaiYoy = null;
+        $currMonthVol = null;
+        $prevMonthVolMom = null;
+        $prevMonthVolYoy = null;
 
         if ($periodeMode === 'triwulanan') {
             $qNum = $selectedTriwulan;
@@ -1256,27 +1315,72 @@ class DashboardController extends Controller
             $activeQuarter = $quarterlyYoy[$qNum];
             $yonyFob = $activeQuarter['fob_yoy'];
             $yonyVol = $activeQuarter['volume_yoy'];
+            $qtoqComputed = $this->computeQuarterlyQtoq($qNum, $tahun, $nilaiCurr, $beratCurr, $hasCurr, $nilaiPrev, $beratPrev, $hasPrev);
+            $qtoqVal = $qtoqComputed['fob'];
+            $qtoqVol = $qtoqComputed['volume'];
+            $qtoqComparisonLabel = $qtoqComputed['label'];
+            $qtoqDetail = $qtoqComputed['detail'];
             $comparisonLabel = "{$activeQuarter['label']} {$tahun} vs " . ($tahun - 1);
+            $mtomComparisonLabel = 'Khusus periode Bulanan (mode saat ini: Triwulanan)';
+            $ctocComparisonLabel = 'Khusus periode Bulanan (mode saat ini: Triwulanan)';
             $comparisonNote = $activeQuarter['comparison_note'];
             $isPartial = $activeQuarter['is_partial'];
             $isComparable = !empty($activeQuarter['matched_months']);
+            $currMonthNilai = $activeQuarter['curr_fob'] ?? null;
+            $prevMonthNilaiYoy = $activeQuarter['prev_fob'] ?? null;
+            $currMonthVol = $activeQuarter['curr_netto'] ?? null;
+            $prevMonthVolYoy = $activeQuarter['prev_netto'] ?? null;
         } elseif ($periodeMode === 'tahunan') {
             $yonyFob = $annualFobYoy;
             $yonyVol = $annualVolYoy;
             $comparisonLabel = "Tahunan {$tahun} vs " . ($tahun - 1);
+            $mtomComparisonLabel = 'Khusus periode Bulanan (mode saat ini: Tahunan)';
+            $qtoqComparisonLabel = 'Khusus periode Bulanan / Triwulanan (mode saat ini: Tahunan)';
+            $ctocComparisonLabel = 'Khusus periode Bulanan (mode saat ini: Tahunan)';
             $comparisonNote = $annualNote;
             $isPartial = $annualPartial;
             $isComparable = !empty($sharedAnnualMonths);
+            $currMonthNilai = !empty($currMonths) ? (float) $currAnnualFob : null;
+            $currMonthVol = !empty($currMonths) ? (float) $currAnnualVol : null;
         } else {
             // Mode Bulanan
             if (!$hasDimensionalFilter && $selectedBulan === null && $selectedTriwulan === null) {
                 $mtomVal = $metricsOfficial['mtom'] ?? null;
+                $mtomVol = $metricsOfficial['mtom_volume'] ?? null;
                 $qtoqVal = $metricsOfficial['qtoq'] ?? null;
+                $qtoqVol = $metricsOfficial['qtoq_volume'] ?? null;
                 $ctocVal = $metricsOfficial['ctoc'] ?? null;
+                $ctocVol = $metricsOfficial['ctoc_volume'] ?? null;
                 $yonyFob = $metricsOfficial['yony'] ?? null;
                 $yonyVol = $metricsOfficial['yony_volume'] ?? null;
+                $hasOfficialData = (bool) ($metricsOfficial['has_data'] ?? false);
                 $blnTerakhir = (int) ($metricsOfficial['bulan_terakhir'] ?? 1);
-                $comparisonLabel = ($namaBulan[$blnTerakhir] ?? 'Bulan') . " {$tahun} vs " . ($tahun - 1);
+                $prevM = $blnTerakhir === 1 ? 12 : ($blnTerakhir - 1);
+                $prevMYear = $blnTerakhir === 1 ? ($tahun - 1) : $tahun;
+                $currPeriodName = ($namaBulan[$blnTerakhir] ?? 'Bulan') . " {$tahun}";
+                $prevMomName = ($namaBulan[$prevM] ?? 'Bulan') . " {$prevMYear}";
+                $comparisonLabel = "{$currPeriodName} vs " . ($tahun - 1);
+                $mtomComparisonLabel = $hasOfficialData
+                    ? "{$currPeriodName} vs {$prevMomName}"
+                    : 'Data bulan berjalan belum tersedia';
+                if ($hasOfficialData) {
+                    $qActive = (int) ceil($blnTerakhir / 3);
+                    $qtoqComputed = $this->computeQuarterlyQtoq($qActive, $tahun, $nilaiCurr, $beratCurr, $hasCurr, $nilaiPrev, $beratPrev, $hasPrev);
+                    $qtoqComparisonLabel = $qtoqComputed['label'];
+                    $qtoqDetail = $qtoqComputed['detail'];
+                    $ctocComputed = $this->computeCumulativeCtoc($blnTerakhir, $tahun, $namaBulanSingkat, $nilaiCurr, $beratCurr, $hasCurr, $nilaiPrev, $beratPrev, $hasPrev);
+                    $ctocComparisonLabel = $ctocComputed['label'];
+                    $ctocDetail = $ctocComputed['detail'];
+                } else {
+                    $qtoqComparisonLabel = 'Data triwulan berjalan belum tersedia';
+                    $ctocComparisonLabel = 'Data kumulatif belum tersedia';
+                }
+                $currMonthNilai = $metricsOfficial['latest_month_nilai'] ?? null;
+                $prevMonthNilaiMom = $metricsOfficial['prev_month_nilai'] ?? null;
+                $prevMonthNilaiYoy = $metricsOfficial['prev_year_month_nilai'] ?? null;
+                $currMonthVol = $hasOfficialData ? ($metricsOfficial['latest_month_volume'] ?? null) : null;
+                $prevMonthVolMom = $metricsOfficial['prev_month_volume'] ?? null;
+                $prevMonthVolYoy = ($hasOfficialData && $yonyVol !== null) ? ($metricsOfficial['prev_year_month_volume'] ?? null) : null;
                 $isComparable = ($yonyFob !== null || $yonyVol !== null);
                 $comparisonNote = $isComparable
                     ? "Perbandingan YoY bulan {$namaBulan[$blnTerakhir]} {$tahun} terhadap {$namaBulan[$blnTerakhir]} " . ($tahun - 1) . "."
@@ -1295,58 +1399,41 @@ class DashboardController extends Controller
                 if ($targetBulan !== null && $hasCurr[$targetBulan]) {
                     $yonyFob = $hasPrev[$targetBulan] ? $this->statService->calcBpsGrowth($nilaiCurr[$targetBulan], $nilaiPrev[$targetBulan]) : null;
                     $yonyVol = $hasPrev[$targetBulan] ? $this->statService->calcBpsGrowth($beratCurr[$targetBulan], $beratPrev[$targetBulan]) : null;
+                    $currMonthNilai = (float) $nilaiCurr[$targetBulan];
+                    $currMonthVol = (float) $beratCurr[$targetBulan];
+                    if ($hasPrev[$targetBulan]) {
+                        $prevMonthNilaiYoy = (float) $nilaiPrev[$targetBulan];
+                        $prevMonthVolYoy = (float) $beratPrev[$targetBulan];
+                    }
 
-                    // M-to-M terfilter
+                    // M-to-M terfilter (Nilai & Volume)
                     $prevM = $targetBulan === 1 ? 12 : ($targetBulan - 1);
+                    $prevMYear = $targetBulan === 1 ? ($tahun - 1) : $tahun;
                     $hasPrevM = $targetBulan === 1 ? $hasPrev[12] : $hasCurr[$prevM];
                     $valPrevM = $targetBulan === 1 ? $nilaiPrev[12] : $nilaiCurr[$prevM];
+                    $volPrevM = $targetBulan === 1 ? $beratPrev[12] : $beratCurr[$prevM];
                     if ($hasPrevM) {
                         $mtomVal = $this->statService->calcBpsGrowth($nilaiCurr[$targetBulan], $valPrevM);
+                        $mtomVol = $this->statService->calcBpsGrowth($beratCurr[$targetBulan], $volPrevM);
+                        $prevMonthNilaiMom = (float) $valPrevM;
+                        $prevMonthVolMom = (float) $volPrevM;
                     }
+                    $mtomComparisonLabel = "{$namaBulan[$targetBulan]} {$tahun} vs {$namaBulan[$prevM]} {$prevMYear}";
 
-                    // Q-to-Q terfilter (Kebijakan B: kedua triwulan harus lengkap 3 bulan)
+                    // Q-to-Q terfilter Nilai & Volume (Kebijakan B: kedua triwulan harus lengkap 3 bulan)
                     $currQ = (int) ceil($targetBulan / 3);
-                    $currQStart = ($currQ - 1) * 3 + 1;
-                    $currQComplete = true;
-                    $currQSum = '0.000000';
-                    for ($mm = $currQStart; $mm <= $currQStart + 2; $mm++) {
-                        if (!$hasCurr[$mm]) {
-                            $currQComplete = false;
-                            break;
-                        }
-                        $currQSum = bcadd($currQSum, $nilaiCurr[$mm], 6);
-                    }
-                    $prevQ = $currQ === 1 ? 4 : ($currQ - 1);
-                    $prevQStart = ($prevQ - 1) * 3 + 1;
-                    $prevQComplete = true;
-                    $prevQSum = '0.000000';
-                    for ($mm = $prevQStart; $mm <= $prevQStart + 2; $mm++) {
-                        $hasM = $currQ === 1 ? $hasPrev[$mm] : $hasCurr[$mm];
-                        $valM = $currQ === 1 ? $nilaiPrev[$mm] : $nilaiCurr[$mm];
-                        if (!$hasM) {
-                            $prevQComplete = false;
-                            break;
-                        }
-                        $prevQSum = bcadd($prevQSum, $valM, 6);
-                    }
-                    if ($currQComplete && $prevQComplete) {
-                        $qtoqVal = $this->statService->calcBpsGrowth($currQSum, $prevQSum);
-                    }
+                    $qtoqComputed = $this->computeQuarterlyQtoq($currQ, $tahun, $nilaiCurr, $beratCurr, $hasCurr, $nilaiPrev, $beratPrev, $hasPrev);
+                    $qtoqVal = $qtoqComputed['fob'];
+                    $qtoqVol = $qtoqComputed['volume'];
+                    $qtoqComparisonLabel = $qtoqComputed['label'];
+                    $qtoqDetail = $qtoqComputed['detail'];
 
-                    // C-to-C terfilter (Jan..targetBulan tahun ini vs tahun lalu)
-                    $cumC = '0.000000';
-                    $cumP = '0.000000';
-                    $hasAnyPrevCum = false;
-                    for ($mm = 1; $mm <= $targetBulan; $mm++) {
-                        $cumC = bcadd($cumC, $nilaiCurr[$mm], 6);
-                        if ($hasPrev[$mm]) {
-                            $cumP = bcadd($cumP, $nilaiPrev[$mm], 6);
-                            $hasAnyPrevCum = true;
-                        }
-                    }
-                    if ($hasAnyPrevCum) {
-                        $ctocVal = $this->statService->calcBpsGrowth($cumC, $cumP);
-                    }
+                    // C-to-C terfilter Nilai & Volume (Jan..targetBulan tahun ini vs tahun lalu)
+                    $ctocComputed = $this->computeCumulativeCtoc($targetBulan, $tahun, $namaBulanSingkat, $nilaiCurr, $beratCurr, $hasCurr, $nilaiPrev, $beratPrev, $hasPrev);
+                    $ctocVal = $ctocComputed['fob'];
+                    $ctocVol = $ctocComputed['volume'];
+                    $ctocComparisonLabel = $ctocComputed['label'];
+                    $ctocDetail = $ctocComputed['detail'];
 
                     $comparisonLabel = "{$namaBulan[$targetBulan]} {$tahun} vs " . ($tahun - 1);
                     $isComparable = $hasPrev[$targetBulan];
@@ -1355,30 +1442,173 @@ class DashboardController extends Controller
                         : "Data pembanding {$namaBulan[$targetBulan]} " . ($tahun - 1) . " tidak tersedia.";
                 } else {
                     $comparisonLabel = "Periode {$tahun} vs " . ($tahun - 1);
+                    $mtomComparisonLabel = 'Data bulan berjalan belum tersedia';
+                    $qtoqComparisonLabel = 'Data triwulan berjalan belum tersedia';
+                    $ctocComparisonLabel = 'Data kumulatif belum tersedia';
                     $comparisonNote = "Data periode berjalan belum tersedia pada kombinasi filter aktif.";
                 }
             }
         }
+
+        $valUnit = ($activeJenis === 'Impor') ? 'US$ (CIF)' : 'US$ (FOB)';
+        $volUnit = 'kg (Netto)';
+
+        // Empat kartu pertumbuhan tambahan (Nilai M-to-M, Nilai YoY Bulanan, Volume M-to-M, Volume YoY Bulanan)
+        // SELALU membandingkan level bulanan (M vs M-1 dan M tahun berjalan vs M tahun sebelumnya),
+        // tidak diperluas ke YoY triwulan maupun tahunan.
+        $hlMtomNilai = null;
+        $hlMtomVol = null;
+        $hlYoyNilai = null;
+        $hlYoyVol = null;
+        $hlCurrNilai = null;
+        $hlPrevNilaiMom = null;
+        $hlPrevNilaiYoy = null;
+        $hlCurrVol = null;
+        $hlPrevVolMom = null;
+        $hlPrevVolYoy = null;
+        $hlMomLabel = 'Data bulan berjalan belum tersedia';
+        $hlYoyLabel = 'Data pembanding bulanan belum tersedia';
+
+        if (!$hasDimensionalFilter && $selectedBulan === null && $selectedTriwulan === null) {
+            $hasOfficialHl = (bool) ($metricsOfficial['has_data'] ?? false);
+            $blnOfficial = (int) ($metricsOfficial['bulan_terakhir'] ?? 0);
+            if ($hasOfficialHl && $blnOfficial >= 1 && $blnOfficial <= 12) {
+                $prevMOfficial = $blnOfficial === 1 ? 12 : ($blnOfficial - 1);
+                $prevMYearOfficial = $blnOfficial === 1 ? ($tahun - 1) : $tahun;
+                $hlMtomNilai = $metricsOfficial['mtom'] ?? null;
+                $hlMtomVol = $metricsOfficial['mtom_volume'] ?? null;
+                $hlYoyNilai = $metricsOfficial['yony'] ?? null;
+                $hlYoyVol = $metricsOfficial['yony_volume'] ?? null;
+                $hlCurrNilai = $metricsOfficial['latest_month_nilai'] ?? null;
+                $hlPrevNilaiMom = $metricsOfficial['prev_month_nilai'] ?? null;
+                $hlPrevNilaiYoy = $metricsOfficial['prev_year_month_nilai'] ?? null;
+                $hlCurrVol = $metricsOfficial['latest_month_volume'] ?? null;
+                $hlPrevVolMom = $metricsOfficial['prev_month_volume'] ?? null;
+                $hlPrevVolYoy = $hlYoyVol !== null ? ($metricsOfficial['prev_year_month_volume'] ?? null) : null;
+                $hlMomLabel = "{$namaBulan[$blnOfficial]} {$tahun} vs {$namaBulan[$prevMOfficial]} {$prevMYearOfficial}";
+                $hlYoyLabel = "{$namaBulan[$blnOfficial]} {$tahun} vs {$namaBulan[$blnOfficial]} " . ($tahun - 1);
+            }
+        } else {
+            $hlBulan = $selectedBulan;
+            if ($hlBulan === null) {
+                $hlRange = $selectedTriwulan !== null
+                    ? array_map('intval', $this->quarterMonthCodes($selectedTriwulan))
+                    : range(1, 12);
+                foreach (array_reverse($hlRange) as $mCand) {
+                    if ($hasCurr[$mCand]) {
+                        $hlBulan = $mCand;
+                        break;
+                    }
+                }
+            }
+
+            if ($hlBulan !== null && $hasCurr[$hlBulan]) {
+                $hlCurrNilai = (float) $nilaiCurr[$hlBulan];
+                $hlCurrVol = (float) $beratCurr[$hlBulan];
+
+                $prevM = $hlBulan === 1 ? 12 : ($hlBulan - 1);
+                $prevMYear = $hlBulan === 1 ? ($tahun - 1) : $tahun;
+                $hasPrevM = $hlBulan === 1 ? $hasPrev[12] : $hasCurr[$prevM];
+                $valPrevM = $hlBulan === 1 ? $nilaiPrev[12] : $nilaiCurr[$prevM];
+                $volPrevM = $hlBulan === 1 ? $beratPrev[12] : $beratCurr[$prevM];
+                if ($hasPrevM) {
+                    $hlMtomNilai = $this->statService->calcBpsGrowth($nilaiCurr[$hlBulan], $valPrevM);
+                    $hlMtomVol = $this->statService->calcBpsGrowth($beratCurr[$hlBulan], $volPrevM);
+                    $hlPrevNilaiMom = (float) $valPrevM;
+                    $hlPrevVolMom = (float) $volPrevM;
+                }
+                $hlMomLabel = "{$namaBulan[$hlBulan]} {$tahun} vs {$namaBulan[$prevM]} {$prevMYear}";
+
+                if ($hasPrev[$hlBulan]) {
+                    $hlYoyNilai = $this->statService->calcBpsGrowth($nilaiCurr[$hlBulan], $nilaiPrev[$hlBulan]);
+                    $hlYoyVol = $this->statService->calcBpsGrowth($beratCurr[$hlBulan], $beratPrev[$hlBulan]);
+                    $hlPrevNilaiYoy = (float) $nilaiPrev[$hlBulan];
+                    $hlPrevVolYoy = (float) $beratPrev[$hlBulan];
+                }
+                $hlYoyLabel = "{$namaBulan[$hlBulan]} {$tahun} vs {$namaBulan[$hlBulan]} " . ($tahun - 1);
+            }
+        }
+
+        $buildHighlightCard = function (?float $pct, ?float $currV, ?float $prevV, string $periodLabel, string $unit, string $missingHint) {
+            return [
+                'growth' => $pct,
+                'available' => $pct !== null,
+                'direction' => $pct === null ? 'unavailable' : ($pct > 0 ? 'up' : ($pct < 0 ? 'down' : 'flat')),
+                'current_value' => $currV,
+                'previous_value' => $prevV,
+                'comparison_period' => $periodLabel,
+                'unit' => $unit,
+                'status_text' => $pct === null ? $missingHint : ($pct > 0 ? 'Naik' : ($pct < 0 ? 'Turun' : 'Tetap')),
+            ];
+        };
+
+        $growthHighlights = [
+            'nilai_mtom' => $buildHighlightCard(
+                $hlMtomNilai,
+                $hlCurrNilai,
+                $hlPrevNilaiMom,
+                $hlMomLabel,
+                $valUnit,
+                'Data pembanding belum tersedia'
+            ),
+            'nilai_yoy' => $buildHighlightCard(
+                $hlYoyNilai,
+                $hlCurrNilai,
+                $hlPrevNilaiYoy,
+                $hlYoyLabel,
+                $valUnit,
+                'Data pembanding belum tersedia'
+            ),
+            'volume_mtom' => $buildHighlightCard(
+                $hlMtomVol,
+                $hlCurrVol,
+                $hlPrevVolMom,
+                $hlMomLabel,
+                $volUnit,
+                'Data pembanding belum tersedia'
+            ),
+            'volume_yoy' => $buildHighlightCard(
+                $hlYoyVol,
+                $hlCurrVol,
+                $hlPrevVolYoy,
+                $hlYoyLabel,
+                $volUnit,
+                'Data pembanding belum tersedia'
+            ),
+        ];
 
         return [
             'mode' => $periodeMode,
             'tahun' => $tahun,
             'prev_tahun' => $tahun - 1,
             'mtom' => $mtomVal,
+            'mtom_volume' => $mtomVol,
             'qtoq' => $qtoqVal,
+            'qtoq_volume' => $qtoqVol,
             'ctoc' => $ctocVal,
+            'ctoc_volume' => $ctocVol,
             'yony_fob' => $yonyFob,
             'yony_volume' => $yonyVol,
             'volume_unit' => 'kg',
             'comparison_label' => $comparisonLabel,
+            'mtom_comparison_label' => $mtomComparisonLabel,
+            'qtoq_comparison_label' => $qtoqComparisonLabel,
+            'ctoc_comparison_label' => $ctocComparisonLabel,
+            'qtoq_detail' => $qtoqDetail,
+            'ctoc_detail' => $ctocDetail,
             'comparison_note' => $comparisonNote,
             'is_partial' => $isPartial,
             'is_comparable' => $isComparable,
             'active_quarter' => $activeQuarter,
+            'growth_highlights' => $growthHighlights,
             'quarterly_yoy' => array_values($quarterlyYoy),
             'annual_yoy' => [
                 'curr_fob' => (float) $currAnnualFob,
                 'curr_netto' => (float) $currAnnualVol,
+                'curr_fob_matched' => $annualMatchedCurrF,
+                'prev_fob_matched' => $annualMatchedPrevF,
+                'curr_netto_matched' => $annualMatchedCurrV,
+                'prev_netto_matched' => $annualMatchedPrevV,
                 'fob_yoy' => $annualFobYoy,
                 'volume_yoy' => $annualVolYoy,
                 'curr_months' => array_map(fn ($m) => sprintf('%02d', $m), $currMonths),
@@ -1386,6 +1616,140 @@ class DashboardController extends Controller
                 'matched_months' => array_map(fn ($m) => sprintf('%02d', $m), $sharedAnnualMonths),
                 'is_partial' => $annualPartial,
                 'comparison_note' => $annualNote,
+            ],
+        ];
+    }
+
+    /**
+     * Menghitung pertumbuhan Q-to-Q (Nilai & Volume) dengan syarat Kebijakan B:
+     * kedua triwulan berurutan harus lengkap 3 bulan penuh.
+     *
+     * @return array<string, mixed>
+     */
+    private function computeQuarterlyQtoq(
+        int $currQ,
+        int $tahun,
+        array $nilaiCurr,
+        array $beratCurr,
+        array $hasCurr,
+        array $nilaiPrev,
+        array $beratPrev,
+        array $hasPrev
+    ): array {
+        $roman = [1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV'];
+        $prevQ = $currQ === 1 ? 4 : ($currQ - 1);
+        $prevQYear = $currQ === 1 ? ($tahun - 1) : $tahun;
+        $label = "Triwulan {$roman[$currQ]} {$tahun} vs Triwulan {$roman[$prevQ]} {$prevQYear}";
+
+        $currQStart = ($currQ - 1) * 3 + 1;
+        $currQComplete = true;
+        $currFobSum = '0.000000';
+        $currVolSum = '0.000000';
+        for ($mm = $currQStart; $mm <= $currQStart + 2; $mm++) {
+            if (empty($hasCurr[$mm])) {
+                $currQComplete = false;
+                break;
+            }
+            $currFobSum = bcadd($currFobSum, $nilaiCurr[$mm] ?? '0.000000', 6);
+            $currVolSum = bcadd($currVolSum, $beratCurr[$mm] ?? '0.000000', 6);
+        }
+
+        $prevQStart = ($prevQ - 1) * 3 + 1;
+        $prevQComplete = true;
+        $prevFobSum = '0.000000';
+        $prevVolSum = '0.000000';
+        for ($mm = $prevQStart; $mm <= $prevQStart + 2; $mm++) {
+            $hasM = $currQ === 1 ? !empty($hasPrev[$mm]) : !empty($hasCurr[$mm]);
+            $valM = $currQ === 1 ? ($nilaiPrev[$mm] ?? '0.000000') : ($nilaiCurr[$mm] ?? '0.000000');
+            $volM = $currQ === 1 ? ($beratPrev[$mm] ?? '0.000000') : ($beratCurr[$mm] ?? '0.000000');
+            if (!$hasM) {
+                $prevQComplete = false;
+                break;
+            }
+            $prevFobSum = bcadd($prevFobSum, $valM, 6);
+            $prevVolSum = bcadd($prevVolSum, $volM, 6);
+        }
+
+        if (!$currQComplete || !$prevQComplete) {
+            return [
+                'fob' => null,
+                'volume' => null,
+                'label' => $label,
+                'detail' => ['curr_nilai' => null, 'prev_nilai' => null, 'curr_volume' => null, 'prev_volume' => null],
+            ];
+        }
+
+        return [
+            'fob' => $this->statService->calcBpsGrowth($currFobSum, $prevFobSum),
+            'volume' => $this->statService->calcBpsGrowth($currVolSum, $prevVolSum),
+            'label' => $label,
+            'detail' => [
+                'curr_nilai' => (float) $currFobSum,
+                'prev_nilai' => (float) $prevFobSum,
+                'curr_volume' => (float) $currVolSum,
+                'prev_volume' => (float) $prevVolSum,
+            ],
+        ];
+    }
+
+    /**
+     * Menghitung pertumbuhan C-to-C (Nilai & Volume) kumulatif Jan s.d. bulan target
+     * dibandingkan periode kumulatif yang sama pada tahun sebelumnya.
+     *
+     * @return array<string, mixed>
+     */
+    private function computeCumulativeCtoc(
+        int $targetBulan,
+        int $tahun,
+        array $namaBulanSingkat,
+        array $nilaiCurr,
+        array $beratCurr,
+        array $hasCurr,
+        array $nilaiPrev,
+        array $beratPrev,
+        array $hasPrev
+    ): array {
+        $prevTahun = $tahun - 1;
+        $endMonthName = $namaBulanSingkat[$targetBulan] ?? (string) $targetBulan;
+        $rangeText = $targetBulan === 1 ? 'Jan' : "Jan–{$endMonthName}";
+        $label = "{$rangeText} {$tahun} vs {$rangeText} {$prevTahun}";
+
+        $cumCurrF = '0.000000';
+        $cumPrevF = '0.000000';
+        $cumCurrV = '0.000000';
+        $cumPrevV = '0.000000';
+        $hasAnyPrevCum = false;
+
+        for ($mm = 1; $mm <= $targetBulan; $mm++) {
+            if (!empty($hasCurr[$mm])) {
+                $cumCurrF = bcadd($cumCurrF, $nilaiCurr[$mm] ?? '0.000000', 6);
+                $cumCurrV = bcadd($cumCurrV, $beratCurr[$mm] ?? '0.000000', 6);
+            }
+            if (!empty($hasPrev[$mm])) {
+                $cumPrevF = bcadd($cumPrevF, $nilaiPrev[$mm] ?? '0.000000', 6);
+                $cumPrevV = bcadd($cumPrevV, $beratPrev[$mm] ?? '0.000000', 6);
+                $hasAnyPrevCum = true;
+            }
+        }
+
+        if (!$hasAnyPrevCum) {
+            return [
+                'fob' => null,
+                'volume' => null,
+                'label' => $label,
+                'detail' => ['curr_nilai' => (float) $cumCurrF, 'prev_nilai' => null, 'curr_volume' => (float) $cumCurrV, 'prev_volume' => null],
+            ];
+        }
+
+        return [
+            'fob' => $this->statService->calcBpsGrowth($cumCurrF, $cumPrevF),
+            'volume' => $this->statService->calcBpsGrowth($cumCurrV, $cumPrevV),
+            'label' => $label,
+            'detail' => [
+                'curr_nilai' => (float) $cumCurrF,
+                'prev_nilai' => (float) $cumPrevF,
+                'curr_volume' => (float) $cumCurrV,
+                'prev_volume' => (float) $cumPrevV,
             ],
         ];
     }

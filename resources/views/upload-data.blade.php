@@ -1572,22 +1572,15 @@
         const sumber = document.querySelector('input[name="sumber_data_final"]:checked')?.value || 'distribusi';
         const jenis = document.querySelector('input[name="jenis_data_final"]:checked')?.value || 'Ekspor';
 
-        // Tampilkan kartu inspeksi
-        document.getElementById('cardStageUpload').style.display = 'none';
-        document.getElementById('cardStageInspecting').style.display = 'block';
+        const btnPreview = document.getElementById('btnPeriksaBerkas');
+        if (btnPreview) btnPreview.disabled = true;
         updateStepperUI(2);
-
-        // Simulasi progres checklist
-        setTimeout(() => {
-            document.getElementById('chk-columns').classList.add('active');
-            document.getElementById('inspectionProgressBar').style.width = '50%';
-            updateStepperUI(3);
-        }, 300);
-
-        setTimeout(() => {
-            document.getElementById('chk-master').classList.add('active');
-            document.getElementById('inspectionProgressBar').style.width = '75%';
-        }, 600);
+        if (typeof window !== 'undefined' && window.SidatexUI?.showLoading) {
+            window.SidatexUI.showLoading(
+                'Memeriksa & Memvalidasi Berkas...',
+                'Sedang membaca struktur berkas, memetakan Master HS & Wilayah, dan menghitung pratinjau BRS.'
+            );
+        }
 
         const formData = new FormData();
         formData.append('excel_file_final', activeFile);
@@ -1640,14 +1633,16 @@
             previewDataCache = result;
             activePreviewToken = result.preview_token || null;
 
-            document.getElementById('chk-aggregation').classList.add('active');
-            document.getElementById('inspectionProgressBar').style.width = '100%';
-
-            setTimeout(() => {
-                renderPreviewPanel(result);
-            }, 400);
+            document.getElementById('cardStageUpload').style.display = 'none';
+            if (typeof window !== 'undefined' && window.SidatexUI?.hideLoading) {
+                window.SidatexUI.hideLoading(true);
+            }
+            renderPreviewPanel(result);
 
         } catch (err) {
+            if (typeof window !== 'undefined' && window.SidatexUI?.hideLoading) {
+                window.SidatexUI.hideLoading(true);
+            }
             document.getElementById('cardStageInspecting').style.display = 'none';
             document.getElementById('cardStageUpload').style.display = 'block';
             updateStepperUI(1);
@@ -1658,6 +1653,11 @@
                     ? 'Koneksi gagal atau berkas sedang dikunci oleh aplikasi lain (misalnya DBF Viewer / Excel). Tutup aplikasi tersebut, pastikan server berjalan, lalu coba lagi.'
                     : err.message);
             showAlert('Validasi Berkas Gagal', msg, 'error');
+        } finally {
+            if (typeof window !== 'undefined' && window.SidatexUI?.hideLoading) {
+                window.SidatexUI.hideLoading(true);
+            }
+            if (btnPreview) btnPreview.disabled = false;
         }
     }
 
@@ -1838,16 +1838,20 @@
         if (btnSimpan) btnSimpan.disabled = true;
         if (btnConfirm) btnConfirm.disabled = true;
 
-        document.getElementById('cardStagePreview').style.display = 'none';
-        document.getElementById('cardStageProcessing').style.display = 'block';
         updateStepperUI(5);
+        if (typeof window !== 'undefined' && window.SidatexUI?.showLoading) {
+            window.SidatexUI.showLoading(
+                'Menyimpan & Mengagregasi Data...',
+                'Sistem sedang menyimpan transaksi secara atomik dan membangun Two-Tier Data Mart BRS.'
+            );
+        }
 
-        const subtextEl = document.getElementById('processingStatusSubtext');
         const startTs = Date.now();
         const elapsedTimer = setInterval(() => {
             const sec = Math.floor((Date.now() - startTs) / 1000);
-            if (subtextEl) {
-                subtextEl.textContent = `Sistem sedang menyimpan transaksi secara chunk (500 baris/batch) dan membangun analytical mart BRS... (${sec} detik)`;
+            const descEl = document.getElementById('sdxLoadingDesc');
+            if (descEl) {
+                descEl.textContent = `Menyimpan transaksi secara chunk dan membangun analytical mart BRS... (${sec} detik)`;
             }
         }, 1000);
 
@@ -1866,6 +1870,10 @@
         formData.append('status_final', status);
 
         const renderSuccessResult = (resData, message) => {
+            if (typeof window !== 'undefined' && window.SidatexUI?.hideLoading) {
+                window.SidatexUI.hideLoading(true);
+            }
+            document.getElementById('cardStagePreview').style.display = 'none';
             document.getElementById('cardStageProcessing').style.display = 'none';
             document.getElementById('cardStageSuccess').style.display = 'block';
             updateStepperUI(6);
@@ -1960,6 +1968,9 @@
         } finally {
             clearTimeout(timeoutId);
             clearInterval(elapsedTimer);
+            if (typeof window !== 'undefined' && window.SidatexUI?.hideLoading) {
+                window.SidatexUI.hideLoading(true);
+            }
             isSaveRunning = false;
             if (btnSimpan) btnSimpan.disabled = false;
             if (btnConfirm) btnConfirm.disabled = false;

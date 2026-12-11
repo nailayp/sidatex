@@ -292,6 +292,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const tahun = selTahun.value;
         const jenis = selJenis.value;
 
+        window.SidatexUI?.showLoading('Memuat Analisis Perdagangan...', 'Mengambil peringkat komoditas, negara mitra, dan pelabuhan.');
         fetch(`{{ route('analisis-perdagangan.data') }}?tahun=${tahun}&jenis=${jenis}`)
             .then(res => res.json())
             .then(res => {
@@ -366,6 +367,10 @@ document.addEventListener('DOMContentLoaded', function () {
             })
             .catch(err => {
                 console.error(err);
+                window.SidatexUI?.toast('Gagal memuat data analisis perdagangan.', 'error');
+            })
+            .finally(() => {
+                window.SidatexUI?.hideLoading(true);
             });
     }
 

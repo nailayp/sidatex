@@ -1245,8 +1245,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const formData = new FormData(form);
 
-        // UI Loading State
-        loadingOverlay.style.display = 'flex';
+        // UI Loading State (Unified Singleton Popup)
+        window.SidatexUI?.showLoading('Membaca & Memvalidasi Berkas Neraca...', 'Memeriksa struktur kolom dan melakukan pencocokan master data.');
         btnSubmitPreview.disabled = true;
         alertErrorBox.style.display = 'none';
         previewResults.style.display = 'none';
@@ -1260,7 +1260,7 @@ document.addEventListener('DOMContentLoaded', function () {
         })
         .then(response => response.json().then(data => ({ status: response.status, body: data })))
         .then(({ status, body }) => {
-            loadingOverlay.style.display = 'none';
+            window.SidatexUI?.hideLoading(true);
             btnSubmitPreview.disabled = false;
 
             if (status !== 200 || !body.success) {
@@ -1273,7 +1273,7 @@ document.addEventListener('DOMContentLoaded', function () {
             renderPreviewDashboard(body.preview);
         })
         .catch(err => {
-            loadingOverlay.style.display = 'none';
+            window.SidatexUI?.hideLoading(true);
             btnSubmitPreview.disabled = false;
             alertErrorMessage.textContent = 'Gagal mengirim berkas ke server: ' + err.message;
             alertErrorBox.style.display = 'flex';

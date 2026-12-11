@@ -289,7 +289,7 @@
 
     <!-- Filter Bar -->
     <div class="log-filter-card">
-        <form method="GET" action="{{ route('activity-logs') }}">
+        <form method="GET" action="{{ route('activity-logs') }}" data-sdx-loading data-sdx-loading-title="Menyaring Log Aktivitas..." data-sdx-loading-desc="Memuat riwayat audit trail sesuai kriteria filter.">
             <div class="log-filter-grid">
                 <!-- Baris 1: 3 Kolom Seimbang -->
                 <div class="form-group-filter">

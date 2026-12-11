@@ -280,7 +280,7 @@ class SchemaPeriodVolumeQuarterAndSsoTest extends TestCase
             $html = $this->actingAs($localUser)->get(route('dashboard'))->assertStatus(200)->getContent();
             $this->assertStringContainsString('id="kpiYonyVolume"', $html);
             $this->assertStringContainsString('id="filterPeriodeMode"', $html);
-            $this->assertStringContainsString('id="cardQuarterlyYoyOverview"', $html);
+            $this->assertStringContainsString('id="cardGrowthVolYoyQtr"', $html);
         } finally {
             DB::rollBack();
         }
@@ -399,8 +399,9 @@ class SchemaPeriodVolumeQuarterAndSsoTest extends TestCase
 
         $page = $this->actingAs($superAdmin)->get(route('dashboard'));
         $page->assertStatus(200);
-        $page->assertSee('YoY Triwulanan • Total');
-        $page->assertSee('Data pembanding belum tersedia');
+        $page->assertSee('Nilai YoY (Triwulanan)');
+        $page->assertSee('Volume YoY (Triwulanan)');
+        $page->assertSee('Belum tersedia');
 
         DB::beginTransaction();
         try {

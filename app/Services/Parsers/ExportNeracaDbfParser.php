@@ -66,9 +66,9 @@ class ExportNeracaDbfParser implements DbfParserInterface
         }
 
         if (!$tahun || !$bulan) {
-            if ($originalFilename && preg_match('/(\d{2})(\d{2})/', $originalFilename, $matches)) {
-                $tahun = 2000 + (int)$matches[1];
-                $bulan = (int)$matches[2];
+            if ($originalFilename && preg_match('/(?:^|[^0-9])([123]\d)(0[1-9]|1[0-2])(?=[^0-9]|$)/', pathinfo(basename($originalFilename), PATHINFO_FILENAME), $matches)) {
+                $tahun = 2000 + (int) $matches[1];
+                $bulan = (int) $matches[2];
             }
         }
 
@@ -155,5 +155,52 @@ class ExportNeracaDbfParser implements DbfParserInterface
                 'nama_kppbc' => null,
             ];
         }
+    }
+
+    /**
+     * Memvalidasi wilayah asal komoditas pada satu baris Ekspor Neraca (PROVORIG-based Riau).
+     * Pada arsip BPS tahun 2025, kolom PROVORIG2 dapat terisi kode provinsi pelabuhan muat
+     * (2 digit awal PELABUHAN, mis. 31 untuk IDCGK) selama PROVORIG berawalan 14 (Riau).
+     *
+     * @param array<string, mixed> $row
+     * @param array<string, string> $masterWilayahBps
+     * @return array<int, string>
+     */
+    public static function validateOriginRegionRow(array $row, array $masterWilayahBps): array
+    {
+        $errors = [];
+        $provOrig = trim((string) ($row['provorig'] ?? ($row['kabkota_code'] ?? '')));
+        $bpsPortCode = trim((string) ($row['pelabuhan_bps'] ?? ''));
+
+        if (array_key_exists('provorig2', $row) && $row['provorig2'] !== null) {
+            $provOrig2 = trim((string) $row['provorig2']);
+            $isPortProvinceAlias = (
+                $provOrig2 !== ''
+                && $bpsPortCode !== ''
+                && strlen($bpsPortCode) >= 2
+                && substr($bpsPortCode, 0, 2) === $provOrig2
+                && str_starts_with($provOrig, '14')
+            );
+            if ($provOrig2 === '' || ($provOrig2 !== '14' && !$isPortProvinceAlias)) {
+                $errors[] = "PROVORIG2 '{$provOrig2}' bukan provinsi asal barang Riau (14).";
+            }
+        } elseif (array_key_exists('provpod', $row) && $row['provpod'] !== null) {
+            $provPod = trim((string) $row['provpod']);
+            if ($provPod === '' || $provPod !== '14') {
+                $errors[] = "PROVPOD '{$provPod}' bukan provinsi wilayah Riau (14).";
+            }
+        } else {
+            $errors[] = "Kolom wilayah provinsi (PROVORIG2 / PROVPOD) tidak ditemukan pada transaksi Ekspor Neraca.";
+        }
+
+        if ($provOrig === '') {
+            $errors[] = "Kode Kab/Kota asal komoditas (PROVORIG) kosong pada transaksi Ekspor Neraca.";
+        } elseif (!isset($masterWilayahBps[$provOrig])) {
+            $errors[] = "Kab/Kota produsen '{$provOrig}' belum terdaftar di Master Wilayah.";
+        } elseif (!str_starts_with($provOrig, '14')) {
+            $errors[] = "PROVORIG '{$provOrig}' bukan kabupaten/kota asal barang Provinsi Riau (14).";
+        }
+
+        return $errors;
     }
 }

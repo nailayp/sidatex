@@ -23,9 +23,9 @@ class ActivityLogController extends Controller
         $isSuperAdmin = ((int) $currentUser->role_id === 1 || ($currentUser->role && strtolower(trim((string) $currentUser->role->nama_role)) === 'super admin'));
         $isViewerEksekutif = ((int) $currentUser->role_id === 3 || ($currentUser->role && strtolower(trim((string) $currentUser->role->nama_role)) === 'viewer eksekutif'));
 
-        // Viewer Eksekutif: dialihkan ke dashboard sesuai kebijakan sebelumnya
+        // Viewer Eksekutif: dialihkan ke dashboard dengan pesan otorisasi yang jelas
         if ($isViewerEksekutif) {
-            return redirect()->route('dashboard')->with('error', 'Akses ditolak. Viewer Eksekutif hanya memiliki akses pemantauan dashboard.');
+            return redirect()->route('dashboard')->with('error', 'Akses ditolak. Halaman Log Aktivitas hanya dapat diakses oleh Super Admin.');
         }
 
         // Pegawai BPS maupun role non-Super Admin lainnya dilarang mengakses Log Aktivitas

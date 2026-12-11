@@ -569,7 +569,7 @@
 
     <!-- Filter & Kontrol Halaman Trash -->
     <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1rem 1.5rem; margin-bottom: 1.25rem; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
-        <form method="GET" action="{{ route('trash-data') }}" style="display: flex; gap: 1rem; align-items: flex-end; flex-wrap: wrap;">
+        <form method="GET" action="{{ route('trash-data') }}" data-sdx-loading data-sdx-loading-title="Memuat Data Trash..." data-sdx-loading-desc="Menyaring daftar arsip batch di Trash." style="display: flex; gap: 1rem; align-items: flex-end; flex-wrap: wrap;">
             <div style="flex: 1; min-width: 200px;">
                 <label for="q" style="display: block; font-size: 0.78rem; font-weight: 700; color: #475569; text-transform: uppercase; margin-bottom: 0.35rem;">Pencarian Trash</label>
                 <input type="text" id="q" name="q" value="{{ request('q') }}" placeholder="Ketik nama berkas, nomor batch..." style="width: 100%; padding: 0.55rem 0.85rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.88rem; box-sizing: border-box;">
@@ -962,6 +962,7 @@
         const btn = form.querySelector('button[type="submit"]');
         if (btn) btn.disabled = true;
 
+        window.SidatexUI?.showLoading('Memulihkan Batch...', `Mengembalikan dokumen '${fileName}' dari Trash.`);
         try {
             const token = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
             const response = await fetch(form.action, {
@@ -985,6 +986,7 @@
             console.error(err);
             showTrashBulkNotice(`Terjadi kesalahan jaringan saat memulihkan '${fileName}'.`, 'error');
         } finally {
+            window.SidatexUI?.hideLoading(true);
             if (btn) btn.disabled = false;
         }
         return false;
@@ -1038,6 +1040,12 @@
         }
         if (btnCancel) btnCancel.disabled = true;
 
+        closeTrashConfirmDialog(dialogId);
+        window.SidatexUI?.showLoading(
+            isForceDelete ? 'Menghapus Permanen...' : 'Memulihkan Batch...',
+            isForceDelete ? 'Menghapus data batch dan transaksi terkait secara permanen.' : 'Mengembalikan data batch terpilih ke Manajemen Data.'
+        );
+
         try {
             const token = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
             const fetchOptions = {
@@ -1056,7 +1064,6 @@
             const response = await fetch(endpoint, fetchOptions);
             const data = await response.json().catch(() => ({}));
             pendingSingleTrashAction = null;
-            closeTrashConfirmDialog(dialogId);
 
             if (!response.ok || !data.success) {
                 showTrashBulkNotice(data.message || 'Gagal memproses data di Trash.', 'error');
@@ -1075,6 +1082,7 @@
             closeTrashConfirmDialog(dialogId);
             showTrashBulkNotice('Terjadi kesalahan jaringan saat memproses data.', 'error');
         } finally {
+            window.SidatexUI?.hideLoading(true);
             if (btnConfirm) {
                 btnConfirm.disabled = false;
                 btnConfirm.textContent = defaultConfirmText;

@@ -76,7 +76,7 @@ class MasterDataSeeder extends Seeder{
                 ['kode_kabkota' => '1409', 'nama_kabkota' => 'Kab. Rokan Hilir'],
                 ['kode_kabkota' => '1410', 'nama_kabkota' => 'Kab. Kepulauan Meranti'],
                 ['kode_kabkota' => '1471', 'nama_kabkota' => 'Kota Pekanbaru'],
-                ['kode_kabkota' => '1472', 'nama_kabkota' => 'Kota Dumai'],
+                ['kode_kabkota' => '1473', 'nama_kabkota' => 'Kota Dumai'],
             ];
 
             foreach ($kabkotas as $kab) {
@@ -200,5 +200,7 @@ if ($existingHs) {
         }
 
         fclose($file);
+
+        $this->call(MasterWilayahRiau1400Seeder::class);
     }
 }

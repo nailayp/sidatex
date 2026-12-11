@@ -463,7 +463,7 @@ class NeracaUploadService
             }
         }
 
-        return null;
+        return DbfReaderService::parseSpreadsheetYear($rawYear);
     }
 
     /**
@@ -501,7 +501,7 @@ class NeracaUploadService
             }
         }
 
-        return null;
+        return DbfReaderService::parseSpreadsheetMonth($rawMonth);
     }
 
     /**

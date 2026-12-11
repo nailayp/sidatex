@@ -287,9 +287,11 @@ class UploadController extends Controller
         DB::beginTransaction();
         try {
             // A. Simpan data batch
+            $sumberExcel = strtolower((string) $request->input('sumber_data_final', 'distribusi')) ?: 'distribusi';
             $batchId = DB::table('data_batches')->insertGetId([
                 'nama_file' => $storedFilename,
                 'jenis_data' => $request->jenis_data_final,
+                'tipe_sumber' => $sumberExcel,
                 'ukuran_file' => $ukuranMB,
                 'status' => $statusDb,
                 'uploaded_by' => Auth::id() ?? 1,
@@ -307,6 +309,34 @@ class UploadController extends Controller
                 $batchId,
                 $request->jenis_data_final
             );
+
+            $detectedExcelPeriod = DB::table('distribusi_transactions')
+                ->where('batch_id', $batchId)
+                ->select('tahun', 'bulan')
+                ->first();
+
+            if ($detectedExcelPeriod && $detectedExcelPeriod->tahun && $detectedExcelPeriod->bulan) {
+                $existingExcelBatch = DB::table('data_batches')
+                    ->where('batch_id', '!=', $batchId)
+                    ->where('tipe_sumber', $sumberExcel)
+                    ->whereRaw('LOWER(jenis_data) = ?', [strtolower((string) $request->jenis_data_final)])
+                    ->where('periode_tahun', $detectedExcelPeriod->tahun)
+                    ->where('periode_bulan', $detectedExcelPeriod->bulan)
+                    ->whereNotIn('batch_id', function ($query) {
+                        $query->select('batch_id')->from('trash')->whereNull('restored_at');
+                    })
+                    ->first();
+
+                if ($existingExcelBatch) {
+                    throw new \Exception("Periode {$request->jenis_data_final} {$sumberExcel} Bulan {$detectedExcelPeriod->bulan}/{$detectedExcelPeriod->tahun} sudah pernah tersimpan di sistem (Batch #{$existingExcelBatch->batch_id}).");
+                }
+
+                DB::table('data_batches')->where('batch_id', $batchId)->update([
+                    'periode_tahun' => $detectedExcelPeriod->tahun,
+                    'periode_bulan' => $detectedExcelPeriod->bulan,
+                    'updated_at' => now(),
+                ]);
+            }
 
             // C. Commit transaksi jika semua berhasil
             DB::commit();

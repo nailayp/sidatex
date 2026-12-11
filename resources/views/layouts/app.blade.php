@@ -152,11 +152,14 @@
 
                     <div class="topbar-title-group">
                         <nav class="topbar-breadcrumb" aria-label="Breadcrumb">
-                            <span>SIDATEX</span>
-                            <span class="topbar-crumb-sep" aria-hidden="true">/</span>
-                            <span>@yield('page_breadcrumb', $resolvedPage[1])</span>
+                            <ol class="topbar-crumb-list">
+                                <li class="topbar-crumb-root"><a href="{{ route('dashboard') }}">SIDATEX</a></li>
+                                <li class="topbar-crumb-current">
+                                    <span aria-current="page" title="@yield('page_breadcrumb', $resolvedPage[1])">@yield('page_breadcrumb', $resolvedPage[1])</span>
+                                </li>
+                            </ol>
                         </nav>
-                        <div class="topbar-page-name">@yield('page_title', $resolvedPage[0])</div>
+                        <div class="topbar-page-name" title="@yield('page_title', $resolvedPage[0])">@yield('page_title', $resolvedPage[0])</div>
                     </div>
                 </div>
 
@@ -197,7 +200,7 @@
                                 <div class="dropdown-role-tag">{{ $resolvedRoleLabel }}</div>
                             </div>
                             <div class="user-dropdown-divider"></div>
-                            <form action="{{ route('logout') }}" method="POST" style="margin: 0;">
+                            <form action="{{ route('logout') }}" method="POST" style="margin: 0;" data-sdx-logout-form>
                                 @csrf
                                 <button type="submit" class="user-dropdown-logout-btn">
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -229,6 +232,34 @@
     </div>
 
     <div class="sdx-toast-region" id="sdxToastRegion" aria-live="polite" aria-atomic="false"></div>
+
+    @if(session('welcome_toast'))
+    <script>
+    document.addEventListener('DOMContentLoaded', function () {
+        var welcomeMsg = @json(session('welcome_toast'));
+        if (welcomeMsg && window.SidatexUI && typeof window.SidatexUI.toast === 'function') {
+            window.SidatexUI.toast(welcomeMsg, 'welcome', 4800, {
+                title: 'Selamat Datang',
+                waitForLoading: true
+            });
+        }
+    });
+    </script>
+    @endif
+
+    @if(session('error') && !request()->routeIs('manajemen-data*', 'trash-data*'))
+    <script>
+    document.addEventListener('DOMContentLoaded', function () {
+        var errorMsg = @json(session('error'));
+        if (errorMsg && window.SidatexUI && typeof window.SidatexUI.toast === 'function') {
+            window.SidatexUI.toast(errorMsg, 'error', 6500, {
+                title: 'Akses Ditolak',
+                waitForLoading: true
+            });
+        }
+    });
+    </script>
+    @endif
 
     @stack('scripts')
 </body>

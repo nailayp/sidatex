@@ -349,4 +349,257 @@ class DbfReaderService
 
         return $sign . $intPart . '.' . $fracPart;
     }
+
+    /**
+     * Mengekstrak pasangan kolom dinamis volume (BMMYY) / nilai (NMMYY) dan periode aktual
+     * untuk berkas DBF Impor. Beberapa berkas historis BPS (mis. Impor Neraca 2025)
+     * menggunakan ulang header template B1026/N1026 sementara periode aslinya tercatat
+     * pada nama berkas (mis. *_0125.dbf untuk Januari 2025).
+     *
+     * @param array<int, string> $fields
+     * @return array{vol_col:string, val_col:string, bulan:int, tahun:int}
+     * @throws Exception
+     */
+    public static function resolveImportDynamicColumns(
+        array $fields,
+        ?string $originalFilename = null,
+        string $contextLabel = 'Impor'
+    ): array {
+        $volCols = [];
+        $valCols = [];
+        $fallbackVolCol = null;
+        $fallbackValCol = null;
+        $colBulan = null;
+        $colTahun = null;
+
+        foreach ($fields as $f) {
+            if (preg_match('/^B(\d{2})(\d{2})$/i', $f, $matches)) {
+                $mm = (int) $matches[1];
+                $yy = (int) $matches[2];
+                $fallbackVolCol = $f;
+                if ($mm >= 1 && $mm <= 12) {
+                    $volCols[sprintf('%02d%02d', $mm, $yy)] = $f;
+                    $colBulan = $mm;
+                    $colTahun = 2000 + $yy;
+                }
+            } elseif (preg_match('/^N(\d{2})(\d{2})$/i', $f, $matches)) {
+                $mm = (int) $matches[1];
+                $yy = (int) $matches[2];
+                $fallbackValCol = $f;
+                if ($mm >= 1 && $mm <= 12) {
+                    $valCols[sprintf('%02d%02d', $mm, $yy)] = $f;
+                    if ($colBulan === null) {
+                        $colBulan = $mm;
+                        $colTahun = 2000 + $yy;
+                    }
+                }
+            }
+        }
+
+        if (!$fallbackVolCol || !$fallbackValCol) {
+            throw new Exception("Kolom dinamis volume (BMMYY) atau nilai (NMMYY) tidak ditemukan pada berkas {$contextLabel}.");
+        }
+
+        $volCol = $fallbackVolCol;
+        $valCol = $fallbackValCol;
+        $bulan = $colBulan;
+        $tahun = $colTahun;
+
+        $filenamePeriod = self::extractImportPeriodFromFilename($originalFilename);
+        if ($filenamePeriod !== null) {
+            $bulan = $filenamePeriod['bulan'];
+            $tahun = $filenamePeriod['tahun'];
+            $periodKey = sprintf('%02d%02d', $bulan, $tahun % 100);
+            if (isset($volCols[$periodKey])) {
+                $volCol = $volCols[$periodKey];
+            }
+            if (isset($valCols[$periodKey])) {
+                $valCol = $valCols[$periodKey];
+            }
+        }
+
+        if ($bulan === null || $bulan < 1 || $bulan > 12 || $tahun === null || $tahun < 2000) {
+            throw new Exception("Periode transaksi (bulan/tahun) tidak valid pada berkas {$contextLabel}.");
+        }
+
+        return [
+            'vol_col' => $volCol,
+            'val_col' => $valCol,
+            'bulan' => $bulan,
+            'tahun' => $tahun,
+        ];
+    }
+
+    /**
+     * Mengekstrak periode bulan & tahun dari nama berkas DBF Impor (mis. _0125.dbf -> 01/2025).
+     * Mengabaikan angka di tengah prefiks panjang (mis. timestamp 10 digit atau kode KPPBC 6 digit).
+     *
+     * @return array{bulan:int, tahun:int}|null
+     */
+    public static function extractImportPeriodFromFilename(?string $originalFilename): ?array
+    {
+        if ($originalFilename === null || trim($originalFilename) === '') {
+            return null;
+        }
+
+        $stem = pathinfo(basename($originalFilename), PATHINFO_FILENAME);
+        if ($stem === '') {
+            return null;
+        }
+
+        // Format eksplisit tahun 4 digit: YYYY-MM atau YYYYMM
+        if (preg_match_all('/(?:^|[^0-9])(20\d{2})[-_\s]?(0[1-9]|1[0-2])(?=[^0-9]|$)/', $stem, $matches) && !empty($matches[0])) {
+            return [
+                'tahun' => (int) end($matches[1]),
+                'bulan' => (int) end($matches[2]),
+            ];
+        }
+
+        // Format eksplisit MM-YYYY / MM_YYYY
+        if (preg_match_all('/(?:^|[^0-9])(0[1-9]|1[0-2])[-_\s](20\d{2})(?=[^0-9]|$)/', $stem, $matches) && !empty($matches[0])) {
+            return [
+                'bulan' => (int) end($matches[1]),
+                'tahun' => (int) end($matches[2]),
+            ];
+        }
+
+        // Format baku BPS Impor: token 4 digit MMYY berdiri sendiri (mis. _0125, _1026, _0125 (1))
+        if (preg_match_all('/(?:^|[^0-9])(0[1-9]|1[0-2])([123]\d)(?=[^0-9]|$)/', $stem, $matches) && !empty($matches[0])) {
+            return [
+                'bulan' => (int) end($matches[1]),
+                'tahun' => 2000 + (int) end($matches[2]),
+            ];
+        }
+
+        return null;
+    }
+
+    /**
+     * Mengonversi nilai serial date Excel (epoch 1900) atau string tanggal ke DateTimeImmutable.
+     */
+    public static function parseExcelDateValue(mixed $rawValue): ?\DateTimeImmutable
+    {
+        if ($rawValue === null) {
+            return null;
+        }
+
+        if ($rawValue instanceof \DateTimeInterface) {
+            return \DateTimeImmutable::createFromInterface($rawValue);
+        }
+
+        $str = trim((string) $rawValue);
+        if ($str === '') {
+            return null;
+        }
+
+        // Excel serial date 1970-01-01 (25569) s.d. 2099-12-31 (73050)
+        if (is_numeric($str)) {
+            $num = (float) $str;
+            if ($num >= 25569 && $num <= 73050) {
+                $days = (int) floor($num);
+                return (new \DateTimeImmutable('1899-12-30', new \DateTimeZone('UTC')))->modify("+{$days} days");
+            }
+            return null;
+        }
+
+        // ISO / Y-M-D atau Y/M/D atau Y-M
+        if (preg_match('/^(20\d{2})[-\/.](0?[1-9]|1[0-2])(?:[-\/.](\d{1,2}))?(?:\s+.*)?$/', $str, $m)) {
+            $day = isset($m[3]) ? max(1, min(28, (int) $m[3])) : 1;
+            return new \DateTimeImmutable(sprintf('%04d-%02d-%02d', (int) $m[1], (int) $m[2], $day), new \DateTimeZone('UTC'));
+        }
+
+        // DD/MM/YYYY atau MM/DD/YYYY (fallback bila bulan > 12) atau MM/YYYY
+        if (preg_match('/^(\d{1,2})[-\/.](\d{1,2})[-\/.](20\d{2})(?:\s+.*)?$/', $str, $m)) {
+            $first = (int) $m[1];
+            $second = (int) $m[2];
+            $month = ($second >= 1 && $second <= 12) ? $second : (($first >= 1 && $first <= 12) ? $first : null);
+            if ($month !== null) {
+                return new \DateTimeImmutable(sprintf('%04d-%02d-01', (int) $m[3], $month), new \DateTimeZone('UTC'));
+            }
+        }
+
+        if (preg_match('/^(0?[1-9]|1[0-2])[-\/.](20\d{2})$/', $str, $m)) {
+            return new \DateTimeImmutable(sprintf('%04d-%02d-01', (int) $m[2], (int) $m[1]), new \DateTimeZone('UTC'));
+        }
+
+        return null;
+    }
+
+    /**
+     * Mem-parsing nilai sel Excel menjadi tahun 4 digit (mendukung angka 2/4 digit, string tanggal, & Excel serial date).
+     */
+    public static function parseSpreadsheetYear(mixed $rawValue): ?int
+    {
+        if ($rawValue === null) {
+            return null;
+        }
+
+        $str = trim((string) $rawValue);
+        if ($str === '') {
+            return null;
+        }
+
+        if (is_numeric($str)) {
+            $num = (float) $str;
+            if (abs($num - round($num)) < 0.000001) {
+                $intVal = (int) round($num);
+                if ($intVal >= 2000 && $intVal <= 2099) {
+                    return $intVal;
+                }
+                if ($intVal >= 0 && $intVal <= 99) {
+                    return 2000 + $intVal;
+                }
+            }
+        }
+
+        $date = self::parseExcelDateValue($rawValue);
+        return $date ? (int) $date->format('Y') : null;
+    }
+
+    /**
+     * Mem-parsing nilai sel Excel menjadi nomor bulan 1..12 (mendukung angka, nama bulan ID/EN, tanggal, & serial date).
+     */
+    public static function parseSpreadsheetMonth(mixed $rawValue): ?int
+    {
+        if ($rawValue === null) {
+            return null;
+        }
+
+        $str = trim((string) $rawValue);
+        if ($str === '') {
+            return null;
+        }
+
+        if (is_numeric($str)) {
+            $num = (float) $str;
+            if (abs($num - round($num)) < 0.000001) {
+                $intVal = (int) round($num);
+                if ($intVal >= 1 && $intVal <= 12) {
+                    return $intVal;
+                }
+            }
+        }
+
+        $lower = mb_strtolower($str);
+        $monthMap = [
+            'januari' => 1, 'january' => 1, 'jan' => 1,
+            'februari' => 2, 'february' => 2, 'feb' => 2,
+            'maret' => 3, 'march' => 3, 'mar' => 3,
+            'april' => 4, 'apr' => 4,
+            'mei' => 5, 'may' => 5,
+            'juni' => 6, 'june' => 6, 'jun' => 6,
+            'juli' => 7, 'july' => 7, 'jul' => 7,
+            'agustus' => 8, 'august' => 8, 'agu' => 8, 'ags' => 8, 'aug' => 8,
+            'september' => 9, 'sep' => 9, 'sept' => 9,
+            'oktober' => 10, 'october' => 10, 'okt' => 10, 'oct' => 10,
+            'november' => 11, 'nov' => 11,
+            'desember' => 12, 'december' => 12, 'des' => 12, 'dec' => 12,
+        ];
+        if (isset($monthMap[$lower])) {
+            return $monthMap[$lower];
+        }
+
+        $date = self::parseExcelDateValue($rawValue);
+        return $date ? (int) $date->format('n') : null;
+    }
 }

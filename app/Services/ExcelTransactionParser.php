@@ -151,12 +151,6 @@ class ExcelTransactionParser
         $totalInserted = 0;
         $now = now();
 
-        $namaBulanKeAngka = [
-            'januari' => 1, 'februari' => 2, 'maret' => 3, 'april' => 4,
-            'mei' => 5, 'juni' => 6, 'juli' => 7, 'agustus' => 8,
-            'september' => 9, 'oktober' => 10, 'november' => 11, 'desember' => 12
-        ];
-
         while ($xml->read()) {
             if ($xml->nodeType !== XMLReader::ELEMENT || $xml->localName !== 'row') {
                 continue;
@@ -197,26 +191,18 @@ class ExcelTransactionParser
                 return null;
             };
 
-            // Parse Bulan
+            // Parse Bulan (mendukung angka, nama bulan ID/EN, tanggal, & serial date Excel)
             $bulanRaw = $getVal(['BULAN', 'BLN', 'MONTH']);
             if ($bulanRaw === null) continue;
 
-            $bulan = null;
-            $bulanLower = mb_strtolower($bulanRaw);
-            if (isset($namaBulanKeAngka[$bulanLower])) {
-                $bulan = $namaBulanKeAngka[$bulanLower];
-            } elseif (is_numeric($bulanRaw)) {
-                $bulan = (int)$bulanRaw;
-            }
+            $bulan = DbfReaderService::parseSpreadsheetMonth($bulanRaw);
             if (!$bulan || $bulan < 1 || $bulan > 12) continue;
 
-            // Parse Tahun
+            // Parse Tahun (mendukung 2/4 digit, tanggal, & serial date Excel)
             $tahunRaw = $getVal(['TAHUN', 'THN', 'YEAR']);
-            if ($tahunRaw === null || !is_numeric($tahunRaw)) continue;
-            $tahun = (int)$tahunRaw;
-            if ($tahun >= 20 && $tahun <= 26) {
-                $tahun += 2000;
-            }
+            if ($tahunRaw === null) continue;
+            $tahun = DbfReaderService::parseSpreadsheetYear($tahunRaw);
+            if (!$tahun || $tahun < 2000) continue;
 
             // Parse Nilai FOB / CIF (presisi string desimal tanpa null -> 0 diam-diam)
             $nilaiRaw = $getVal(['FOB (US$)', 'CIF (US$)', 'NILAI', 'FOB', 'CIF', 'VAL', 'VALUE']);

@@ -63,11 +63,14 @@ class LoginController extends Controller
         // Jika namanya berbeda (misal 'role' atau 'id_role'), silakan sesuaikan.
 
         // Hanya Super Admin (Role 1) diarahkan ke Upload Data; Pegawai (Role 2) & Viewer Eksekutif (Role 3) ke Dashboard
+        $displayName = trim((string) ($user->nama ?: ($user->name ?: $user->username)));
+        $welcomeMessage = "Selamat datang, {$displayName}!";
+
         if ((int) $user->role_id === 1) {
-            return redirect()->route('upload-data');
+            return redirect()->route('upload-data')->with('welcome_toast', $welcomeMessage);
         }
 
-        return redirect()->route('dashboard');
+        return redirect()->route('dashboard')->with('welcome_toast', $welcomeMessage);
     }
 
     /**

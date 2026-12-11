@@ -233,32 +233,8 @@ class DbfUploadValidationService
                     $categoryErrors['wilayah']++;
                 }
             } elseif ($sourceType === 'neraca' && $transactionType === 'ekspor') {
-                if (array_key_exists('provorig2', $row) && $row['provorig2'] !== null) {
-                    $provOrig2 = trim((string)$row['provorig2']);
-                    if ($provOrig2 === '' || $provOrig2 !== '14') {
-                        $rowErrors[] = "PROVORIG2 '{$provOrig2}' bukan provinsi asal komoditas Riau (14).";
-                        $categoryErrors['wilayah']++;
-                    }
-                } elseif (array_key_exists('provpod', $row) && $row['provpod'] !== null) {
-                    $provPod = trim((string)$row['provpod']);
-                    if ($provPod === '' || $provPod !== '14') {
-                        $rowErrors[] = "PROVPOD '{$provPod}' bukan provinsi wilayah Riau (14).";
-                        $categoryErrors['wilayah']++;
-                    }
-                } else {
-                    $rowErrors[] = "Kolom wilayah provinsi (PROVORIG2 / PROVPOD) tidak tersedia pada transaksi Neraca Ekspor.";
-                    $categoryErrors['wilayah']++;
-                }
-
-                $provOrig = trim((string)($row['provorig'] ?? ($row['kabkota_code'] ?? '')));
-                if ($provOrig === '') {
-                    $rowErrors[] = "Kode Kab/Kota asal komoditas (PROVORIG) kosong pada transaksi Neraca Ekspor.";
-                    $categoryErrors['wilayah']++;
-                } elseif (!isset($masterWilayahBps[$provOrig])) {
-                    $rowErrors[] = "Kab/Kota produsen '{$provOrig}' belum terdaftar di Master Wilayah.";
-                    $categoryErrors['wilayah']++;
-                } elseif (!str_starts_with($provOrig, '14')) {
-                    $rowErrors[] = "PROVORIG '{$provOrig}' bukan wilayah asal komoditas Riau (14).";
+                foreach (\App\Services\Parsers\ExportNeracaDbfParser::validateOriginRegionRow($row, $masterWilayahBps) as $regionErr) {
+                    $rowErrors[] = $regionErr;
                     $categoryErrors['wilayah']++;
                 }
             } elseif ($sourceType === 'neraca' && $transactionType === 'impor') {
