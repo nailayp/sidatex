@@ -48,7 +48,7 @@
     }
 
     .trash-header-title-box h1 {
-        font-family: var(--sdx-font-display, 'Plus Jakarta Sans', sans-serif);
+        font-family: var(--sdx-font-display, 'Roboto', sans-serif);
         font-size: 1.38rem;
         font-weight: 800;
         color: #0f1e3d;

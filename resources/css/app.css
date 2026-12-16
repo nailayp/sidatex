@@ -4,13 +4,18 @@
 @source '../../storage/framework/views/*.php';
 
 @theme {
-    --font-sans: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    --font-sans: 'Open Sans', sans-serif;
+    --font-serif: 'Roboto', sans-serif;
+    --font-mono: 'Roboto Mono', monospace;
 }
 
 /* =====================================================================
    SIDATEX DESIGN SYSTEM TOKENS — BPS PROVINSI RIAU ENTERPRISE
    ===================================================================== */
 :root {
+    --sdx-font-sans: 'Open Sans', sans-serif;
+    --sdx-font-display: 'Roboto', sans-serif;
+    --sdx-font-mono: 'Roboto Mono', monospace;
     --sdx-navy: #0f1e3d;
     --sdx-navy-2: #162b54;
     --sdx-navy-3: #122047;
@@ -105,6 +110,13 @@ textarea {
     font-family: inherit;
 }
 
+code,
+kbd,
+samp,
+pre {
+    font-family: var(--sdx-font-mono);
+}
+
 :focus-visible {
     outline: 2.5px solid var(--sdx-royal);
     outline-offset: 2px;
@@ -180,6 +192,7 @@ textarea {
 }
 
 .sidebar-brand-title {
+    font-family: var(--sdx-font-display);
     font-size: 1.12rem;
     font-weight: 800;
     color: var(--sdx-sidebar-brand-title);
@@ -498,6 +511,7 @@ textarea {
 }
 
 .topbar-page-name {
+    font-family: var(--sdx-font-display);
     font-size: 0.98rem;
     font-weight: 800;
     color: var(--sdx-navy);
@@ -738,6 +752,7 @@ textarea {
 }
 
 .sdx-page-title {
+    font-family: var(--sdx-font-display);
     margin: 0;
     font-size: 1.35rem;
     font-weight: 800;
@@ -1067,6 +1082,7 @@ dialog.sdx-dialog::backdrop {
 }
 
 .sdx-dialog-title {
+    font-family: var(--sdx-font-display);
     margin: 0;
     font-size: 1.05rem;
     font-weight: 800;
@@ -1351,6 +1367,7 @@ dialog.sdx-loading-dialog::backdrop {
 }
 
 .gov-title {
+    font-family: var(--sdx-font-display);
     font-size: 20px;
     font-weight: 800;
     color: var(--sdx-navy);

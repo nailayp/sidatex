@@ -7,6 +7,7 @@
 
     <title>Masuk | SIDATEX BPS Provinsi Riau</title>
 
+    @fonts
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 
     <style>
@@ -19,7 +20,7 @@
             min-height: 100vh;
             display: flex;
             flex-direction: column;
-            font-family: var(--font-sans, 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+            font-family: var(--sdx-font-sans, 'Open Sans', sans-serif);
             position: relative;
         }
 
@@ -100,6 +101,7 @@
         }
 
         .login-brand-copy strong {
+            font-family: var(--sdx-font-display, 'Roboto', sans-serif);
             color: #ffffff;
             font-size: 1.5rem;
             font-weight: 800;
@@ -207,6 +209,7 @@
         }
 
         .login-panel-heading h1 {
+            font-family: var(--sdx-font-display, 'Roboto', sans-serif);
             font-size: 1.5rem;
             font-weight: 800;
             color: #0f1e3d;

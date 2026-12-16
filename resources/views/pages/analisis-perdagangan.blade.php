@@ -21,7 +21,7 @@
         border-top: 3px solid #1d4ed8;
     }
     .page-heading h1 {
-        font-family: var(--sdx-font-display, 'Plus Jakarta Sans', sans-serif);
+        font-family: var(--sdx-font-display, 'Roboto', sans-serif);
         font-size: 1.42rem;
         font-weight: 800;
         color: #0f1e3d;
@@ -98,7 +98,7 @@
         min-width: 0;
     }
     .chart-card h2 {
-        font-family: var(--sdx-font-display, 'Plus Jakarta Sans', sans-serif);
+        font-family: var(--sdx-font-display, 'Roboto', sans-serif);
         font-size: 1.05rem;
         font-weight: 800;
         color: #0f1e3d;
@@ -231,6 +231,9 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    if (typeof Chart !== 'undefined' && Chart.defaults?.font) {
+        Chart.defaults.font.family = "'Open Sans', sans-serif";
+    }
     const selTahun = document.getElementById('analisisTahun');
     const selJenis = document.getElementById('analisisJenis');
     const btnRefresh = document.getElementById('btnRefreshAnalisis');

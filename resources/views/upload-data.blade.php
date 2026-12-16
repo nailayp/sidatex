@@ -522,7 +522,7 @@
     }
 
     .header-page-title {
-        font-family: var(--sdx-font-display, 'Plus Jakarta Sans', sans-serif);
+        font-family: var(--sdx-font-display, 'Roboto', sans-serif);
         font-size: 1.45rem;
         font-weight: 800;
         color: #0f1e3d;

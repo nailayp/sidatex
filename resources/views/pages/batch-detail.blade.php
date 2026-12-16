@@ -122,7 +122,7 @@
                 <a href="{{ route('manajemen-data') }}" class="sdx-btn sdx-btn-outline sdx-btn-sm" style="margin-bottom: 0.65rem;" data-sdx-nav-loading>
                     &larr; Kembali ke Manajemen Data
                 </a>
-                <h1 style="margin: 0; font-size: 1.28rem; font-weight: 800; color: #0f1e3d;">{{ $batch->nama_file }}</h1>
+                <h1 style="margin: 0; font-family: var(--sdx-font-display, 'Roboto', sans-serif); font-size: 1.28rem; font-weight: 800; color: #0f1e3d;">{{ $batch->nama_file }}</h1>
                 <p style="margin: 0.25rem 0 0 0; font-size: 0.83rem; color: #64748b;">
                     Batch #{{ $batch->batch_id }} &bull; Metodologi {{ $tipeSumber === 'neraca' ? 'Neraca (PROVORIG/KPPBC)' : 'Distribusi (POD/KDPROV)' }}
                 </p>
@@ -258,7 +258,7 @@
                             <td class="bd-center">{{ $rowNo }}</td>
                             <td class="bd-center">{{ sprintf('%02d', (int) $tx->bulan) }}/{{ sprintf('%04d', (int) $tx->tahun) }}</td>
                             <td class="bd-center">{{ $tx->jenis_transaksi }}</td>
-                            <td style="font-family: monospace; font-weight: 700;">{{ $tx->hs_code ?? '—' }}</td>
+                            <td style="font-family: var(--sdx-font-mono, 'Roboto Mono', monospace); font-weight: 700;">{{ $tx->hs_code ?? '—' }}</td>
                             <td style="min-width: 210px;">{{ $tx->hs_desc ?? '—' }}</td>
                             @if($tipeSumber === 'neraca')
                                 <td class="bd-center">{{ strtoupper((string) ($tx->mapping_status ?? 'mapped')) }}</td>

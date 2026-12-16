@@ -461,6 +461,7 @@
     border-radius: 4px;
 }
 .page-title {
+    font-family: var(--sdx-font-display, 'Roboto', sans-serif);
     font-size: 1.4rem;
     font-weight: 800;
     color: #0f172a;
@@ -938,7 +939,7 @@
     background: #ffffff;
     border: 1px solid #fcd34d;
     color: #78350f;
-    font-family: monospace;
+    font-family: var(--sdx-font-mono, 'Roboto Mono', monospace);
     font-size: 0.75rem;
     font-weight: 700;
     padding: 0.2rem 0.45rem;
@@ -1399,8 +1400,8 @@ document.addEventListener('DOMContentLoaded', function () {
                         <td>${r.hs_desc || '<span style="color: #94a3b8;">-</span>'}</td>
                         <td>${r.negara_nama || r.raw_negara}</td>
                         <td>${r.raw_kabkota || '<span style="color: #94a3b8;">-</span>'}</td>
-                        <td style="text-align: right; font-family: monospace;">${beratHtml}</td>
-                        <td style="text-align: right; font-family: monospace; font-weight: 700; color: #0f172a;">${nilaiHtml}</td>
+                        <td style="text-align: right; font-family: var(--sdx-font-mono, 'Roboto Mono', monospace);">${beratHtml}</td>
+                        <td style="text-align: right; font-family: var(--sdx-font-mono, 'Roboto Mono', monospace); font-weight: 700; color: #0f172a;">${nilaiHtml}</td>
                     </tr>
                 `;
             });

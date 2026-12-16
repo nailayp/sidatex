@@ -148,11 +148,14 @@ php artisan migrate
 
 ### Langkah 7 — Eksekusi Seeder Master Data & Pengguna Awal
 
-Jalankan database seeder untuk mengisi data master referensi BPS (HS, Negara, Pelabuhan, Provinsi, Kab/Kota, Wilayah BPS) serta akun default:
+Jalankan database seeder serta sinkronisasi master data referensi BPS yang bersifat idempoten:
 
 ```bash
 php artisan db:seed
+php artisan sidatex:sync-master-data
 ```
+
+Panduan lengkap sinkronisasi master data tim setelah `git pull` tersedia pada [docs/SYNC_MASTER_DATA.md](docs/SYNC_MASTER_DATA.md).
 
 ### Langkah 8 — Menjalankan Aplikasi
 

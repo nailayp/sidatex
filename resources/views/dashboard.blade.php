@@ -140,6 +140,7 @@
     }
 
     .dashboard-title-group h1 {
+        font-family: var(--sdx-font-display, 'Roboto', sans-serif);
         font-size: 1.38rem;
         font-weight: 800;
         color: var(--bps-navy);
@@ -1073,7 +1074,7 @@
     }
 
     .section-title-row h2 {
-        font-family: var(--sdx-font-display, 'Plus Jakarta Sans', sans-serif);
+        font-family: var(--sdx-font-display, 'Roboto', sans-serif);
         font-size: 0.96rem;
         font-weight: 800;
         color: var(--bps-navy);
@@ -1134,7 +1135,7 @@
     }
 
     .content-card-header h3 {
-        font-family: var(--sdx-font-display, 'Plus Jakarta Sans', sans-serif);
+        font-family: var(--sdx-font-display, 'Roboto', sans-serif);
         font-size: 0.92rem;
         font-weight: 800;
         color: var(--bps-navy);
@@ -3437,7 +3438,7 @@ function updateTab4TradeBalance(res) {
 
 if (typeof Chart !== 'undefined' && Chart.defaults) {
     if (Chart.defaults.font) {
-        Chart.defaults.font.family = "'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+        Chart.defaults.font.family = "'Open Sans', sans-serif";
     }
     Chart.defaults.color = '#475569';
     if (Chart.defaults.plugins?.tooltip) {
@@ -3919,7 +3920,7 @@ function renderLeafletMap(kabList) {
             fillOpacity: 0.85
         });
         circle.bindPopup(`
-            <div style="font-family: sans-serif; font-size: 0.85rem; padding: 4px;">
+            <div style="font-family: 'Open Sans', sans-serif; font-size: 0.85rem; padding: 4px;">
                 <strong style="color: #122047; font-size: 0.92rem;">${escapeHtml(item.kabkota)}</strong><br/>
                 <span style="color:#017A87; font-weight:bold;">Nilai: ${formatNullableCurrency(item.fob, 'US$ ')}</span><br/>
                 <span style="color:#008D36;">Netto: ${isValidNumber(item.netto) ? formatNullableNumber(item.netto) + ' kg' : '—'}</span>

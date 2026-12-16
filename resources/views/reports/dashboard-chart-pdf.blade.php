@@ -13,7 +13,7 @@
     body {
         margin: 0;
         padding: 0;
-        font-family: DejaVu Sans, sans-serif;
+        font-family: 'Open Sans', sans-serif;
         color: #0F172A;
         background: #FFFFFF;
         font-size: 9.5pt;
@@ -47,6 +47,7 @@
         text-transform: uppercase;
     }
     .chart-title {
+        font-family: 'Roboto', sans-serif;
         font-size: 15pt;
         font-weight: bold;
         color: #0F1E3D;

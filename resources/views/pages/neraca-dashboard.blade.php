@@ -11,7 +11,7 @@
         flex-direction: column;
         gap: 1.5rem;
         padding: 0.5rem;
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        font-family: var(--sdx-font-sans, 'Open Sans', sans-serif);
     }
     .neraca-header-card {
         background: #ffffff;
@@ -26,6 +26,7 @@
         gap: 1rem;
     }
     .neraca-title h1 {
+        font-family: var(--sdx-font-display, 'Roboto', sans-serif);
         font-size: 1.5rem;
         font-weight: 800;
         color: #0f172a;
@@ -226,6 +227,9 @@
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    if (typeof Chart !== 'undefined' && Chart.defaults?.font) {
+        Chart.defaults.font.family = "'Open Sans', sans-serif";
+    }
     let chartInstance = null;
 
     function formatNumber(num, decimals = 2) {

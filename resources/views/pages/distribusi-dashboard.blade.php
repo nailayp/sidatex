@@ -5,7 +5,7 @@
     <!-- Header Dashboard & Filter Bar -->
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 pb-2 border-bottom">
         <div>
-            <h1 class="h3 text-gray-800 font-weight-bold mb-1">Dashboard Distribusi Ekspor & Impor</h1>
+            <h1 class="h3 text-gray-800 font-weight-bold mb-1" style="font-family: var(--sdx-font-display, 'Roboto', sans-serif);">Dashboard Distribusi Ekspor & Impor</h1>
             <p class="text-muted small mb-0">Statistik resmi Berita Resmi Statistik (BRS) Provinsi Riau berdasarkan raw data POD & Kepabeanan.</p>
         </div>
         

@@ -60,8 +60,8 @@ class SyncMasterNegara extends Command
                             'nama_negara' => trim(
                                 (string) $row['nama_negara']
                             ),
-                            'nation' => isset($row['nation'])
-                                ? trim((string) $row['nation'])
+                            'nation' => isset($row['nation']) && trim((string) $row['nation']) !== ''
+                                ? strtoupper(trim((string) $row['nation']))
                                 : null,
                         ]
                     );

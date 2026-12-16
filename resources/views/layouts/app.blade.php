@@ -7,6 +7,7 @@
 
     <title>@yield('title', 'SIDATEX | BPS Provinsi Riau')</title>
 
+    @fonts
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @stack('styles')
 </head>
