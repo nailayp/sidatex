@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
- * Service terpadu untuk Data Ingestion berkas DBF SIDATEX.
+ * Service terpadu legacy untuk Data Ingestion berkas DBF SIDATEX.
  * Menangani alur 5-Fase:
  * 1. Staging Berkas & Fingerprint SHA-256
  * 2. Inisialisasi Batch PRIVATE & Chunk Insert Transaksi (500 baris)
@@ -21,7 +21,9 @@ use Illuminate\Support\Str;
  * 4. Finalisasi Status Batch (PRIVATE / RILIS) & Log Aktivitas (dengan Kompensasi Aman)
  * 5. Pembersihan Staging (Cleanup)
  *
- * Mematuhi Zero Boilerplate, PSR-12, dan Clean Query Optimization.
+ * @deprecated Tidak lagi dipanggil oleh controller maupun command produksi.
+ *             Gunakan \App\Services\BrsDataProcessingService::storeBatchAndTransactions()
+ *             bersama \App\Services\BrsAggregationService untuk pipeline ingesti DBF aktif.
  */
 class DbfIngestionService
 {

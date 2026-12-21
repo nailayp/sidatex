@@ -2,11 +2,20 @@
 
 namespace App\Services;
 
+use App\Models\User;
+use App\Support\PeriodYearHelper;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 
 class StatisticsCalculationService
 {
+    protected HsMigasClassifier $migasClassifier;
+
+    public function __construct(?HsMigasClassifier $migasClassifier = null)
+    {
+        $this->migasClassifier = $migasClassifier ?? app(HsMigasClassifier::class);
+    }
     /**
      * Menentukan daftar status visibilitas yang diizinkan berdasarkan peran pengguna.
      * - Role 1 (Super Admin) & Role 3 (Viewer Eksekutif): RILIS + PRIVATE
@@ -18,6 +27,10 @@ class StatisticsCalculationService
      */
     public function getAllowedStatusesForUser($user): array
     {
+        if ($user instanceof User) {
+            return Gate::forUser($user)->allows('view-private-data') ? ['RILIS', 'PRIVATE'] : ['RILIS'];
+        }
+
         if ($user && in_array((int) ($user->role_id ?? 0), [1, 3], true)) {
             return ['RILIS', 'PRIVATE'];
         }
@@ -306,27 +319,53 @@ class StatisticsCalculationService
                 $yonyVolume = $this->calcBpsGrowth($beratLatest, $beratBulanPrev[$latestMonth]);
             }
 
-            // 7. C-to-C (Nilai & Volume): Kumulatif Jan–$latestMonth tahun ini vs Jan–$latestMonth tahun lalu
+            // 7. C-to-C (Nilai & Volume): Kumulatif Jan–$latestMonth tahun ini vs Jan–$latestMonth tahun lalu.
+            // Wajib lengkap pada KEDUA tahun (1..$latestMonth) agar perbandingan kumulatif sebanding.
             $cumCurrent = '0.000000';
             $cumPrev = '0.000000';
             $cumVolCurrent = '0.000000';
             $cumVolPrev = '0.000000';
-            $hasAnyPrevCum = false;
+            $currCtocMissing = [];
+            $prevCtocMissing = [];
 
             for ($m = 1; $m <= $latestMonth; $m++) {
-                $cumCurrent = bcadd($cumCurrent, $nilaiBulanCurrent[$m], 6);
-                $cumVolCurrent = bcadd($cumVolCurrent, $beratBulanCurrent[$m], 6);
-                if ($hasMonthPrev[$m]) {
+                if (!$hasMonthCurrent[$m]) {
+                    $currCtocMissing[] = $m;
+                } else {
+                    $cumCurrent = bcadd($cumCurrent, $nilaiBulanCurrent[$m], 6);
+                    $cumVolCurrent = bcadd($cumVolCurrent, $beratBulanCurrent[$m], 6);
+                }
+                if (!$hasMonthPrev[$m]) {
+                    $prevCtocMissing[] = $m;
+                } else {
                     $cumPrev = bcadd($cumPrev, $nilaiBulanPrev[$m], 6);
                     $cumVolPrev = bcadd($cumVolPrev, $beratBulanPrev[$m], 6);
-                    $hasAnyPrevCum = true;
                 }
             }
 
-            if ($hasAnyPrevCum) {
+            if (empty($currCtocMissing) && empty($prevCtocMissing)) {
                 $ctoc = $this->calcBpsGrowth($cumCurrent, $cumPrev);
                 $ctocVolume = $this->calcBpsGrowth($cumVolCurrent, $cumVolPrev);
             }
+        }
+
+        $periodCompleteness = $this->buildCompletenessFromMonthFlags($hasMonthCurrent, $hasMonthPrev, $tahun);
+        $ctocCompleteness = [
+            'target_month' => $hasData ? $latestMonth : null,
+            'curr_complete' => $hasData && empty($currCtocMissing ?? []),
+            'prev_complete' => $hasData && empty($prevCtocMissing ?? []),
+            'curr_missing_months' => $hasData ? ($currCtocMissing ?? []) : [],
+            'prev_missing_months' => $hasData ? ($prevCtocMissing ?? []) : [],
+        ];
+        $ctocReason = null;
+        if (!$hasData) {
+            $ctocReason = 'Tidak dapat dihitung karena data periode berjalan belum tersedia.';
+        } elseif (!empty($prevCtocMissing)) {
+            $ctocReason = 'Tidak dapat dihitung karena data periode pembanding belum lengkap.';
+        } elseif (!empty($currCtocMissing)) {
+            $ctocReason = 'Tidak dapat dihitung karena data periode berjalan belum lengkap.';
+        } elseif ($ctoc === null) {
+            $ctocReason = 'Tidak dapat dihitung karena nilai kumulatif periode pembanding bernilai nol.';
         }
 
         // 8. Hitung YoY Triwulanan (Q1–Q4 tahun berjalan vs Q sama tahun lalu)
@@ -380,11 +419,14 @@ class StatisticsCalculationService
             'latest_month_nilai' => $hasData ? (float) $nilaiBulanCurrent[$latestMonth] : null,
             'prev_month_nilai' => ($hasData && $hasPrevM) ? (float) $valPrevM : null,
             'prev_year_month_nilai' => ($hasData && $hasMonthPrev[$latestMonth]) ? (float) $nilaiBulanPrev[$latestMonth] : null,
-            'latest_month_volume' => $hasData ? (float) $beratBulanCurrent[$latestMonth] : 0.0,
+            'latest_month_volume' => $hasData ? (float) $beratBulanCurrent[$latestMonth] : null,
             'prev_month_volume' => ($hasData && $hasPrevM) ? (float) $volPrevM : null,
-            'prev_year_month_volume' => $hasData ? (float) $beratBulanPrev[$latestMonth] : 0.0,
+            'prev_year_month_volume' => ($hasData && $hasMonthPrev[$latestMonth]) ? (float) $beratBulanPrev[$latestMonth] : null,
             'ctoc' => $ctoc,
             'ctoc_volume' => $ctocVolume,
+            'ctoc_reason' => $ctocReason,
+            'period_completeness' => $periodCompleteness,
+            'ctoc_completeness' => $ctocCompleteness,
             'quarterly_yoy' => $quarterlyYoy,
             'monthly_trend' => $monthlyTrend,
         ];
@@ -403,11 +445,7 @@ class StatisticsCalculationService
         $dist = $this->buildSourceFilterOptions($statuses, 'distribusi');
         $neraca = $this->buildSourceFilterOptions($statuses, 'neraca');
 
-        $years = array_values(array_unique(array_merge($dist['years'], $neraca['years'])));
-        rsort($years);
-        if (empty($years)) {
-            $years = [2026, 2025, 2024, 2023];
-        }
+        $years = PeriodYearHelper::sanitizeSortedYears(array_merge($dist['years'], $neraca['years']));
 
         $mergeMasters = function (array $a, array $b, string $idField, string $sortField) {
             $map = [];
@@ -463,8 +501,14 @@ class StatisticsCalculationService
 
         $txYears = $baseTx()->distinct()->pluck('t.tahun')->toArray();
         $mtsYears = $baseMts()->distinct()->pluck('mts.tahun')->toArray();
-        $years = array_values(array_unique(array_filter(array_map('intval', array_merge($txYears, $mtsYears)), fn ($y) => $y > 1900)));
-        rsort($years);
+        $years = PeriodYearHelper::sanitizeSortedYears(array_merge($txYears, $mtsYears));
+
+        $yearsByJenis = [];
+        foreach (['Ekspor', 'Impor'] as $jenisItem) {
+            $jTxYears = $baseTx()->where('t.jenis_transaksi', $jenisItem)->distinct()->pluck('t.tahun')->toArray();
+            $jMtsYears = $baseMts()->where('mts.jenis_transaksi', $jenisItem)->distinct()->pluck('mts.tahun')->toArray();
+            $yearsByJenis[$jenisItem] = PeriodYearHelper::sanitizeSortedYears(array_merge($jTxYears, $jMtsYears));
+        }
 
         $txJenis = $baseTx()->whereNotNull('t.jenis_transaksi')->distinct()->pluck('t.jenis_transaksi')->toArray();
         $mtsJenis = $baseMts()->whereNotNull('mts.jenis_transaksi')->distinct()->pluck('mts.jenis_transaksi')->toArray();
@@ -535,30 +579,25 @@ class StatisticsCalculationService
             ? DB::table('master_pelabuhan')->whereIn('pelabuhan_id', $pelIds)->orderBy('nama_pelabuhan')->get()
             : collect();
 
-        $hasMigasTx = $baseTx()
-            ->leftJoin('master_hs as h', 't.hs_id', '=', 'h.hs_id')
-            ->where(function ($q) use ($source) {
-                $q->where('h.sektor', 'like', '%Gas%')->orWhere('h.hs2', '27');
-                if ($source === 'neraca') {
-                    $q->orWhereRaw("SUBSTR(t.hs_code_raw, 1, 2) = '27'");
-                }
-            })
-            ->exists();
-        $hasMigas = $hasMigasTx || $baseMts()->where('mts.is_migas', true)->exists();
+        $hasMigasTx = $this->migasClassifier->applyMigasFilter(
+            $baseTx()->leftJoin('master_hs as h', 't.hs_id', '=', 'h.hs_id'),
+            'h'
+        )->exists();
+        $hasMigasMts = $this->migasClassifier->applyMigasFilter(
+            $baseMts()->leftJoin('master_hs as h', 'mts.hs_id', '=', 'h.hs_id'),
+            'h'
+        )->exists();
+        $hasMigas = $hasMigasTx || $hasMigasMts;
 
-        $hasNonMigasTxQuery = $baseTx()
-            ->leftJoin('master_hs as h', 't.hs_id', '=', 'h.hs_id')
-            ->where(function ($q) {
-                $q->whereNull('h.sektor')->orWhere('h.sektor', 'not like', '%Gas%');
-            })
-            ->where(function ($q) {
-                $q->whereNull('h.hs2')->orWhere('h.hs2', '!=', '27');
-            });
-        if ($source === 'neraca') {
-            $hasNonMigasTxQuery->whereRaw("SUBSTR(COALESCE(t.hs_code_raw, ''), 1, 2) != '27'");
-        }
-        $hasNonMigasTx = $hasNonMigasTxQuery->exists();
-        $hasNonMigas = $hasNonMigasTx || $baseMts()->where('mts.is_migas', false)->exists();
+        $hasNonMigasTx = $this->migasClassifier->applyNonMigasFilter(
+            $baseTx()->leftJoin('master_hs as h', 't.hs_id', '=', 'h.hs_id'),
+            'h'
+        )->exists();
+        $hasNonMigasMts = $this->migasClassifier->applyNonMigasFilter(
+            $baseMts()->leftJoin('master_hs as h', 'mts.hs_id', '=', 'h.hs_id'),
+            'h'
+        )->exists();
+        $hasNonMigas = $hasNonMigasTx || $hasNonMigasMts;
 
         $migasOptions = [];
         if ($hasNonMigas) {
@@ -570,6 +609,7 @@ class StatisticsCalculationService
 
         return [
             'years' => $years,
+            'years_by_jenis' => $yearsByJenis,
             'jenis_list' => $jenisList,
             'komoditis' => $komoditis,
             'kabkotas' => $kabkotas,
@@ -593,6 +633,7 @@ class StatisticsCalculationService
 
         return [
             'years' => $sourceOpts['years'],
+            'years_by_jenis' => $sourceOpts['years_by_jenis'] ?? ['Ekspor' => [], 'Impor' => []],
             'jenis_list' => $sourceOpts['jenis_list'],
             'migas_options' => $sourceOpts['migas_options'],
             'komoditis' => $sourceOpts['komoditis']->map(fn ($k) => [
@@ -738,6 +779,124 @@ class StatisticsCalculationService
                 'is_matched_months_adjusted' => $isMatchedAdjusted,
                 'comparison_note' => $note,
             ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * Susun ringkasan ketersediaan bulan dan triwulan (1..12 & Q1..Q4) secara terpisah
+     * untuk membedakan periode tidak tersedia (null) vs nilai kalkulasi riil nol (0.0).
+     *
+     * @param array<int, bool> $hasCurr
+     * @param array<int, bool> $hasPrev
+     * @return array<string, mixed>
+     */
+    public function buildCompletenessFromMonthFlags(array $hasCurr, array $hasPrev, int $tahun): array
+    {
+        $buildSide = static function (array $flags, int $year): array {
+            $availMonths = [];
+            $missingMonths = [];
+            for ($m = 1; $m <= 12; $m++) {
+                if (!empty($flags[$m])) {
+                    $availMonths[] = $m;
+                } else {
+                    $missingMonths[] = $m;
+                }
+            }
+
+            $quarters = [];
+            $roman = [1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV'];
+            for ($q = 1; $q <= 4; $q++) {
+                $start = ($q - 1) * 3 + 1;
+                $qAvail = [];
+                $qMiss = [];
+                for ($m = $start; $m <= $start + 2; $m++) {
+                    if (!empty($flags[$m])) {
+                        $qAvail[] = $m;
+                    } else {
+                        $qMiss[] = $m;
+                    }
+                }
+                $status = count($qAvail) === 3 ? 'complete' : (count($qAvail) > 0 ? 'partial' : 'empty');
+                $quarters[] = [
+                    'quarter' => $q,
+                    'label' => "Tw-{$roman[$q]}",
+                    'available_months' => $qAvail,
+                    'missing_months' => $qMiss,
+                    'is_complete' => count($qAvail) === 3,
+                    'status' => $status,
+                ];
+            }
+
+            return [
+                'tahun' => $year,
+                'available_months' => $availMonths,
+                'missing_months' => $missingMonths,
+                'available_count' => count($availMonths),
+                'is_complete_year' => count($availMonths) === 12,
+                'quarters' => $quarters,
+            ];
+        };
+
+        return [
+            'current' => $buildSide($hasCurr, $tahun),
+            'previous' => $buildSide($hasPrev, $tahun - 1),
+        ];
+    }
+
+    /**
+     * Audit ketersediaan periode bulanan & triwulanan secara terpisah untuk 4 cakupan utama SIDATEX:
+     * Distribusi Ekspor, Distribusi Impor, Neraca Ekspor, dan Neraca Impor.
+     *
+     * @param array<int, string> $allowedStatuses
+     * @return array<string, mixed>
+     */
+    public function getAllScopesPeriodSummary(int $tahun, array $allowedStatuses): array
+    {
+        $statuses = $this->sanitizeAllowedStatuses($allowedStatuses);
+        $targetYears = [sprintf('%04d', $tahun), sprintf('%04d', $tahun - 1)];
+
+        $scopeFlags = [];
+        foreach (['distribusi', 'neraca'] as $src) {
+            foreach (['Ekspor', 'Impor'] as $jns) {
+                $scopeFlags["{$src}|{$jns}"] = [
+                    $tahun => array_fill(1, 12, false),
+                    $tahun - 1 => array_fill(1, 12, false),
+                ];
+            }
+
+            $txTable = $src === 'neraca' ? 'neraca_transactions' : 'distribusi_transactions';
+            $rows = DB::table("{$txTable} as t")
+                ->join('data_batches as b', 't.batch_id', '=', 'b.batch_id')
+                ->where('b.tipe_sumber', $src)
+                ->whereIn('b.status', $statuses)
+                ->whereIn('t.tahun', $targetYears)
+                ->whereNotIn('b.batch_id', function ($q) {
+                    $q->select('batch_id')->from('trash')->whereNull('restored_at');
+                })
+                ->selectRaw('LOWER(b.jenis_data) as jenis_lower, t.tahun, t.bulan')
+                ->distinct()
+                ->get();
+
+            foreach ($rows as $row) {
+                $jKey = strtolower(trim((string) $row->jenis_lower)) === 'impor' ? 'Impor' : 'Ekspor';
+                $yInt = (int) $row->tahun;
+                $mInt = (int) $row->bulan;
+                if (isset($scopeFlags["{$src}|{$jKey}"][$yInt][$mInt])) {
+                    $scopeFlags["{$src}|{$jKey}"][$yInt][$mInt] = true;
+                }
+            }
+        }
+
+        $result = [];
+        foreach ($scopeFlags as $key => $yearsMap) {
+            $safeKey = str_replace('|', '_', strtolower($key));
+            $result[$safeKey] = $this->buildCompletenessFromMonthFlags(
+                $yearsMap[$tahun],
+                $yearsMap[$tahun - 1],
+                $tahun
+            );
         }
 
         return $result;

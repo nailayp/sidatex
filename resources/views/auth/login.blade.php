@@ -640,7 +640,7 @@
         <p class="login-page-caption">Sistem Informasi Data Ekspor-Impor - BPS Provinsi Riau</p>
     </main>
 
-    <script>
+    <script nonce="{{ $cspNonce ?? '' }}">
         (function () {
             const pwdInput = document.getElementById('password');
             const toggleBtn = document.getElementById('togglePasswordBtn');

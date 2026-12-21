@@ -122,8 +122,8 @@ class SchemaPeriodVolumeQuarterAndSsoTest extends TestCase
             ]);
 
             $xlsxPath = $this->createMinimalXlsx([
-                ['BULAN', 'TAHUN', 'PROVINSI', 'KODE HS', 'NEGARA', 'NETTO (KG)', 'FOB (US$)'],
-                ['09', '2026', '05', $hs->hs_code, $negara->kode_negara, '12500.50', '98000.25'],
+                ['BULAN', 'TAHUN', 'PROVINSI', 'PROVORIG', 'KODE HS', 'NEGARA', 'NETTO (KG)', 'FOB (US$)'],
+                ['09', '2026', '05', '1400', $hs->hs_code, $negara->kode_negara, '12500.50', '98000.25'],
             ]);
 
             $parser = app(ExcelTransactionParser::class);
@@ -229,7 +229,7 @@ class SchemaPeriodVolumeQuarterAndSsoTest extends TestCase
     {
         DB::beginTransaction();
         try {
-            $localUser = User::create([
+            $localUser = User::forceCreate([
                 'role_id' => 2,
                 'nip' => '199001012015031001',
                 'name' => 'Pegawai Lokal Uji',
@@ -371,7 +371,7 @@ class SchemaPeriodVolumeQuarterAndSsoTest extends TestCase
         $zip->addFromString('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>');
 
         $sheetRowsXml = '';
-        $cols = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+        $cols = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
         foreach ($rows as $rIdx => $row) {
             $rowNum = $rIdx + 1;
             $sheetRowsXml .= "<row r=\"{$rowNum}\">";

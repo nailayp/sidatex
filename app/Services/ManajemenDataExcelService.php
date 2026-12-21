@@ -93,10 +93,11 @@ class ManajemenDataExcelService
         foreach ($batches as $batch) {
             $totalExported++;
             $bulanInt = (int) ($batch->periode_bulan ?? 0);
+            $tahunInt = (int) ($batch->periode_tahun ?? 0);
             $bulanCode = $bulanInt >= 1 && $bulanInt <= 12 ? sprintf('%02d', $bulanInt) : '—';
-            $tahunStr = !empty($batch->periode_tahun) ? sprintf('%04d', (int) $batch->periode_tahun) : '—';
-            $periodeLbl = ($bulanInt >= 1 && $bulanInt <= 12 && !empty($batch->periode_tahun))
-                ? ($namaBulan[$bulanInt] . ' ' . $tahunStr)
+            $tahunStr = $tahunInt >= 2000 ? sprintf('%04d', $tahunInt) : '—';
+            $periodeLbl = ($bulanInt >= 1 && $bulanInt <= 12 && $tahunInt >= 2000)
+                ? sprintf('%04d-%02d', $tahunInt, $bulanInt)
                 : '—';
 
             $statusUpper = \App\Enums\BatchStatus::normalize($batch->status ?? null);

@@ -96,8 +96,13 @@ class Phase2gBatchLifecycleAggregationTest extends TestCase
         );
         $this->assertGreaterThan(0, DB::table('monthly_origin_trade_summaries')->where('tahun', '2094')->where('bulan', '01')->count());
 
-        // Toggle RILIS -> PRIVATE
-        $resRetract = $this->actingAs($superAdmin)->postJson("/manajemen-data/{$batchId}/toggle-release");
+        // Toggle RILIS -> PRIVATE tanpa alasan penarikan wajib ditolak 422
+        $this->actingAs($superAdmin)->postJson("/manajemen-data/{$batchId}/toggle-release")->assertStatus(422);
+
+        // Toggle RILIS -> PRIVATE dengan alasan resmi min 10 karakter berhasil dan tercatat di activity_logs
+        $resRetract = $this->actingAs($superAdmin)->postJson("/manajemen-data/{$batchId}/toggle-release", [
+            'alasan_penarikan' => 'Koreksi data pelabuhan berdasarkan verifikasi BPS.',
+        ]);
         $resRetract->assertStatus(200);
         $this->assertSame('PRIVATE', $resRetract->json('new_status'));
         $this->assertSame('PRIVATE', DB::table('monthly_trade_summaries')->where('batch_id', $batchId)->value('status_visibilitas'));
@@ -327,9 +332,12 @@ class Phase2gBatchLifecycleAggregationTest extends TestCase
         $this->assertSame('Impor', DB::table('brs_indicator_summaries')->where('batch_id', $neracaBatchId)->value('jenis_transaksi'));
         $this->assertSame('PRIVATE', DB::table('data_batches')->where('batch_id', $neracaBatchId)->value('status'));
 
-        // Trash -> ForceDelete: bersihkan seluruh tier
+        // Trash -> ForceDelete: bersihkan seluruh tier (wajib alasan + konfirmasi HAPUS PERMANEN)
         $this->actingAs($superAdmin)->postJson(route('manajemen-data.destroy', $neracaBatchId))->assertStatus(200);
-        $this->actingAs($superAdmin)->postJson(route('manajemen-data.force-delete', $neracaBatchId))->assertStatus(200);
+        $this->actingAs($superAdmin)->postJson(route('manajemen-data.force-delete', $neracaBatchId), [
+            'alasan_hapus' => 'Penghapusan data uji siklus agregasi Neraca.',
+            'konfirmasi_hapus' => 'HAPUS PERMANEN',
+        ])->assertStatus(200);
 
         $this->assertFalse(DB::table('data_batches')->where('batch_id', $neracaBatchId)->exists());
         $this->assertSame(0, DB::table('neraca_transactions')->where('batch_id', $neracaBatchId)->count());
@@ -480,11 +488,27 @@ class Phase2gBatchLifecycleAggregationTest extends TestCase
             DB::table('monthly_origin_trade_summaries')->where('tahun', '2094')->where('bulan', '04')->where('jenis_transaksi', 'impor')->count()
         );
 
-        // Ubah jenis_data Ekspor -> Impor pada batch RILIS Distribusi
+        // Percobaan edit langsung batch RILIS wajib ditolak 422 dan tidak mengubah metadata/status/origin mart
+        $this->actingAs($superAdmin)->postJson(route('manajemen-data.update', $distBatchId), [
+            'nama_file' => 'sentinel_update_origin_2094_04_impor.dbf',
+            'jenis_data' => 'Impor',
+        ])->assertStatus(422);
+        $this->assertSame('RILIS', DB::table('data_batches')->where('batch_id', $distBatchId)->value('status'));
+        $this->assertSame('Ekspor', DB::table('data_batches')->where('batch_id', $distBatchId)->value('jenis_data'));
+
+        // Tarik ke PRIVATE dengan alasan resmi -> ubah jenis_data pada PRIVATE -> Rilis kembali
+        $this->actingAs($superAdmin)->postJson(route('manajemen-data.toggle-release', $distBatchId), [
+            'alasan_penarikan' => 'Koreksi jenis transaksi berdasarkan verifikasi resmi BPS.',
+        ])->assertStatus(200);
+        $this->assertSame(0, DB::table('monthly_origin_trade_summaries')->where('tahun', '2094')->where('bulan', '04')->count());
+
         $this->actingAs($superAdmin)->postJson(route('manajemen-data.update', $distBatchId), [
             'nama_file' => 'sentinel_update_origin_2094_04_impor.dbf',
             'jenis_data' => 'Impor',
         ])->assertStatus(200);
+
+        $this->actingAs($superAdmin)->postJson(route('manajemen-data.toggle-release', $distBatchId))
+            ->assertStatus(200);
 
         // Origin summary 'ekspor' lama harus 0 (tidak boleh tersisa), dan 'impor' baru terisi presisi 6 desimal
         $this->assertSame(
@@ -519,11 +543,11 @@ class Phase2gBatchLifecycleAggregationTest extends TestCase
             'periode_tahun' => '2094',
             'periode_bulan' => '05',
             'ukuran_file' => '0.10',
-            'status' => 'RILIS',
+            'status' => 'PRIVATE',
             'uploaded_by' => $superAdmin->id,
             'uploaded_at' => now(),
-            'released_by' => $superAdmin->id,
-            'released_at' => now(),
+            'released_by' => null,
+            'released_at' => null,
             'created_at' => now(),
             'updated_at' => now(),
         ]);
@@ -582,7 +606,7 @@ class Phase2gBatchLifecycleAggregationTest extends TestCase
         ]);
 
         $aggService = app(BrsAggregationService::class);
-        $aggService->aggregateBatch($eksporBatchId, 'RILIS');
+        $aggService->aggregateBatch($eksporBatchId, 'PRIVATE');
         $aggService->aggregateBatch($imporBatchId, 'RILIS');
 
         // Mencoba mengubah Ekspor 2094-05 menjadi Impor saat Impor 2094-05 aktif wajib ditolak 409

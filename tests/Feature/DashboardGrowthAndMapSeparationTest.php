@@ -191,12 +191,14 @@ class DashboardGrowthAndMapSeparationTest extends TestCase
         $this->assertEquals(100.0, $fullQ2['ctoc_volume']);
 
         // Tambah Juli 2089 saja -> Q3 tidak lengkap (hanya 1 dari 3 bulan) -> qtoq & qtoq_volume WAJIB null
+        // Sekaligus Juli 2088 belum tersedia -> C-to-C Jan-Jul 2089 vs 2088 wajib null (Phase 7.2)
         $this->seedTx('distribusi', 'Ekspor', 2089, 7, '400.000000', '500.000000', 12);
         $partialQ3 = $svc->getOfficialDashboardMetrics(2089, 'Ekspor', 'distribusi', ['RILIS']);
         $this->assertNull($partialQ3['qtoq']);
         $this->assertNull($partialQ3['qtoq_volume']);
-        // CtoC tetap dihitung Jan-Jul: 9500 vs Jan-Jun 2088 (Jul 2088 kosong -> 4500) -> +111.11%
-        $this->assertEquals(111.11, $partialQ3['ctoc_volume']);
+        $this->assertNull($partialQ3['ctoc']);
+        $this->assertNull($partialQ3['ctoc_volume']);
+        $this->assertStringContainsString('periode pembanding belum lengkap', (string) ($partialQ3['ctoc_reason'] ?? ''));
 
         // Penyebut volume = 0.000000 -> wajib mengembalikan null (bukan 0% dan bukan DivisionByZeroError)
         $this->seedTx('distribusi', 'Impor', 2088, 1, '100.000000', '0.000000', 12);
@@ -218,7 +220,7 @@ class DashboardGrowthAndMapSeparationTest extends TestCase
         //   2086 Q1 (01-03): Nilai=150 each (450), Berat=200 each (600)
         //     => Q1 2087 YoY/CtoC: Nilai +33.33% (600/450), Volume -75.0% (150/600)
         //   2087 Apr (04): Nilai=400 (+100% MoM vs Mar 200), Berat=25 (-50% MoM vs Mar 50)
-        //     => Total Jan-Apr 2087 Nilai=1000 vs 2086 (Apr 0 -> Jan-Mar 450) = +122.22%, Volume=175 vs 600 = -70.83%
+        //     => Apr 2086 kosong -> CtoC Jan-Apr 2087 vs Jan-Apr 2086 wajib null (Phase 7.2)
         // Kabkota #4 (Pelalawan) diberi angka jauh lebih besar agar filter kabkota_id=12 terbukti mengisolasi hasil!
         foreach ([10, 11, 12] as $m) {
             $this->seedTx('neraca', 'Ekspor', 2086, $m, '100.000000', '100.000000', 12);
@@ -264,7 +266,8 @@ class DashboardGrowthAndMapSeparationTest extends TestCase
         $resBulanApr->assertStatus(200);
         $this->assertEquals(100.0, $resBulanApr->json('summary.mtom'));
         $this->assertEquals(-50.0, $resBulanApr->json('summary.mtom_volume'));
-        $this->assertEquals(-70.83, $resBulanApr->json('summary.ctoc_volume'));
+        $this->assertNull($resBulanApr->json('summary.ctoc'), 'Apr 2086 kosong -> CtoC Nilai wajib null.');
+        $this->assertNull($resBulanApr->json('summary.ctoc_volume'), 'Apr 2086 kosong -> CtoC Volume wajib null.');
         $this->assertNull($resBulanApr->json('summary.qtoq_volume'), 'Q2 tidak lengkap (hanya Apr) wajib null.');
 
         // 3. Mode Triwulanan (Q1 2087 terfilter kabkota_id=12)
@@ -467,5 +470,62 @@ JS;
         $this->assertSame('▲ +6,54%', $res['tahunan']['kpiYonyTriwulanVolume']);
         $this->assertSame('—', $res['tahunan']['kpiMtom']);
         $this->assertSame('—', $res['tahunan']['kpiMtomVolume']);
+    }
+
+    public function test_missing_months_return_null_instead_of_zero_while_real_filtered_zero_preserves_zero(): void
+    {
+        $admin = $this->getOrCreateAdmin();
+        $this->seedTx('distribusi', 'Impor', 2094, 1, '1500.000000', '300.000000');
+        $this->seedTx('distribusi', 'Impor', 2094, 2, '2000.000000', '400.000000');
+
+        $res = $this->actingAs($admin)->getJson(route('dashboard.data', [
+            'tipe_sumber' => 'distribusi',
+            'jenis' => 'Impor',
+            'tahun' => 2094,
+        ]))->assertStatus(200)->json();
+
+        // Jan & Feb tersedia; Mar..Des harus null (bukan 0) agar line chart tidak jatuh ke nol
+        $this->assertTrue($res['monthly']['availableMonths'][0]);
+        $this->assertTrue($res['monthly']['availableMonths'][1]);
+        $this->assertSame(1500.0, (float) $res['monthly']['fobValues'][0]);
+        $this->assertSame(2000.0, (float) $res['monthly']['fobValues'][1]);
+
+        for ($idx = 2; $idx < 12; $idx++) {
+            $this->assertFalse($res['monthly']['availableMonths'][$idx], "Bulan index {$idx} seharusnya belum tersedia.");
+            $this->assertNull($res['monthly']['fobValues'][$idx], "Bulan kosong tidak boleh diisi 0.");
+            $this->assertNull($res['monthly']['nettoValues'][$idx]);
+            $this->assertNull($res['monthly']['migasFob'][$idx]);
+            $this->assertNull($res['monthly']['nonMigasFob'][$idx]);
+        }
+
+        // Q1 tersedia parsial (2 bulan), Q2..Q4 null
+        $this->assertTrue($res['quarterly']['availableQuarters'][0]);
+        $this->assertSame(2, $res['quarterly']['quarterMonthCounts'][0]);
+        $this->assertSame(3500.0, (float) $res['quarterly']['fobValues'][0]);
+        for ($q = 1; $q < 4; $q++) {
+            $this->assertFalse($res['quarterly']['availableQuarters'][$q]);
+            $this->assertNull($res['quarterly']['fobValues'][$q]);
+        }
+
+        // Filter Migas pada bulan yg batch-nya ada (Non-Migas saja): Jan & Feb bernilai riil 0.0, Mar..Des tetap null
+        $resMigas = $this->actingAs($admin)->getJson(route('dashboard.data', [
+            'tipe_sumber' => 'distribusi',
+            'jenis' => 'Impor',
+            'tahun' => 2094,
+            'migas' => 'Migas',
+        ]))->assertStatus(200)->json();
+        $this->assertTrue($resMigas['monthly']['availableMonths'][0]);
+        $this->assertNotNull($resMigas['monthly']['fobValues'][0]);
+        $this->assertEquals(0.0, (float) $resMigas['monthly']['fobValues'][0]);
+        $this->assertNull($resMigas['monthly']['fobValues'][2]);
+
+        // SVG line chart tidak menggambar circle untuk titik null (hanya 2 circle untuk Jan & Feb)
+        $svgUri = app(\App\Services\DashboardPdfExportService::class)->svgLineChart(
+            $res['monthly']['labels'],
+            [['label' => 'CIF (US$)', 'values' => $res['monthly']['fobValues'], 'color' => '#C45824']],
+            'currency'
+        );
+        $rawSvg = base64_decode(substr($svgUri, strpos($svgUri, ',') + 1));
+        $this->assertSame(2, substr_count($rawSvg, '<circle '));
     }
 }

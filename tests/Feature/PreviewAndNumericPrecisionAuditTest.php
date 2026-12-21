@@ -36,11 +36,11 @@ class PreviewAndNumericPrecisionAuditTest extends TestCase
         $reader = app(DbfReaderService::class);
 
         $cases = [
-            ['referensi_bps/ekspor_neraca/14_Atap_ekspor_2601_PROVORIG_based.DBF', 'Neraca', 'Ekspor', 'FOB', 'NETTO'],
-            ['referensi_bps/ekspor_neraca/14_Atap_ekspor_2609_PROVORIG_based.DBF', 'Neraca', 'Ekspor', 'FOB', 'NETTO'],
-            ['referensi_bps/ekspor_distribusi/14_Atap_ekspor_2601_POD_based.DBF', 'Distribusi', 'Ekspor', 'FOB', 'NETTO'],
-            ['referensi_bps/impor_neraca/14_impor_atap_kppbc_0126.DBF', 'Neraca', 'Impor', 'N0126', 'B0126'],
-            ['referensi_bps/impor_distribusi/14_impor_atap_kdprov_0126.DBF', 'Distribusi', 'Impor', 'N0126', 'B0126'],
+            ['referensi_bps/ekspor_neraca/2026/14_Atap_ekspor_2601_PROVORIG_based.DBF', 'Neraca', 'Ekspor', 'FOB', 'NETTO'],
+            ['referensi_bps/ekspor_neraca/2026/14_Atap_ekspor_2609_PROVORIG_based.DBF', 'Neraca', 'Ekspor', 'FOB', 'NETTO'],
+            ['referensi_bps/ekspor_distribusi/2026/14_Atap_ekspor_2601_POD_based.DBF', 'Distribusi', 'Ekspor', 'FOB', 'NETTO'],
+            ['referensi_bps/impor_neraca/2026/14_impor_atap_kppbc_0126.DBF', 'Neraca', 'Impor', 'N0126', 'B0126'],
+            ['referensi_bps/impor_distribusi/2026/14_impor_atap_kdprov_0126.DBF', 'Distribusi', 'Impor', 'N0126', 'B0126'],
         ];
 
         foreach ($cases as [$relPath, $sumber, $jenis, $valCol, $volCol]) {
@@ -103,7 +103,7 @@ class PreviewAndNumericPrecisionAuditTest extends TestCase
 
         // Execute renderPreviewPanel JS logic via Node using real Neraca Ekspor Jan 2026 preview + synthetic zero/null/invalid rows
         $admin = User::where('role_id', 1)->firstOrFail();
-        $janPath = base_path('referensi_bps/ekspor_neraca/14_Atap_ekspor_2601_PROVORIG_based.DBF');
+        $janPath = base_path('referensi_bps/ekspor_neraca/2026/14_Atap_ekspor_2601_PROVORIG_based.DBF');
         $file = new UploadedFile($janPath, '14_Atap_ekspor_2601_PROVORIG_based.DBF', 'application/octet-stream', null, true);
         $previewJson = $this->actingAs($admin)->postJson(route('upload.preview'), [
             'excel_file_final' => $file,
@@ -111,7 +111,7 @@ class PreviewAndNumericPrecisionAuditTest extends TestCase
             'jenis_data_final' => 'Ekspor',
         ])->assertStatus(200)->json();
 
-        preg_match('/<script>(.*)<\/script>/s', $blade, $m);
+        preg_match('/<script(?:\s+[^>]*)?>(.*)<\/script>/s', $blade, $m);
         $this->assertNotEmpty($m[1] ?? '', 'Inline script block not found in upload-data.blade.php');
         $script = preg_replace('/\{\{.*?\}\}/', '/mock-route', $m[1]);
 
@@ -310,8 +310,8 @@ JS;
             $sheet->fromArray(
                 [
                     ['BULAN', 'TAHUN', 'KODE HS', 'KODE_NGR', 'PROVORIG', 'CIF (US$)', 'NETTO (KG)'],
-                    ['01', '2026', $hsCode, $negaraKode, '14', '125430.75', '54321.125'],
-                    ['01', '2026', $hsCode, $negaraKode, '14', '0', '10.50'],
+                    ['01', '2026', $hsCode, $negaraKode, '1471', '125430.75', '54321.125'],
+                    ['01', '2026', $hsCode, $negaraKode, '1471', '0', '10.50'],
                 ],
                 null,
                 'A1'

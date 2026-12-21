@@ -21,15 +21,18 @@ class BrsDataProcessingService
     protected DbfUploadValidationService $validationService;
     protected BrsAggregationService $aggregationService;
     protected MasterLookupService $masterLookup;
+    protected HsMigasClassifier $migasClassifier;
 
     public function __construct(
         DbfUploadValidationService $validationService,
         BrsAggregationService $aggregationService,
-        ?MasterLookupService $masterLookup = null
+        ?MasterLookupService $masterLookup = null,
+        ?HsMigasClassifier $migasClassifier = null
     ) {
         $this->validationService = $validationService;
         $this->aggregationService = $aggregationService;
         $this->masterLookup = $masterLookup ?? app(MasterLookupService::class);
+        $this->migasClassifier = $migasClassifier ?? app(HsMigasClassifier::class);
     }
 
     /**
@@ -66,16 +69,13 @@ class BrsDataProcessingService
         $bulanCode = sprintf('%02d', $bulan);
         $sampleLimit = $options['sample_limit'] ?? 15;
 
-        // Cek duplikasi batch aktif di database
-        $existingBatch = DB::table('data_batches')
-            ->where('tipe_sumber', $sourceType)
-            ->whereRaw('LOWER(jenis_data) = ?', [$transactionType])
-            ->where('periode_tahun', $tahunCode)
-            ->where('periode_bulan', $bulanCode)
-            ->whereNotIn('batch_id', function ($query) {
-                $query->select('batch_id')->from('trash')->whereNull('restored_at');
-            })
-            ->first();
+        // Cek duplikasi batch aktif di database (termasuk batch multi-periode pada tabel transaksi)
+        $workbookService = app(ExcelDistribusiWorkbookService::class);
+        $existingBatch = $workbookService->findConflictingBatchForPeriods(
+            $sourceType,
+            $transactionType,
+            [['tahun' => $tahunCode, 'bulan' => $bulanCode]]
+        );
 
         // Load lookup master terpusat sekali per proses (anti N+1)
         $hsIndex = $this->masterLookup->buildHsIndex();
@@ -280,23 +280,22 @@ class BrsDataProcessingService
                 $hs2 = substr($hsCode, 0, 2);
                 $hs2Desc = $hsObj ? ($hsObj->hs2_desc ?: "Bab {$hs2}") : "Bab {$hs2}";
 
-                $isMigas = false;
+                $migasCategory = $this->migasClassifier->classify($hsObj);
+                $isMigas = ($migasCategory === HsMigasClassifier::CATEGORY_MIGAS);
                 $sektor = 'UNMAPPED';
                 $becDesc = 'UNMAPPED';
                 $commDesc = $hs2Desc;
 
                 if ($hsObj) {
-                    $oilgrp = strtoupper(trim((string)$hsObj->oilgrp_desc));
-                    $isMigas = ($oilgrp === 'MIGAS' || $hsObj->hs2 === '27');
                     $sektor = $hsObj->sektor ?: ($isMigas ? 'MIGAS' : 'LAINNYA');
                     $becDesc = $hsObj->bec_desc ?: 'Bahan Baku/Penolong';
                     $commDesc = $hsObj->comm_desc ?: $hs2Desc;
                 }
 
-                if ($isMigas) {
+                if ($migasCategory === HsMigasClassifier::CATEGORY_MIGAS) {
                     $migasNilaiUsd = bcadd($migasNilaiUsd, $nilaiStr, 6);
                     $migasBeratKg = bcadd($migasBeratKg, $beratStr, 6);
-                } else {
+                } elseif ($migasCategory === HsMigasClassifier::CATEGORY_NON_MIGAS) {
                     $nonMigasNilaiUsd = bcadd($nonMigasNilaiUsd, $nilaiStr, 6);
                     $nonMigasBeratKg = bcadd($nonMigasBeratKg, $beratStr, 6);
                 }
@@ -434,7 +433,7 @@ class BrsDataProcessingService
                     'pelabuhan' => $pelNama,
                     'sektor' => $isRowValid ? $sNorm : 'ERROR',
                     'bec' => $isRowValid ? $bNorm : 'ERROR',
-                    'is_migas' => ($hsObj && (strtoupper(trim((string)$hsObj->oilgrp_desc)) === 'MIGAS' || $hsObj->hs2 === '27')) ? 'MIGAS' : 'NON MIGAS',
+                    'is_migas' => $this->migasClassifier->previewLabel($hsObj),
                     'nilai_usd' => $nilaiStatus === 'ok' ? $nilaiStr : null,
                     'berat_kg' => $beratStatus === 'ok' ? $beratStr : null,
                     'nilai_status' => $nilaiStatus,
@@ -682,7 +681,7 @@ class BrsDataProcessingService
             }
 
             if ($processed['meta']['is_existing_batch']) {
-                throw new Exception("Periode {$transactionType} {$sourceType} Bulan {$processed['meta']['bulan']}/{$processed['meta']['tahun']} sudah pernah tersimpan / sudah ada di sistem (Batch #{$processed['meta']['existing_batch_id']}). Data periode yang sudah ada tidak boleh ditimpa.");
+                throw new \DomainException("Periode {$transactionType} {$sourceType} Bulan {$processed['meta']['bulan']}/{$processed['meta']['tahun']} sudah pernah tersimpan / sudah ada di sistem (Batch #{$processed['meta']['existing_batch_id']}). Data periode yang sudah ada tidak boleh ditimpa.");
             }
 
             $tahun = sprintf('%04d', (int) $processed['meta']['tahun']);
@@ -696,6 +695,16 @@ class BrsDataProcessingService
             DB::beginTransaction();
 
             try {
+                // Verifikasi ulang konflik periode tepat sebelum penulisan batch di dalam transaksi atomik
+                $atomicConflict = app(ExcelDistribusiWorkbookService::class)->findConflictingBatchForPeriods(
+                    $sourceType,
+                    $transactionType,
+                    [['tahun' => $tahun, 'bulan' => $bulan]]
+                );
+                if ($atomicConflict) {
+                    throw new \DomainException("Periode {$transactionType} {$sourceType} Bulan {$bulan}/{$tahun} sudah pernah tersimpan di sistem (Batch #{$atomicConflict->batch_id}). Data periode yang sudah ada tidak boleh ditimpa.");
+                }
+
                 $batchId = DB::table('data_batches')->insertGetId([
                     'nama_file' => $originalFilename,
                     'jenis_data' => ucfirst($transactionType),
@@ -816,19 +825,13 @@ class BrsDataProcessingService
             // 6. TRIGGER OTOMATIS AGREGASI DUA TINGKAT
             $aggResult = $this->aggregationService->aggregateBatch($batchId, $targetStatus);
 
-            // 7. CATAT LOG AKTIVITAS
-            try {
-                DB::table('activity_logs')->insert([
-                    'user_id' => $userId,
-                    'aktivitas' => "Processing DBF BRS " . ucfirst($sourceType),
-                    'modul' => 'Data Processing Engine',
-                    'deskripsi' => "Berhasil memproses & mengagregasi {$savedCount} transaksi {$transactionType} {$sourceType} periode {$bulan}/{$tahun} (Batch #{$batchId}, Status: {$targetStatus}).",
-                    'ip_address' => request()->ip() ?? '127.0.0.1',
-                    'created_at' => now(),
-                ]);
-            } catch (\Throwable $logErr) {
-                Log::warning("BrsDataProcessingService: Gagal mencatat log aktivitas: " . $logErr->getMessage());
-            }
+            // 7. CATAT LOG AKTIVITAS (best-effort)
+            ActivityLogger::log(
+                'Processing DBF BRS ' . ucfirst($sourceType),
+                'Data Processing Engine',
+                "Berhasil memproses & mengagregasi {$savedCount} transaksi {$transactionType} {$sourceType} periode {$bulan}/{$tahun} (Batch #{$batchId}, Status: {$targetStatus}).",
+                $userId
+            );
 
             return [
                 'success' => true,

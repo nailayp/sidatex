@@ -15,6 +15,12 @@ use Illuminate\Support\Facades\DB;
  */
 class BrsAggregationService
 {
+    protected HsMigasClassifier $migasClassifier;
+
+    public function __construct(?HsMigasClassifier $migasClassifier = null)
+    {
+        $this->migasClassifier = $migasClassifier ?? app(HsMigasClassifier::class);
+    }
     /**
      * Menjalankan agregasi lengkap dua tingkat untuk satu batch tertentu.
      * Bersifat idempoten: menghapus data agregasi lama milik batch/periode ter-link
@@ -159,9 +165,13 @@ class BrsAggregationService
                     $becCategory = null;
 
                     if ($hsObj) {
-                        $oilgrp = strtoupper(trim((string) $hsObj->oilgrp_desc));
-                        $isMigas = ($oilgrp === 'MIGAS' || $hsObj->hs2 === '27');
-                        $sektor = $isMigas ? 'MIGAS' : ($hsObj->sektor ?: 'INDUSTRI PENGOLAHAN');
+                        $migasCat = $this->migasClassifier->classify($hsObj);
+                        $isMigas = ($migasCat === HsMigasClassifier::CATEGORY_MIGAS);
+                        $sektor = $isMigas
+                            ? 'MIGAS'
+                            : ($migasCat === HsMigasClassifier::CATEGORY_UNCLASSIFIED
+                                ? ($hsObj->sektor ?: 'UNMAPPED')
+                                : ($hsObj->sektor ?: 'INDUSTRI PENGOLAHAN'));
                         $becCategory = $hsObj->bec_desc;
                     } else {
                         $mappingStatus = 'unmapped';
@@ -240,7 +250,8 @@ class BrsAggregationService
                     $bulan,
                     $tier1Inserts,
                     $masterNegara,
-                    $allPelabuhan
+                    $allPelabuhan,
+                    $masterHs
                 );
 
                 foreach (array_chunk($indicatorRows, 200) as $indChunk) {
@@ -347,7 +358,7 @@ class BrsAggregationService
             ->whereRaw('LOWER(t.jenis_transaksi) = ?', [$jenisLower])
             ->whereNotNull('t.provorig')
             ->where('t.provorig', '!=', '')
-            ->select('t.provorig', 't.berat', 't.nilai', 'h.hs2', 'h.sektor', 'h.oilgrp_desc')
+            ->select('t.provorig', 't.berat', 't.nilai', 'h.hs2', 'h.sektor', 'h.oilgrp_code', 'h.is_placeholder', 'h.oilgrp_desc')
             ->get();
 
         if ($rows->isEmpty()) {
@@ -362,8 +373,7 @@ class BrsAggregationService
             $isRiau = str_starts_with($provorig, '14');
             $hs2 = $row->hs2 ? strtoupper(trim((string) $row->hs2)) : null;
             $sektor = $row->sektor ? strtoupper(trim((string) $row->sektor)) : null;
-            $oilgrp = strtoupper(trim((string) ($row->oilgrp_desc ?? '')));
-            $isMigas = ($oilgrp === 'MIGAS' || $hs2 === '27') ? 1 : 0;
+            $isMigas = $this->migasClassifier->isMigas($row) ? 1 : 0;
             $key = implode('|', [$provorig, $hs2 ?? 'NULL', $sektor ?? 'NULL', $isMigas]);
 
             if (!isset($grouped[$key])) {
@@ -406,7 +416,8 @@ class BrsAggregationService
         int $bulan,
         array $tier1Records,
         $masterNegara,
-        $allPelabuhan
+        $allPelabuhan,
+        $masterHs = null
     ): array {
         $now = now();
         $indicators = [];
@@ -447,11 +458,18 @@ class BrsAggregationService
             $totalUsd = bcadd($totalUsd, $val, 6);
             $totalKg = bcadd($totalKg, $wgt, 6);
 
-            if ($r['mapping_status'] === 'unmapped') {
-                // AGENTS.md §7: HS unmapped TIDAK BOLEH otomatis dimasukkan ke Non-Migas
+            $hsObj = ($r['hs_id'] ?? null) && $masterHs && isset($masterHs[$r['hs_id']]) ? $masterHs[$r['hs_id']] : null;
+            $migasCategory = ($r['mapping_status'] === 'unmapped')
+                ? HsMigasClassifier::CATEGORY_UNCLASSIFIED
+                : ($hsObj !== null
+                    ? $this->migasClassifier->classify($hsObj)
+                    : ($r['is_migas'] ? HsMigasClassifier::CATEGORY_MIGAS : HsMigasClassifier::CATEGORY_NON_MIGAS));
+
+            if ($migasCategory === HsMigasClassifier::CATEGORY_UNCLASSIFIED) {
+                // AGENTS.md §7: HS unmapped/placeholder/oilgrp NULL TIDAK BOLEH otomatis dimasukkan ke Migas maupun Non-Migas
                 $unmappedUsd = bcadd($unmappedUsd, $val, 6);
                 $unmappedKg = bcadd($unmappedKg, $wgt, 6);
-            } elseif ($r['is_migas']) {
+            } elseif ($migasCategory === HsMigasClassifier::CATEGORY_MIGAS) {
                 $migasUsd = bcadd($migasUsd, $val, 6);
                 $migasKg = bcadd($migasKg, $wgt, 6);
             } else {
@@ -460,9 +478,9 @@ class BrsAggregationService
             }
 
             // Sektor (Khusus Ekspor)
-            if ($r['is_migas']) {
+            if ($migasCategory === HsMigasClassifier::CATEGORY_MIGAS) {
                 $sNorm = 'MIGAS';
-            } elseif ($r['mapping_status'] === 'unmapped') {
+            } elseif ($r['mapping_status'] === 'unmapped' || ($migasCategory === HsMigasClassifier::CATEGORY_UNCLASSIFIED && trim((string) ($r['sektor'] ?? '')) === '')) {
                 $sNorm = 'UNMAPPED';
             } else {
                 $sKey = strtoupper(trim((string) $r['sektor']));
@@ -472,6 +490,8 @@ class BrsAggregationService
                     $sNorm = 'PERTANIAN';
                 } elseif (str_contains($sKey, 'TAMBANG')) {
                     $sNorm = 'PERTAMBANGAN';
+                } elseif ($sKey === 'UNMAPPED') {
+                    $sNorm = 'UNMAPPED';
                 } else {
                     $sNorm = 'INDUSTRI PENGOLAHAN';
                 }
@@ -536,7 +556,7 @@ class BrsAggregationService
         $prevMonthUsd = $this->lookupHistoricalValue($sourceType, $transactionType, $prevMonthYear, $prevMonthNum, $statusVisibilitas);
         $sameMonthPrevYearUsd = $this->lookupHistoricalValue($sourceType, $transactionType, $tahun - 1, $bulan, $statusVisibilitas);
         $cumThisYearUsd = $this->lookupCumulativeValue($sourceType, $transactionType, $tahun, $bulan, $totalUsd, $statusVisibilitas);
-        $cumPrevYearUsd = $this->lookupCumulativeValue($sourceType, $transactionType, $tahun - 1, $bulan, '0.000000', $statusVisibilitas);
+        $cumPrevYearUsd = $this->lookupCumulativeValue($sourceType, $transactionType, $tahun - 1, $bulan, null, $statusVisibilitas);
 
         // Pertumbuhan Makro
         $mtomTotal = $this->calcGrowth($totalUsd, $prevMonthUsd);
@@ -802,24 +822,25 @@ class BrsAggregationService
         string $transactionType,
         int $tahun,
         int $bulan,
-        string $currentMonthUsd = '0.000000',
+        ?string $currentMonthUsd = null,
         string $statusVisibilitas = 'RILIS'
     ): ?string {
         $cumSum = '0.000000';
-        $hasData = false;
 
         for ($m = 1; $m <= $bulan; $m++) {
-            $mVal = ($m === $bulan && bccomp($currentMonthUsd, '0', 6) > 0)
+            $mVal = ($m === $bulan && $currentMonthUsd !== null)
                 ? $currentMonthUsd
                 : $this->lookupHistoricalValue($sourceType, $transactionType, $tahun, $m, $statusVisibilitas);
 
-            if ($mVal !== null) {
-                $cumSum = bcadd($cumSum, $mVal, 6);
-                $hasData = true;
+            if ($mVal === null) {
+                // C-to-C mensyaratkan kelengkapan seluruh bulan 1..$bulan tanpa celah
+                return null;
             }
+
+            $cumSum = bcadd($cumSum, $mVal, 6);
         }
 
-        return $hasData ? $cumSum : null;
+        return $cumSum;
     }
 
     /**

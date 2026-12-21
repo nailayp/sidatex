@@ -19,7 +19,7 @@ class DbfUploadWorkflowIntegrationTest extends TestCase
         $admin = User::where('role_id', 1)->first();
         $this->assertNotNull($admin);
 
-        $pathExp = base_path('referensi_bps/ekspor_distribusi/14_Atap_ekspor_2609_POD_based.DBF');
+        $pathExp = base_path('referensi_bps/ekspor_distribusi/2026/14_Atap_ekspor_2609_POD_based.DBF');
         $this->assertFileExists($pathExp);
 
         $file = new UploadedFile($pathExp, '14_Atap_ekspor_2609_POD_based.DBF', 'application/octet-stream', null, true);
@@ -46,7 +46,7 @@ class DbfUploadWorkflowIntegrationTest extends TestCase
         $admin = User::where('role_id', 1)->first();
         $this->assertNotNull($admin);
 
-        $pathImp = base_path('referensi_bps/impor_distribusi/14_impor_atap_kdprov_0926.DBF');
+        $pathImp = base_path('referensi_bps/impor_distribusi/2026/14_impor_atap_kdprov_0926.DBF');
         $this->assertFileExists($pathImp);
 
         $file = new UploadedFile($pathImp, '14_impor_atap_kdprov_0926.DBF', 'application/octet-stream', null, true);
@@ -73,7 +73,7 @@ class DbfUploadWorkflowIntegrationTest extends TestCase
         $admin = User::where('role_id', 1)->first();
         $this->assertNotNull($admin);
 
-        $pathExp = base_path('referensi_bps/ekspor_distribusi/14_Atap_ekspor_2609_POD_based.DBF');
+        $pathExp = base_path('referensi_bps/ekspor_distribusi/2026/14_Atap_ekspor_2609_POD_based.DBF');
         $file = new UploadedFile($pathExp, '14_Atap_ekspor_2609_POD_based.DBF', 'application/octet-stream', null, true);
 
         // Ekspor September 2026 sudah ada di database, percobaan simpan tanpa overwrite harus ditolak
@@ -83,7 +83,7 @@ class DbfUploadWorkflowIntegrationTest extends TestCase
             'status_final' => 'PRIVATE',
         ]);
 
-        $response->assertStatus(422);
+        $response->assertStatus(409);
         $this->assertStringContainsString('sudah pernah tersimpan', $response->json('message'));
     }
 }

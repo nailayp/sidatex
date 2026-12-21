@@ -228,7 +228,7 @@ class DashboardPdfExportService
             'pertumbuhan_mom' => [
                 'key' => $key,
                 'title' => 'Dinamika Pertumbuhan Perdagangan M-to-M (%)',
-                'subtitle' => 'Persentase perubahan nilai tiap bulan dibandingkan tepat satu bulan sebelumnya',
+                'subtitle' => $this->buildGrowthSubtitle($payload),
                 'unit' => '%',
                 'legend' => [
                     ['label' => 'Pertumbuhan Positif (▲)', 'color' => '#008D36'],
@@ -343,28 +343,42 @@ class DashboardPdfExportService
         foreach ($seriesList as $ser) {
             $vals = $ser['values'] ?? [];
             $color = $ser['color'] ?? '#017A87';
-            $points = [];
+            $segments = [];
+            $currentSeg = [];
+
             for ($idx = 0; $idx < $n; $idx++) {
-                $v = isset($vals[$idx]) && is_numeric($vals[$idx]) ? (float) $vals[$idx] : 0.0;
+                if (!isset($vals[$idx]) || !is_numeric($vals[$idx])) {
+                    if (!empty($currentSeg)) {
+                        $segments[] = $currentSeg;
+                        $currentSeg = [];
+                    }
+                    continue;
+                }
+                $v = (float) $vals[$idx];
                 $cx = round($n > 1 ? ($padL + $idx * $stepX) : ($padL + $plotW / 2), 2);
                 $cy = round($padT + $plotH * (1 - ($v / $yMax)), 2);
-                $points[] = [$cx, $cy, $v];
+                $currentSeg[] = [$cx, $cy, $v];
+            }
+            if (!empty($currentSeg)) {
+                $segments[] = $currentSeg;
             }
 
-            if ($singleSeries && count($points) > 1) {
-                $areaPts = $points[0][0] . ',' . ($padT + $plotH) . ' ' . implode(' ', array_map(fn ($p) => "{$p[0]},{$p[1]}", $points)) . ' ' . end($points)[0] . ',' . ($padT + $plotH);
-                $svg .= '<polygon points="' . $areaPts . '" fill="' . $color . '" fill-opacity="0.10"/>';
-            }
+            foreach ($segments as $segPoints) {
+                if ($singleSeries && count($segPoints) > 1) {
+                    $areaPts = $segPoints[0][0] . ',' . ($padT + $plotH) . ' ' . implode(' ', array_map(fn ($p) => "{$p[0]},{$p[1]}", $segPoints)) . ' ' . end($segPoints)[0] . ',' . ($padT + $plotH);
+                    $svg .= '<polygon points="' . $areaPts . '" fill="' . $color . '" fill-opacity="0.10"/>';
+                }
 
-            if (count($points) > 1) {
-                $poly = implode(' ', array_map(fn ($p) => "{$p[0]},{$p[1]}", $points));
-                $svg .= '<polyline fill="none" stroke="' . $color . '" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="' . $poly . '"/>';
-            }
+                if (count($segPoints) > 1) {
+                    $poly = implode(' ', array_map(fn ($p) => "{$p[0]},{$p[1]}", $segPoints));
+                    $svg .= '<polyline fill="none" stroke="' . $color . '" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="' . $poly . '"/>';
+                }
 
-            foreach ($points as [$cx, $cy, $v]) {
-                $svg .= '<circle cx="' . $cx . '" cy="' . $cy . '" r="3.6" fill="#FFFFFF" stroke="' . $color . '" stroke-width="2.2"/>';
-                if ($singleSeries && $v > 0) {
-                    $svg .= '<text x="' . $cx . '" y="' . ($cy - 8) . '" text-anchor="middle" font-size="8.5" font-weight="bold" fill="#0F172A">' . $this->esc($this->fmtCompact($v, $unitMode)) . '</text>';
+                foreach ($segPoints as [$cx, $cy, $v]) {
+                    $svg .= '<circle cx="' . $cx . '" cy="' . $cy . '" r="3.6" fill="#FFFFFF" stroke="' . $color . '" stroke-width="2.2"/>';
+                    if ($singleSeries && $v > 0) {
+                        $svg .= '<text x="' . $cx . '" y="' . ($cy - 8) . '" text-anchor="middle" font-size="8.5" font-weight="bold" fill="#0F172A">' . $this->esc($this->fmtCompact($v, $unitMode)) . '</text>';
+                    }
                 }
             }
         }
@@ -805,5 +819,21 @@ class DashboardPdfExportService
             return null;
         }
         return 'data:image/png;base64,' . base64_encode((string) file_get_contents($path));
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     */
+    private function buildGrowthSubtitle(array $payload): string
+    {
+        $pa = $payload['period_analysis'] ?? [];
+        $ctocVal = $payload['summary']['ctoc'] ?? ($pa['ctoc'] ?? null);
+        $ctocLbl = (string) ($pa['ctoc_comparison_label'] ?? 'C-to-C');
+        if ($ctocVal !== null && is_numeric($ctocVal)) {
+            $pct = ($ctocVal > 0 ? '+' : '') . number_format((float) $ctocVal, 2, ',', '.') . '%';
+            return "Pertumbuhan bulanan M-to-M | C-to-C ({$ctocLbl}): {$pct}";
+        }
+        $reason = (string) ($pa['growth_reasons']['ctoc'] ?? 'Tidak dapat dihitung karena data periode pembanding belum lengkap.');
+        return "Pertumbuhan bulanan M-to-M | C-to-C ({$ctocLbl}): — ({$reason})";
     }
 }

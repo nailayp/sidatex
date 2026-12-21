@@ -10,6 +10,10 @@ use Illuminate\Support\Facades\Log;
  * Mendelegasikan pembangunan Two-Tier Mart ke BrsAggregationService agar
  * seluruh kolom metadata BRS, presisi DECIMAL(20,6), pemisahan Distribusi vs Neraca,
  * dan perlindungan baris historis (batch_id IS NULL) selalu konsisten.
+ *
+ * @deprecated Wrapper kompatibilitas legacy yang tidak lagi dipanggil oleh pipeline aktif.
+ *             Gunakan \App\Services\BrsAggregationService secara langsung pada pipeline
+ *             \App\Services\BrsDataProcessingService dan \App\Services\ExcelTransactionParser.
  */
 class TradeAggregationService
 {

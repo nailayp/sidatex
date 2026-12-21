@@ -7,8 +7,17 @@
 
 @push('styles')
 <style>
+    .main-content-inner {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+    }
     .filtering-wrapper {
         min-height: calc(100vh - 120px);
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        overflow-x: clip;
         font-family: inherit;
     }
     .page-heading {
@@ -207,12 +216,42 @@
         border-radius: 14px;
         border: 1px solid #e2e8f0;
         box-shadow: 0 2px 8px rgba(15, 30, 61, 0.04);
-        padding: 1.25rem 1.5rem 1.5rem;
-        overflow-x: auto;
+        padding: 1.25rem 1.35rem 1.4rem;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        overflow-x: clip;
     }
-    .table-container:focus-visible {
+    .filtering-table-scroll {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        border-radius: 10px;
+    }
+    .filtering-table-scroll:focus-visible {
         outline: 2px solid #1d4ed8;
         outline-offset: 2px;
+    }
+    .filtering-table-state {
+        width: 100%;
+        max-width: 100%;
+        box-sizing: border-box;
+        text-align: center;
+        padding: 2rem 1rem;
+        margin-top: 0.75rem;
+        background: #f8fafc;
+        border: 1px dashed #cbd5e1;
+        border-radius: 10px;
+        color: #64748b;
+        font-size: 0.88rem;
+        line-height: 1.5;
+    }
+    .filtering-table-state.is-error {
+        background: #fef2f2;
+        border-color: #fecaca;
+        color: #dc2626;
     }
     .data-table {
         width: 100%;
@@ -226,12 +265,12 @@
         top: 0;
         z-index: 10;
         background: #0f1e3d;
-        padding: 0.75rem 0.9rem;
-        font-size: 0.74rem;
+        padding: 0.7rem 0.72rem;
+        font-size: 0.72rem;
         font-weight: 700;
         color: #f8fafc;
         text-transform: uppercase;
-        letter-spacing: 0.04em;
+        letter-spacing: 0.035em;
         border-bottom: 2px solid #0284c7;
         white-space: nowrap;
     }
@@ -239,13 +278,22 @@
     .data-table th:last-child { border-top-right-radius: 8px; }
     .data-table td {
         background: #ffffff;
-        padding: 0.75rem 0.9rem;
-        font-size: 0.84rem;
+        padding: 0.68rem 0.72rem;
+        font-size: 0.82rem;
         color: #1e293b;
         vertical-align: middle;
         white-space: nowrap;
         border-bottom: 1px solid #f1f5f9;
         transition: background-color 0.12s;
+    }
+    @media (max-width: 640px) {
+        .table-container {
+            padding: 0.95rem 0.9rem 1.15rem;
+        }
+        .filtering-table-state {
+            padding: 1.5rem 0.85rem;
+            font-size: 0.84rem;
+        }
     }
     .data-table tbody tr:nth-child(even) td {
         background: #f8fafc;
@@ -359,10 +407,10 @@
                 <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
                     <span style="font-size: 0.76rem; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: 0.03em;">Metodologi Cakupan:</span>
                     <div class="methodology-pills" id="methodologyPills">
-                        <button type="button" class="methodology-pill-btn {{ ($initialFilters['tipe_sumber'] ?? 'distribusi') === 'distribusi' ? 'active' : '' }}" data-tipe="distribusi" onclick="setFilterTipeSumber('distribusi')">
+                        <button type="button" class="methodology-pill-btn {{ ($initialFilters['tipe_sumber'] ?? 'distribusi') === 'distribusi' ? 'active' : '' }}" data-tipe="distribusi">
                             Distribusi (Pelabuhan Riau)
                         </button>
-                        <button type="button" class="methodology-pill-btn {{ ($initialFilters['tipe_sumber'] ?? 'distribusi') === 'neraca' ? 'active' : '' }}" data-tipe="neraca" onclick="setFilterTipeSumber('neraca')">
+                        <button type="button" class="methodology-pill-btn {{ ($initialFilters['tipe_sumber'] ?? 'distribusi') === 'neraca' ? 'active' : '' }}" data-tipe="neraca">
                             Neraca (Asal Barang Riau)
                         </button>
                     </div>
@@ -484,7 +532,7 @@
             </div>
 
             <div class="filter-action-row">
-                <button type="button" class="btn-reset" id="btnFilterReset" onclick="resetFilterForm()">
+                <button type="button" class="btn-reset" id="btnFilterReset">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>
                     Reset Filter
                 </button>
@@ -515,31 +563,31 @@
     </div>
 
     <!-- Data Table Container -->
-    <div class="table-container" tabindex="0">
-        <table class="data-table" id="filteringDataTable">
-            <thead>
-                <tr>
-                    <th style="width: 45px; text-align: center;">No</th>
-                    <th data-sdx-server-sort="periode" data-sdx-sort-active="desc" data-sdx-default-dir="desc">Periode</th>
-                    <th data-sdx-server-sort="jenis">Jenis</th>
-                    <th data-sdx-server-sort="hs_code">Kode HS</th>
-                    <th data-sdx-server-sort="komoditas" style="max-width: 250px;">Uraian Komoditas</th>
-                    <th data-sdx-server-sort="negara">Negara Mitra</th>
-                    <th data-sdx-server-sort="pelabuhan">Pelabuhan</th>
-                    <th data-sdx-server-sort="berat" data-sdx-default-dir="desc">Berat Netto (Kg)</th>
-                    <th data-sdx-server-sort="nilai" data-sdx-default-dir="desc">Nilai (US$)</th>
-                    <th data-sdx-server-sort="status">Status Batch</th>
-                    <th style="width: 90px; text-align: center;">Aksi</th>
-                </tr>
-            </thead>
-            <tbody id="tableBody">
-                <tr>
-                    <td colspan="11" style="text-align: center; padding: 2rem; color: #64748b;">
-                        Silakan tekan <strong>Terapkan Filter</strong> untuk menampilkan data transaksi.
-                    </td>
-                </tr>
-            </tbody>
-        </table>
+    <div class="table-container">
+        <div class="filtering-table-scroll" role="region" aria-label="Tabel Hasil Penelusuran Transaksi" tabindex="0">
+            <table class="data-table" id="filteringDataTable">
+                <thead>
+                    <tr>
+                        <th style="width: 45px; text-align: center;">No</th>
+                        <th data-sdx-server-sort="periode" data-sdx-sort-active="desc" data-sdx-default-dir="desc">Periode</th>
+                        <th data-sdx-server-sort="jenis">Jenis</th>
+                        <th data-sdx-server-sort="hs_code">Kode HS</th>
+                        <th data-sdx-server-sort="komoditas" style="max-width: 210px;">Uraian Komoditas</th>
+                        <th data-sdx-server-sort="negara">Negara Mitra</th>
+                        <th data-sdx-server-sort="pelabuhan">Pelabuhan</th>
+                        <th data-sdx-server-sort="berat" data-sdx-default-dir="desc">Berat Netto (Kg)</th>
+                        <th data-sdx-server-sort="nilai" data-sdx-default-dir="desc">Nilai (US$)</th>
+                        <th data-sdx-server-sort="status">Status Batch</th>
+                        <th style="width: 90px; text-align: center;">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody id="tableBody"></tbody>
+            </table>
+        </div>
+
+        <div class="filtering-table-state" id="filteringTableStateBox" role="status" aria-live="polite">
+            Silakan tekan <strong>Terapkan Filter</strong> untuk menampilkan data transaksi.
+        </div>
 
         <!-- Numbered Pagination Controls SiPantau Style -->
         <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 1.5rem; flex-wrap: wrap; gap: 1rem;" id="paginationContainer">
@@ -560,7 +608,7 @@
                 </h3>
                 <span id="detailHsCodeBadge" style="display: inline-block; font-size: 0.8rem; font-weight: 700; color: #1d4ed8; background: #eff6ff; border: 1px solid #bfdbfe; padding: 2px 9px; border-radius: 6px; margin-top: 6px;"></span>
             </div>
-            <button type="button" onclick="closeCommodityDetail()" aria-label="Tutup modal detail" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.25rem; cursor: pointer; color: #64748b; line-height: 1;">&times;</button>
+            <button type="button" data-action="close-commodity-detail" aria-label="Tutup modal detail" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.25rem; cursor: pointer; color: #64748b; line-height: 1;">&times;</button>
         </div>
 
         <!-- Grid Metadata Transaksi -->
@@ -607,19 +655,19 @@
         </div>
 
         <div style="display: flex; justify-content: flex-end;">
-            <button type="button" onclick="closeCommodityDetail()" class="sdx-btn sdx-btn-secondary">Tutup</button>
+            <button type="button" data-action="close-commodity-detail" class="sdx-btn sdx-btn-secondary">Tutup</button>
         </div>
     </div>
 </dialog>
 @endsection
 
 @push('scripts')
-<script>
+<script nonce="{{ $cspNonce ?? '' }}">
 document.addEventListener('DOMContentLoaded', function () {
     const form = document.getElementById('filterForm');
     const filteringTable = document.getElementById('filteringDataTable');
     const filterOptionsBySource = @json($filterOptionsBySource ?? []);
-    const defaultTahun = @json((string) ($availableYears[0] ?? date('Y')));
+    const defaultTahun = @json((string) (!empty($availableYears) ? $availableYears[0] : 'ALL'));
     const initialFilters = @json($initialFilters ?? []);
     let currentPage = 1;
     let currentTransactions = [];
@@ -656,7 +704,11 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!opts) return;
 
         const yearEl = document.getElementById('filterTahun');
-        if (yearEl && Array.isArray(opts.years) && opts.years.length > 0) {
+        const activeJenis = document.getElementById('filterJenis')?.value || '';
+        const sourceYears = (opts.years_by_jenis && (activeJenis === 'Ekspor' || activeJenis === 'Impor') && Array.isArray(opts.years_by_jenis[activeJenis]))
+            ? opts.years_by_jenis[activeJenis]
+            : (Array.isArray(opts.years) ? opts.years : []);
+        if (yearEl) {
             const curYear = preserveSelections ? yearEl.value : defaultTahun;
             yearEl.innerHTML = '';
             const allOpt = document.createElement('option');
@@ -664,14 +716,14 @@ document.addEventListener('DOMContentLoaded', function () {
             allOpt.textContent = 'Semua Tahun';
             yearEl.appendChild(allOpt);
             let foundYear = (curYear === 'ALL');
-            opts.years.forEach(y => {
+            sourceYears.forEach(y => {
                 const o = document.createElement('option');
                 o.value = String(y);
                 o.textContent = String(y);
                 if (String(y) === String(curYear)) foundYear = true;
                 yearEl.appendChild(o);
             });
-            yearEl.value = foundYear ? String(curYear) : String(opts.years[0]);
+            yearEl.value = foundYear ? String(curYear) : (sourceYears.length > 0 ? String(sourceYears[0]) : 'ALL');
         }
 
         const migasEl = document.getElementById('filterMigas');
@@ -695,7 +747,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const kabWrap = document.getElementById('filterItemKabkota');
         const kabEl = document.getElementById('filterKabkota');
-        const activeJenis = document.getElementById('filterJenis')?.value || 'ALL';
         const kabSource = (opts.kabkotas_by_jenis && (activeJenis === 'Ekspor' || activeJenis === 'Impor'))
             ? opts.kabkotas_by_jenis[activeJenis]
             : opts.kabkotas;
@@ -851,6 +902,20 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     };
 
+    function setFilteringTableState(message, mode = 'empty') {
+        const stateBox = document.getElementById('filteringTableStateBox');
+        if (!stateBox) return;
+        if (mode === 'hidden') {
+            stateBox.style.display = 'none';
+            stateBox.classList.remove('is-error');
+            stateBox.textContent = '';
+            return;
+        }
+        stateBox.style.display = 'block';
+        stateBox.classList.toggle('is-error', mode === 'error');
+        stateBox.textContent = message;
+    }
+
     function loadData(page = 1) {
         currentPage = page;
         const formData = new FormData(form);
@@ -859,9 +924,8 @@ document.addEventListener('DOMContentLoaded', function () {
         params.set('sort_by', currentSortBy);
         params.set('sort_dir', currentSortDir);
 
-        document.getElementById('tableBody').innerHTML = `
-            <tr><td colspan="11" style="text-align: center; padding: 2rem; color: #64748b;">Memuat data transaksi dari database...</td></tr>
-        `;
+        document.getElementById('tableBody').innerHTML = '';
+        setFilteringTableState('Memuat data transaksi dari database...', 'loading');
 
         window.SidatexUI?.showLoading(
             'Memuat Data Transaksi...',
@@ -888,13 +952,14 @@ document.addEventListener('DOMContentLoaded', function () {
                 tbody.innerHTML = '';
 
                 if (!res.data.data || res.data.data.length === 0) {
-                    tbody.innerHTML = `<tr><td colspan="11" style="text-align: center; padding: 2.5rem; color: #64748b;">Tidak ada data transaksi yang sesuai dengan kriteria filter.</td></tr>`;
+                    setFilteringTableState('Tidak ada data transaksi yang sesuai dengan kriteria filter.', 'empty');
                     document.getElementById('pageInfo').textContent = 'Menampilkan 0 data';
                     document.getElementById('pageButtons').innerHTML = '';
                     currentTransactions = [];
                     return;
                 }
 
+                setFilteringTableState('', 'hidden');
                 currentTransactions = res.data.data;
                 let no = (res.data.current_page - 1) * res.data.per_page + 1;
                 res.data.data.forEach((item, idx) => {
@@ -902,22 +967,24 @@ document.addEventListener('DOMContentLoaded', function () {
                     const badgeClass = (item.batch_status === 'RILIS') ? 'badge-rilis' : 'badge-private';
 
                     const desc = item.hs_desc || item.hs2_desc || '—';
+                    const negaraLabel = item.nama_negara || '—';
+                    const pelabuhanLabel = item.nama_pelabuhan || '—';
 
                     tr.innerHTML = `
                         <td style="text-align: center; color: #64748b; font-weight: 600;">${no++}</td>
                         <td>${item.bulan}/${item.tahun}</td>
                         <td><strong>${item.jenis_transaksi}</strong></td>
                         <td><code>${item.hs_code || '—'}</code></td>
-                        <td style="max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeAttr(desc)}">
+                        <td style="max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeAttr(desc)}">
                             ${escapeHtml(desc)}
                         </td>
-                        <td>${item.nama_negara || '—'}</td>
-                        <td>${item.nama_pelabuhan || '—'}</td>
+                        <td style="max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeAttr(negaraLabel)}">${escapeHtml(negaraLabel)}</td>
+                        <td style="max-width: 175px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeAttr(pelabuhanLabel)}">${escapeHtml(pelabuhanLabel)}</td>
                         <td>${Number(item.berat).toLocaleString('id-ID', {minimumFractionDigits: 2})}</td>
                         <td><strong>US$ ${Number(item.nilai).toLocaleString('id-ID', {minimumFractionDigits: 2})}</strong></td>
                         <td><span class="badge-status ${badgeClass}">${item.batch_status}</span></td>
                         <td style="text-align: center;">
-                            <button type="button" class="btn-table-action btn-action-view" onclick="showTransactionDetail(${idx})" title="Lihat detail metadata lengkap transaksi">
+                            <button type="button" class="btn-table-action btn-action-view" data-action="view-tx-detail" data-tx-idx="${idx}" title="Lihat detail metadata lengkap transaksi">
                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display: inline-block; vertical-align: -1px; margin-right: 2px;"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
                                 Detail
                             </button>
@@ -936,7 +1003,8 @@ document.addEventListener('DOMContentLoaded', function () {
             .catch(err => {
                 console.error(err);
                 const msg = err && err.message ? err.message : 'Terjadi kesalahan saat memuat data.';
-                document.getElementById('tableBody').innerHTML = `<tr><td colspan="11" style="text-align: center; color: #dc2626; padding: 2rem;">${escapeHtml(msg)}</td></tr>`;
+                document.getElementById('tableBody').innerHTML = '';
+                setFilteringTableState(msg, 'error');
                 window.SidatexUI?.toast(msg, 'error');
             })
             .finally(() => {
@@ -955,7 +1023,7 @@ document.addEventListener('DOMContentLoaded', function () {
         btnPrev.innerHTML = `&laquo; Sebelumnya`;
         btnPrev.disabled = (current <= 1);
         if (current > 1) {
-            btnPrev.onclick = () => loadData(current - 1);
+            btnPrev.addEventListener('click', () => loadData(current - 1));
         }
         pageBtns.appendChild(btnPrev);
 
@@ -1000,7 +1068,7 @@ document.addEventListener('DOMContentLoaded', function () {
         btnNext.innerHTML = `Selanjutnya &raquo;`;
         btnNext.disabled = (current >= last);
         if (current < last) {
-            btnNext.onclick = () => loadData(current + 1);
+            btnNext.addEventListener('click', () => loadData(current + 1));
         }
         pageBtns.appendChild(btnNext);
     }
@@ -1009,7 +1077,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const btn = document.createElement('button');
         btn.className = 'btn-page-num' + (p === current ? ' active' : '');
         btn.textContent = p;
-        btn.onclick = () => loadData(p);
+        btn.addEventListener('click', () => loadData(p));
         container.appendChild(btn);
     }
 
@@ -1069,6 +1137,32 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('filterJenis')?.addEventListener('change', function () {
         const currentTipe = document.getElementById('filterTipeSumber')?.value || 'distribusi';
         syncSourceFilterOptions(currentTipe, true);
+    });
+
+    document.getElementById('methodologyPills')?.addEventListener('click', function (e) {
+        const btn = e.target.closest('.methodology-pill-btn[data-tipe]');
+        if (btn) {
+            window.setFilterTipeSumber(btn.getAttribute('data-tipe'));
+        }
+    });
+
+    document.getElementById('btnFilterReset')?.addEventListener('click', function () {
+        window.resetFilterForm();
+    });
+
+    document.querySelectorAll('[data-action="close-commodity-detail"]').forEach(btn => {
+        btn.addEventListener('click', function () {
+            if (typeof window.closeCommodityDetail === 'function') {
+                window.closeCommodityDetail();
+            }
+        });
+    });
+
+    document.getElementById('tableBody')?.addEventListener('click', function (e) {
+        const btn = e.target.closest('button[data-action="view-tx-detail"]');
+        if (btn && typeof window.showTransactionDetail === 'function') {
+            window.showTransactionDetail(Number(btn.getAttribute('data-tx-idx')));
+        }
     });
 
     document.getElementById('filterPerPage').addEventListener('change', function() {

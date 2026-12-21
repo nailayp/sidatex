@@ -13,13 +13,8 @@
 </head>
 @php
     $user = Auth::user();
-    $roleName = $user?->role?->nama_role;
-    $isSuperAdmin = $user && ((int) $user->role_id === 1 || $roleName === 'Super Admin');
-    $resolvedRoleLabel = $roleName ?? match ((int) ($user?->role_id ?? 2)) {
-        1 => 'Super Admin',
-        3 => 'Viewer Eksekutif',
-        default => 'Pegawai BPS',
-    };
+    $isSuperAdmin = $user instanceof \App\Models\User ? $user->isSuperAdmin() : false;
+    $resolvedRoleLabel = $user instanceof \App\Models\User ? $user->resolvedRoleLabel() : 'Pegawai BPS';
     $resolvedPage = match (true) {
         request()->routeIs('dashboard*'), request()->routeIs('distribusi.dashboard'), request()->routeIs('neraca.dashboard') => ['Dashboard Statistik', 'Analisis Utama'],
         request()->routeIs('upload-data') => ['Upload Data', 'Pengelolaan Data'],
@@ -235,7 +230,7 @@
     <div class="sdx-toast-region" id="sdxToastRegion" aria-live="polite" aria-atomic="false"></div>
 
     @if(session('welcome_toast'))
-    <script>
+    <script nonce="{{ $cspNonce ?? '' }}">
     document.addEventListener('DOMContentLoaded', function () {
         var welcomeMsg = @json(session('welcome_toast'));
         if (welcomeMsg && window.SidatexUI && typeof window.SidatexUI.toast === 'function') {
@@ -249,7 +244,7 @@
     @endif
 
     @if(session('error') && !request()->routeIs('manajemen-data*', 'trash-data*'))
-    <script>
+    <script nonce="{{ $cspNonce ?? '' }}">
     document.addEventListener('DOMContentLoaded', function () {
         var errorMsg = @json(session('error'));
         if (errorMsg && window.SidatexUI && typeof window.SidatexUI.toast === 'function') {

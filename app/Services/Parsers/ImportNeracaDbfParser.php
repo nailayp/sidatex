@@ -40,9 +40,7 @@ class ImportNeracaDbfParser implements DbfParserInterface
      */
     public function inspect(string $filePath, ?string $originalFilename = null): array
     {
-        if (!$this->dbfReader->isDbf($filePath)) {
-            throw new Exception("Berkas bukan format DBF (dBase III) yang valid.");
-        }
+        $this->dbfReader->assertValidDbf($filePath);
 
         $meta = $this->dbfReader->getHeader($filePath);
         $fields = array_keys($meta['fields']);

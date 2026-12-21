@@ -26,7 +26,7 @@ class DbfPreviewAndValidationStage2b3Test extends TestCase
         $service = app(DbfUploadValidationService::class);
 
         // A. Distribusi Ekspor
-        $pathDistExp = base_path('referensi_bps/ekspor_distribusi/14_Atap_ekspor_2609_POD_based.DBF');
+        $pathDistExp = base_path('referensi_bps/ekspor_distribusi/2026/14_Atap_ekspor_2609_POD_based.DBF');
         $this->assertFileExists($pathDistExp);
         $resDistExp = $service->validateAndPreview($pathDistExp, '14_Atap_ekspor_2609_POD_based.DBF', 'distribusi', 'ekspor');
         $this->assertEquals('distribusi', $resDistExp['sumber_data']);
@@ -39,7 +39,7 @@ class DbfPreviewAndValidationStage2b3Test extends TestCase
         $this->assertNotEmpty($resDistExp['sample_data']);
 
         // B. Distribusi Impor
-        $pathDistImp = base_path('referensi_bps/impor_distribusi/14_impor_atap_kdprov_0926.DBF');
+        $pathDistImp = base_path('referensi_bps/impor_distribusi/2026/14_impor_atap_kdprov_0926.DBF');
         $this->assertFileExists($pathDistImp);
         $resDistImp = $service->validateAndPreview($pathDistImp, '14_impor_atap_kdprov_0926.DBF', 'distribusi', 'impor');
         $this->assertEquals('distribusi', $resDistImp['sumber_data']);
@@ -51,7 +51,7 @@ class DbfPreviewAndValidationStage2b3Test extends TestCase
         $this->assertEquals(0, $resDistImp['baris_invalid']);
 
         // C. Neraca Ekspor
-        $pathNeracaExp = base_path('referensi_bps/ekspor_neraca/14_Atap_ekspor_2609_PROVORIG_based.DBF');
+        $pathNeracaExp = base_path('referensi_bps/ekspor_neraca/2026/14_Atap_ekspor_2609_PROVORIG_based.DBF');
         if (file_exists($pathNeracaExp) && is_readable($pathNeracaExp)) {
             $resNeracaExp = $service->validateAndPreview($pathNeracaExp, '14_Atap_ekspor_2609_PROVORIG_based.DBF', 'neraca', 'ekspor');
             $this->assertEquals('neraca', $resNeracaExp['sumber_data']);
@@ -63,7 +63,7 @@ class DbfPreviewAndValidationStage2b3Test extends TestCase
         }
 
         // D. Neraca Impor (KPPBC 15 Kolom)
-        $pathNeracaImp = base_path('referensi_bps/impor_neraca/14_impor_atap_kppbc_0826.DBF');
+        $pathNeracaImp = base_path('referensi_bps/impor_neraca/2026/14_impor_atap_kppbc_0826.DBF');
         if (file_exists($pathNeracaImp) && is_readable($pathNeracaImp)) {
             $resNeracaImp = $service->validateAndPreview($pathNeracaImp, '14_impor_atap_kppbc_0826.DBF', 'neraca', 'impor');
             $this->assertEquals('neraca', $resNeracaImp['sumber_data']);
@@ -87,7 +87,7 @@ class DbfPreviewAndValidationStage2b3Test extends TestCase
 
         // Ekspor Distribusi
         $fileExp = new UploadedFile(
-            base_path('referensi_bps/ekspor_distribusi/14_Atap_ekspor_2609_POD_based.DBF'),
+            base_path('referensi_bps/ekspor_distribusi/2026/14_Atap_ekspor_2609_POD_based.DBF'),
             '14_Atap_ekspor_2609_POD_based.DBF',
             'application/octet-stream',
             null,
@@ -110,7 +110,7 @@ class DbfPreviewAndValidationStage2b3Test extends TestCase
 
         // Impor Distribusi
         $fileImp = new UploadedFile(
-            base_path('referensi_bps/impor_distribusi/14_impor_atap_kdprov_0926.DBF'),
+            base_path('referensi_bps/impor_distribusi/2026/14_impor_atap_kdprov_0926.DBF'),
             '14_impor_atap_kdprov_0926.DBF',
             'application/octet-stream',
             null,
@@ -138,7 +138,7 @@ class DbfPreviewAndValidationStage2b3Test extends TestCase
         $admin = User::where('role_id', 1)->first();
         $this->assertNotNull($admin);
 
-        $pathNeracaExp = base_path('referensi_bps/ekspor_neraca/14_Atap_ekspor_2609_PROVORIG_based.DBF');
+        $pathNeracaExp = base_path('referensi_bps/ekspor_neraca/2026/14_Atap_ekspor_2609_PROVORIG_based.DBF');
         if (file_exists($pathNeracaExp) && is_readable($pathNeracaExp)) {
             $fileExp = new UploadedFile(
                 $pathNeracaExp,
@@ -161,7 +161,7 @@ class DbfPreviewAndValidationStage2b3Test extends TestCase
             $resExp->assertJsonPath('jumlah_baris', 950);
         }
 
-        $pathNeracaImp = base_path('referensi_bps/impor_neraca/14_impor_atap_kppbc_0826.DBF');
+        $pathNeracaImp = base_path('referensi_bps/impor_neraca/2026/14_impor_atap_kppbc_0826.DBF');
         if (file_exists($pathNeracaImp) && is_readable($pathNeracaImp)) {
             $fileImp = new UploadedFile(
                 $pathNeracaImp,
@@ -198,7 +198,7 @@ class DbfPreviewAndValidationStage2b3Test extends TestCase
         $batchCountBefore = DB::table('data_batches')->count();
 
         $fileExp = new UploadedFile(
-            base_path('referensi_bps/ekspor_distribusi/14_Atap_ekspor_2609_POD_based.DBF'),
+            base_path('referensi_bps/ekspor_distribusi/2026/14_Atap_ekspor_2609_POD_based.DBF'),
             '14_Atap_ekspor_2609_POD_based.DBF',
             'application/octet-stream',
             null,
@@ -228,7 +228,7 @@ class DbfPreviewAndValidationStage2b3Test extends TestCase
     public function test_dbf_validation_and_ingestion_detects_and_prevents_single_digit_month_09_duplication(): void
     {
         $admin = User::where('role_id', 1)->firstOrFail();
-        $pathExp = base_path('referensi_bps/ekspor_distribusi/14_Atap_ekspor_2609_POD_based.DBF');
+        $pathExp = base_path('referensi_bps/ekspor_distribusi/2026/14_Atap_ekspor_2609_POD_based.DBF');
         $this->assertFileExists($pathExp);
 
         DB::beginTransaction();

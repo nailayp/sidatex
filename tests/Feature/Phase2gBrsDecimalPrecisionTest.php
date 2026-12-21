@@ -365,15 +365,13 @@ class Phase2gBrsDecimalPrecisionTest extends TestCase
     public function test_unmapped_hs_is_separated_from_non_migas_and_migas_sector_uses_total_denominator(): void
     {
         $migasHs = DB::table('master_hs')
-            ->where(function ($q) {
-                $q->where('hs2', '27')->orWhereRaw('UPPER(oilgrp_desc) = ?', ['MIGAS']);
-            })
+            ->where('oilgrp_code', 1)
+            ->where('is_placeholder', false)
             ->first();
         $nonMigasHs = DB::table('master_hs')
             ->where('hs2', '!=', '27')
-            ->where(function ($q) {
-                $q->whereNull('oilgrp_desc')->orWhereRaw('UPPER(oilgrp_desc) != ?', ['MIGAS']);
-            })
+            ->where('oilgrp_code', 0)
+            ->where('is_placeholder', false)
             ->whereRaw('UPPER(COALESCE(sektor, "")) LIKE ?', ['%INDUSTRI%'])
             ->first();
         $negara = DB::table('master_negara')->first();

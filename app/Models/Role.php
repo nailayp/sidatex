@@ -7,6 +7,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Role extends Model
 {
+    public const SUPER_ADMIN = 1;
+    public const PEGAWAI = 2;
+    public const VIEWER_EKSEKUTIF = 3;
+
     // Tabel yang digunakan oleh model ini.
     protected $table = 'roles';
 

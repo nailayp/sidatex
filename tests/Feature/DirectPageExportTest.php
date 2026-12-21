@@ -55,7 +55,7 @@ class DirectPageExportTest extends TestCase
             ['role_id' => 3, 'nama_role' => 'Viewer Eksekutif'],
         ]);
 
-        $this->admin = User::create([
+        $this->admin = User::forceCreate([
             'name' => 'Super Admin Test',
             'nama' => 'Super Admin Test',
             'username' => 'admin_exp_test',
@@ -63,7 +63,7 @@ class DirectPageExportTest extends TestCase
             'password' => Hash::make('password123'),
             'role_id' => 1,
         ]);
-        $this->pegawai = User::create([
+        $this->pegawai = User::forceCreate([
             'name' => 'Pegawai Test',
             'nama' => 'Pegawai Test',
             'username' => 'pegawai_exp_test',
@@ -71,7 +71,7 @@ class DirectPageExportTest extends TestCase
             'password' => Hash::make('password123'),
             'role_id' => 2,
         ]);
-        $this->viewer = User::create([
+        $this->viewer = User::forceCreate([
             'name' => 'Viewer Test',
             'nama' => 'Viewer Test',
             'username' => 'viewer_exp_test',

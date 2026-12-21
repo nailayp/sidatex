@@ -145,7 +145,7 @@
             <h4 class="alert-title" id="alertErrorTitle">Gagal Membaca Berkas</h4>
             <p class="alert-message" id="alertErrorMessage">-</p>
         </div>
-        <button type="button" class="btn-close-alert" onclick="document.getElementById('alertErrorBox').style.display='none'">×</button>
+        <button type="button" id="btnCloseAlertError" class="btn-close-alert" aria-label="Tutup peringatan">×</button>
     </div>
 
     {{-- HASIL PREVIEW AREA (TERSEMBUNYI HINGGA FILE BERHASIL DIBACA) --}}
@@ -1178,8 +1178,17 @@
 }
 </style>
 
-<script>
+<script nonce="{{ $cspNonce ?? '' }}">
 document.addEventListener('DOMContentLoaded', function () {
+    document.getElementById('btnCloseAlertError')?.addEventListener('click', function () {
+        const box = document.getElementById('alertErrorBox');
+        if (box) box.style.display = 'none';
+    });
+    function escapeHtml(text) {
+        const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
+        return String(text ?? '').replace(/[&<>"']/g, m => map[m]);
+    }
+
     // 1. Radio Toggle Selection
     const radioEkspor = document.querySelector('input[name="source_type"][value="ekspor"]');
     const radioImpor = document.querySelector('input[name="source_type"][value="impor"]');
@@ -1324,7 +1333,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (warnings.unregistered_hs && warnings.unregistered_hs.length > 0) {
             unmappedCallout.style.display = 'flex';
             document.getElementById('unmappedHsCountBadge').textContent = warnings.unregistered_hs.length;
-            unmappedTags.innerHTML = warnings.unregistered_hs.map(hs => `<span class="tag-hs">${hs}</span>`).join('');
+            unmappedTags.innerHTML = warnings.unregistered_hs.map(hs => `<span class="tag-hs">${escapeHtml(hs)}</span>`).join('');
         } else {
             unmappedCallout.style.display = 'none';
         }
@@ -1361,7 +1370,7 @@ document.addEventListener('DOMContentLoaded', function () {
         .then(res => res.json())
         .then(json => {
             if (!json.success || !json.pagination) {
-                tableBody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-danger">' + (json.message || 'Gagal memuat halaman.') + '</td></tr>';
+                tableBody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-danger">' + escapeHtml(json.message || 'Gagal memuat halaman.') + '</td></tr>';
                 return;
             }
 
@@ -1393,13 +1402,13 @@ document.addEventListener('DOMContentLoaded', function () {
                     : `$${Number(r.nilai).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 6 })}`;
                 html += `
                     <tr>
-                        <td style="color: #64748b; font-weight: 600;">${r.row_index}</td>
-                        <td><strong>${r.tahun}</strong></td>
-                        <td>${String(r.bulan).padStart(2, '0')}</td>
-                        <td><code style="background: #f1f5f9; padding: 2px 4px; border-radius: 4px; font-weight: 700;">${r.raw_hs}</code></td>
-                        <td>${r.hs_desc || '<span style="color: #94a3b8;">-</span>'}</td>
-                        <td>${r.negara_nama || r.raw_negara}</td>
-                        <td>${r.raw_kabkota || '<span style="color: #94a3b8;">-</span>'}</td>
+                        <td style="color: #64748b; font-weight: 600;">${escapeHtml(r.row_index)}</td>
+                        <td><strong>${escapeHtml(r.tahun)}</strong></td>
+                        <td>${escapeHtml(String(r.bulan).padStart(2, '0'))}</td>
+                        <td><code style="background: #f1f5f9; padding: 2px 4px; border-radius: 4px; font-weight: 700;">${escapeHtml(r.raw_hs)}</code></td>
+                        <td>${r.hs_desc ? escapeHtml(r.hs_desc) : '<span style="color: #94a3b8;">-</span>'}</td>
+                        <td>${escapeHtml(r.negara_nama || r.raw_negara)}</td>
+                        <td>${r.raw_kabkota ? escapeHtml(r.raw_kabkota) : '<span style="color: #94a3b8;">-</span>'}</td>
                         <td style="text-align: right; font-family: var(--sdx-font-mono, 'Roboto Mono', monospace);">${beratHtml}</td>
                         <td style="text-align: right; font-family: var(--sdx-font-mono, 'Roboto Mono', monospace); font-weight: 700; color: #0f172a;">${nilaiHtml}</td>
                     </tr>
@@ -1408,7 +1417,7 @@ document.addEventListener('DOMContentLoaded', function () {
             tableBody.innerHTML = html;
         })
         .catch(err => {
-            tableBody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-danger">Gagal memuat baris: ' + err.message + '</td></tr>';
+            tableBody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-danger">Gagal memuat baris: ' + escapeHtml(err.message) + '</td></tr>';
         });
     }
 

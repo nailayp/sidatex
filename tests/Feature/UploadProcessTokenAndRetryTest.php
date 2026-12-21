@@ -32,7 +32,7 @@ class UploadProcessTokenAndRetryTest extends TestCase
         $admin = User::where('role_id', 1)->firstOrFail();
 
         $filename = '14_Atap_ekspor_2602_PROVORIG_based.DBF';
-        $path = base_path("referensi_bps/ekspor_neraca/{$filename}");
+        $path = base_path("referensi_bps/ekspor_neraca/2026/{$filename}");
         $this->assertFileExists($path);
 
         DB::beginTransaction();
@@ -141,7 +141,7 @@ class UploadProcessTokenAndRetryTest extends TestCase
     {
         $blade = file_get_contents(resource_path('views/upload-data.blade.php'));
         $this->assertIsString($blade);
-        preg_match('/<script>(.*)<\/script>/s', $blade, $m);
+        preg_match('/<script(?:\s+[^>]*)?>(.*)<\/script>/s', $blade, $m);
         $this->assertNotEmpty($m[1] ?? '');
 
         $script = str_replace(

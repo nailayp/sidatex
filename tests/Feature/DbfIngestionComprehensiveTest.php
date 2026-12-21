@@ -19,7 +19,7 @@ class DbfIngestionComprehensiveTest extends TestCase
         $admin = User::where('role_id', 1)->first();
         $this->assertNotNull($admin);
 
-        $pathExp = base_path('referensi_bps/ekspor_distribusi/14_Atap_ekspor_2609_POD_based.DBF');
+        $pathExp = base_path('referensi_bps/ekspor_distribusi/2026/14_Atap_ekspor_2609_POD_based.DBF');
         $this->assertFileExists($pathExp);
 
         $permFile = null;
@@ -82,7 +82,7 @@ class DbfIngestionComprehensiveTest extends TestCase
         $admin = User::where('role_id', 1)->first();
         $this->assertNotNull($admin);
 
-        $pathImp = base_path('referensi_bps/impor_distribusi/14_impor_atap_kdprov_0926.DBF');
+        $pathImp = base_path('referensi_bps/impor_distribusi/2026/14_impor_atap_kdprov_0926.DBF');
         $this->assertFileExists($pathImp);
 
         $permFile = null;
@@ -129,7 +129,7 @@ class DbfIngestionComprehensiveTest extends TestCase
         $admin = User::where('role_id', 1)->first();
         $this->assertNotNull($admin);
 
-        $pathNeracaExp = base_path('referensi_bps/ekspor_neraca/14_Atap_ekspor_2609_PROVORIG_based.DBF');
+        $pathNeracaExp = base_path('referensi_bps/ekspor_neraca/2026/14_Atap_ekspor_2609_PROVORIG_based.DBF');
         if (!file_exists($pathNeracaExp) || !is_readable($pathNeracaExp)) {
             $this->markTestSkipped('File Neraca Ekspor 2609 tidak dapat diakses.');
         }
@@ -189,7 +189,7 @@ class DbfIngestionComprehensiveTest extends TestCase
         $admin = User::where('role_id', 1)->first();
         $this->assertNotNull($admin);
 
-        $pathNeracaImp = base_path('referensi_bps/impor_neraca/14_impor_atap_kppbc_0826.DBF');
+        $pathNeracaImp = base_path('referensi_bps/impor_neraca/2026/14_impor_atap_kppbc_0826.DBF');
         if (!file_exists($pathNeracaImp) || !is_readable($pathNeracaImp)) {
             $this->markTestSkipped('File Neraca Impor 0826 tidak dapat diakses.');
         }
@@ -242,7 +242,7 @@ class DbfIngestionComprehensiveTest extends TestCase
     public function test_ingestion_rejects_duplicate_period_by_default(): void
     {
         $admin = User::where('role_id', 1)->first();
-        $pathExp = base_path('referensi_bps/ekspor_distribusi/14_Atap_ekspor_2609_POD_based.DBF');
+        $pathExp = base_path('referensi_bps/ekspor_distribusi/2026/14_Atap_ekspor_2609_POD_based.DBF');
 
         $service = app(DbfIngestionService::class);
 
@@ -262,7 +262,7 @@ class DbfIngestionComprehensiveTest extends TestCase
         $this->assertNotNull($pegawai);
 
         $file = new UploadedFile(
-            base_path('referensi_bps/ekspor_distribusi/14_Atap_ekspor_2609_POD_based.DBF'),
+            base_path('referensi_bps/ekspor_distribusi/2026/14_Atap_ekspor_2609_POD_based.DBF'),
             '14_Atap_ekspor_2609_POD_based.DBF',
             'application/octet-stream',
             null,

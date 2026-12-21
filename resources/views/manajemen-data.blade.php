@@ -97,16 +97,29 @@
 
     .filter-form-grid {
         display: grid;
-        grid-template-columns: 2fr 1.2fr 1fr auto;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 1rem;
         align-items: flex-end;
     }
 
-    @media (max-width: 900px) {
-        .filter-form-grid { grid-template-columns: 1fr 1fr; }
+    @media (max-width: 1100px) {
+        .filter-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
-    @media (max-width: 600px) {
+    @media (max-width: 640px) {
         .filter-form-grid { grid-template-columns: 1fr; }
+    }
+
+    .badge-periode-data {
+        display: inline-block;
+        font-weight: 700;
+        font-size: 0.85rem;
+        font-variant-numeric: tabular-nums;
+        color: #0f1e3d;
+        background: #eff6ff;
+        border: 1px solid #bfdbfe;
+        padding: 0.25rem 0.65rem;
+        border-radius: 6px;
+        white-space: nowrap;
     }
 
     .form-group-custom {
@@ -125,13 +138,17 @@
 
     .form-input-custom,
     .form-select-custom {
-        padding: 0.55rem 0.85rem;
+        width: 100%;
+        height: 38px;
+        min-height: 38px;
+        padding: 0 0.85rem;
         border: 1px solid #cbd5e1;
         border-radius: 8px;
         font-size: 0.88rem;
         color: #1e293b;
         background-color: #ffffff;
         outline: none;
+        box-sizing: border-box;
         transition: border-color 0.15s;
     }
 
@@ -155,6 +172,7 @@
         font-size: 0.85rem;
         font-weight: 700;
         cursor: pointer;
+        white-space: nowrap;
         transition: all 0.15s ease;
         box-shadow: 0 2px 6px rgba(29, 78, 216, 0.22);
     }
@@ -190,6 +208,7 @@
         background: #ffffff;
         color: #475569;
         border: 1px solid #cbd5e1;
+        white-space: nowrap;
         border-radius: 8px;
         font-size: 0.85rem;
         font-weight: 600;
@@ -811,16 +830,10 @@
 @section('content')
 @php
     $currentUserView = Auth::user();
-    $isSuperAdminView = $currentUserView && (
-        (int) $currentUserView->role_id === 1
-        || ($currentUserView->role && strtolower(trim((string) $currentUserView->role->nama_role)) === 'super admin')
-    );
-    $isViewerEksekutifView = $currentUserView && (
-        (int) $currentUserView->role_id === 3
-        || ($currentUserView->role && strtolower(trim((string) $currentUserView->role->nama_role)) === 'viewer eksekutif')
-    );
-    $canUseCommentsView = $isSuperAdminView || $isViewerEksekutifView;
-    $canViewPrivateView = $isSuperAdminView || $isViewerEksekutifView;
+    $isSuperAdminView = $currentUserView instanceof \App\Models\User && $currentUserView->isSuperAdmin();
+    $isViewerEksekutifView = $currentUserView instanceof \App\Models\User && $currentUserView->isViewerEksekutif();
+    $canUseCommentsView = $currentUserView instanceof \App\Models\User && $currentUserView->canManageComments();
+    $canViewPrivateView = $currentUserView instanceof \App\Models\User && $currentUserView->canViewPrivateData();
 @endphp
 <div class="management-wrapper">
 
@@ -840,7 +853,7 @@
 
     <div id="bulkActionNotice" class="bulk-notice-banner bulk-notice-success" role="status" aria-live="polite" hidden>
         <span id="bulkActionNoticeText"></span>
-        <button type="button" class="bulk-notice-close" aria-label="Tutup notifikasi" onclick="hideBulkNotice()">&times;</button>
+        <button type="button" id="btnBulkNoticeClose" class="bulk-notice-close" aria-label="Tutup notifikasi">&times;</button>
     </div>
 
     <div id="managementDynamicArea">
@@ -910,7 +923,27 @@
         <form method="GET" action="{{ route('manajemen-data') }}" class="filter-form-grid" data-sdx-loading data-sdx-loading-title="Menyaring Daftar Batch..." data-sdx-loading-desc="Memuat daftar batch data sesuai kriteria pencarian.">
             <div class="form-group-custom">
                 <label for="q">Pencarian Dokumen</label>
-                <input type="text" id="q" name="q" value="{{ request('q') }}" class="form-input-custom" placeholder="Ketik nama berkas, nomor batch, atau jenis...">
+                <input type="text" id="q" name="q" value="{{ request('q') }}" class="form-input-custom" placeholder="Nama berkas, batch, atau periode (2025-11)...">
+            </div>
+
+            <div class="form-group-custom">
+                <label for="tahun">Tahun</label>
+                <select id="tahun" name="tahun" class="form-select-custom">
+                    <option value="ALL">-- Semua Tahun --</option>
+                    @foreach(($availableYears ?? []) as $yearOpt)
+                        <option value="{{ $yearOpt }}" {{ (string) request('tahun') === (string) $yearOpt ? 'selected' : '' }}>{{ $yearOpt }}</option>
+                    @endforeach
+                </select>
+            </div>
+
+            <div class="form-group-custom">
+                <label for="periode">Periode Data</label>
+                <select id="periode" name="periode" class="form-select-custom">
+                    <option value="ALL">-- Semua Periode --</option>
+                    @foreach(($availablePeriods ?? []) as $periodeOpt)
+                        <option value="{{ $periodeOpt }}" {{ request('periode') === $periodeOpt ? 'selected' : '' }}>{{ $periodeOpt }}</option>
+                    @endforeach
+                </select>
             </div>
 
             <div class="form-group-custom">
@@ -971,11 +1004,11 @@
             <span id="selectedCountBadge" style="font-size: 0.82rem; font-weight: 600; color: #475569; background: #f1f5f9; padding: 0.3rem 0.75rem; border-radius: 9999px;">0 data dipilih</span>
         </div>
         <div class="action-group-right">
-            <button type="button" id="btnExportBatchList" class="sdx-btn-export-excel" onclick="exportFilteredBatchList(this)" title="Unduh seluruh daftar batch sesuai filter aktif ke Excel (.xlsx)">
+            <button type="button" id="btnExportBatchList" class="sdx-btn-export-excel" title="Unduh seluruh daftar batch sesuai filter aktif ke Excel (.xlsx)">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                 <span>Export Daftar Batch (Excel)</span>
             </button>
-            <button type="button" class="btn-bps-export btn-export-excel" onclick="exportSelected('excel', this)" title="Ekspor transaksi batch terpilih ke Excel (.xlsx)">
+            <button type="button" class="btn-bps-export btn-export-excel" data-action="export-selected-excel" title="Ekspor transaksi batch terpilih ke Excel (.xlsx)">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><path d="M3 9h18"/><path d="M9 21V9"/></svg>
                 <span>Export Transaksi Terpilih (.xlsx)</span>
             </button>
@@ -986,13 +1019,13 @@
     <div id="bulkActionToolbar" class="bulk-action-toolbar" hidden>
         <div class="bulk-toolbar-info">
             <span id="bulkSelectedCountText" class="bulk-count-pill">0 data dipilih</span>
-            <button type="button" id="btnBulkCancel" class="btn-bulk-cancel" onclick="clearBatchSelection()" disabled>
+            <button type="button" id="btnBulkCancel" class="btn-bulk-cancel" disabled>
                 Batalkan Pilihan
             </button>
         </div>
         <div class="bulk-toolbar-actions">
             @if($isSuperAdminView)
-            <button type="button" id="btnBulkDelete" class="btn-bulk-danger" onclick="openBulkDeleteDialog()" disabled>
+            <button type="button" id="btnBulkDelete" class="btn-bulk-danger" disabled>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 Hapus yang Dipilih
             </button>
@@ -1005,7 +1038,7 @@
         <table class="custom-table">
             <thead>
                 @php
-                    $activeSortBy = $sortBy ?? request('sort_by', 'created_at');
+                    $activeSortBy = $sortBy ?? request('sort_by', 'periode');
                     $activeSortDir = $sortDir ?? request('sort_dir', 'desc');
                     $nextDir = fn (string $col, string $default = 'asc') => ($activeSortBy === $col)
                         ? ($activeSortDir === 'asc' ? 'desc' : 'asc')
@@ -1014,13 +1047,13 @@
                 <tr>
                     <th style="width: 40px; text-align: center;">No</th>
                     <th style="width: 42px; text-align: center;">
-                        <input type="checkbox" id="selectAllCheckbox" class="checkbox-box" aria-label="Pilih semua data pada halaman ini" onchange="toggleSelectAll(this)">
+                        <input type="checkbox" id="selectAllCheckbox" class="checkbox-box" aria-label="Pilih semua data pada halaman ini">
                     </th>
                     <th data-sdx-server-sort="nama_file" data-sdx-sort-active="{{ $activeSortBy === 'nama_file' ? $activeSortDir : 'none' }}">
                         <a href="{{ request()->fullUrlWithQuery(['sort_by' => 'nama_file', 'sort_dir' => $nextDir('nama_file', 'asc'), 'page' => 1]) }}">Nama Dokumen &amp; Batch</a>
                     </th>
-                    <th data-sdx-server-sort="created_at" data-sdx-sort-active="{{ $activeSortBy === 'created_at' ? $activeSortDir : 'none' }}">
-                        <a href="{{ request()->fullUrlWithQuery(['sort_by' => 'created_at', 'sort_dir' => $nextDir('created_at', 'desc'), 'page' => 1]) }}">Tanggal Unggah (WIB)</a>
+                    <th data-sdx-server-sort="periode" data-sdx-sort-active="{{ $activeSortBy === 'periode' ? $activeSortDir : 'none' }}">
+                        <a href="{{ request()->fullUrlWithQuery(['sort_by' => 'periode', 'sort_dir' => $nextDir('periode', 'desc'), 'page' => 1]) }}">Periode Data</a>
                     </th>
                     <th data-sdx-server-sort="ukuran_file" data-sdx-sort-active="{{ $activeSortBy === 'ukuran_file' ? $activeSortDir : 'none' }}">
                         <a href="{{ request()->fullUrlWithQuery(['sort_by' => 'ukuran_file', 'sort_dir' => $nextDir('ukuran_file', 'desc'), 'page' => 1]) }}">Ukuran Berkas</a>
@@ -1036,13 +1069,18 @@
                 @php
                     $docId = $doc->batch_id ?? $doc->id ?? $index;
                     $isDbf = str_ends_with(strtolower($doc->nama_file), '.dbf');
+                    $tahunInt = (int) ($doc->periode_tahun ?? 0);
+                    $bulanInt = (int) ($doc->periode_bulan ?? 0);
+                    $periodeDisplay = ($tahunInt >= 2000 && $bulanInt >= 1 && $bulanInt <= 12)
+                        ? sprintf('%04d-%02d', $tahunInt, $bulanInt)
+                        : '—';
                 @endphp
                 <tr data-batch-id="{{ $docId }}">
                     <td style="text-align: center; font-weight: 600; color: #64748b;">
                         {{ $dokumens->firstItem() + $index }}
                     </td>
                     <td style="text-align: center;">
-                        <input type="checkbox" name="batch_ids[]" value="{{ $docId }}" data-name="{{ $doc->nama_file }}" aria-label="Pilih {{ $doc->nama_file }}" class="checkbox-box batch-checkbox" onchange="updateSelectedCount()">
+                        <input type="checkbox" name="batch_ids[]" value="{{ $docId }}" data-name="{{ $doc->nama_file }}" aria-label="Pilih {{ $doc->nama_file }}" class="checkbox-box batch-checkbox">
                     </td>
                     <td>
                         <div class="doc-info">
@@ -1066,8 +1104,7 @@
                         </div>
                     </td>
                     <td>
-                        <div style="font-weight: 600; color: #334155;">{{ \Carbon\Carbon::parse($doc->created_at)->format('d F Y') }}</div>
-                        <div style="font-size: 0.8rem; color: #64748b;">{{ \Carbon\Carbon::parse($doc->created_at)->format('H:i') }} WIB</div>
+                        <span class="badge-periode-data">{{ $periodeDisplay }}</span>
                     </td>
                     <td style="color: #475569; font-weight: 600;">{{ $doc->ukuran_file ?? 0 }} MB</td>
                     <td>
@@ -1080,14 +1117,33 @@
                     <td class="action-cell">
                         <div class="action-buttons-inline">
                             <!-- Tombol Cepat Lihat Detail Batch (Read-Only untuk Semua Role Berwenang) -->
-                            <button type="button" class="btn-table-action btn-action-view" onclick="openBatchDetailModal('{{ addslashes($doc->nama_file) }}', '{{ $doc->batch_id }}', '{{ addslashes($doc->jenis_data ?? 'Data Distribusi') }}', '{{ $doc->tipe_sumber ?? 'distribusi' }}', '{{ $doc->periode_tahun }}-{{ sprintf('%02d', $doc->periode_bulan) }}', '{{ number_format($doc->total_transaksi ?? 0, 0, ',', '.') }}', '{{ $doc->ukuran_file ?? 0 }} MB', '{{ $doc->status }}', '{{ \Carbon\Carbon::parse($doc->created_at)->format('d F Y, H:i') }} WIB', '{{ $doc->released_at ? \Carbon\Carbon::parse($doc->released_at)->format('d F Y, H:i') . ' WIB' : 'Belum dirilis' }}')" title="Lihat Detail Metadata Batch">
+                            <button type="button"
+                                class="btn-table-action btn-action-view"
+                                data-action="open-batch-detail"
+                                data-nama-file="{{ $doc->nama_file }}"
+                                data-batch-id="{{ $doc->batch_id }}"
+                                data-jenis-data="{{ $doc->jenis_data ?? 'Data Distribusi' }}"
+                                data-tipe-sumber="{{ $doc->tipe_sumber ?? 'distribusi' }}"
+                                data-periode="{{ $periodeDisplay }}"
+                                data-total-transaksi="{{ number_format($doc->total_transaksi ?? 0, 0, ',', '.') }}"
+                                data-ukuran="{{ $doc->ukuran_file ?? 0 }} MB"
+                                data-status="{{ $doc->status }}"
+                                data-uploaded-at="{{ \Carbon\Carbon::parse($doc->created_at)->format('d F Y, H:i') }} WIB"
+                                data-released-at="{{ $doc->released_at ? \Carbon\Carbon::parse($doc->released_at)->format('d F Y, H:i') . ' WIB' : 'Belum dirilis' }}"
+                                title="Lihat Detail Metadata Batch">
                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
                                 <span>Detail</span>
                             </button>
 
                             @if($canUseCommentsView)
                             <!-- Tombol Cepat Catatan Verifikasi (Khusus Super Admin & Viewer Eksekutif) -->
-                            <button type="button" class="btn-action-icon btn-action-comment" onclick="openCommentModal({{ $docId }}, '{{ addslashes($doc->nama_file) }}', '{{ $doc->status }}')" title="Catatan Verifikasi & Telaah Batch">
+                            <button type="button"
+                                class="btn-action-icon btn-action-comment"
+                                data-action="open-comment-modal"
+                                data-batch-id="{{ $docId }}"
+                                data-nama-file="{{ $doc->nama_file }}"
+                                data-status="{{ $doc->status }}"
+                                title="Catatan Verifikasi & Telaah Batch">
                                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                     <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
                                 </svg>
@@ -1096,10 +1152,10 @@
 
                             @if($isSuperAdminView || $canUseCommentsView)
                             <!-- Dropdown Titik Tiga -->
-                            <button class="btn-action-dots" onclick="toggleMenu('menu-{{ $docId }}')" title="Pilihan aksi lanjutan">⋮</button>
+                            <button type="button" class="btn-action-dots" data-menu-target="menu-{{ $docId }}" title="Pilihan aksi lanjutan">⋮</button>
                             <div class="dropdown-menu" id="menu-{{ $docId }}">
                                 @if($canUseCommentsView)
-                                <button type="button" onclick="openCommentModal({{ $docId }}, '{{ addslashes($doc->nama_file) }}', '{{ $doc->status }}')">
+                                <button type="button" data-action="open-comment-modal" data-batch-id="{{ $docId }}" data-nama-file="{{ $doc->nama_file }}" data-status="{{ $doc->status }}">
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
                                     Catatan Telaah
                                 </button>
@@ -1108,16 +1164,26 @@
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
                                     Lihat Transaksi Batch
                                 </a>
-                                <button type="button" onclick="downloadSingleExport({{ $docId }}, 'excel', this)">
+                                <button type="button" data-action="download-single-excel" data-batch-id="{{ $docId }}">
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                                     Ekspor Excel (.xlsx)
                                 </button>
                                 @if($isSuperAdminView)
-                                <button type="button" onclick="openEditModal({{ $docId }}, '{{ addslashes($doc->nama_file) }}', '{{ $doc->jenis_data ?? 'Ekspor' }}', '{{ $doc->status }}')">
+                                @php
+                                    $isDocReleased = ($doc->status === 'RILIS' || $doc->status === 'Public');
+                                @endphp
+                                @if(!$isDocReleased)
+                                <button type="button" data-action="open-edit-modal" data-batch-id="{{ $docId }}" data-nama-file="{{ $doc->nama_file }}" data-jenis-data="{{ $doc->jenis_data ?? 'Ekspor' }}" data-status="{{ $doc->status }}">
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
                                     Edit Dokumen
                                 </button>
-                                <form action="{{ route('manajemen-data.toggle-release', $docId) }}" method="POST" data-sdx-loading data-sdx-loading-title="Memperbarui Status Rilis..." data-sdx-loading-desc="Menyelaraskan status batch pada data mart statistik." onsubmit="return confirm('Apakah Anda yakin ingin {{ ($doc->status == 'RILIS' || $doc->status == 'Public') ? 'menarik status ke Private' : 'mempublikasikan data ini ke Public' }}?');" style="margin: 0; padding: 0;">
+                                @else
+                                <button type="button" disabled title="Batch berstatus RILIS terkunci dan tidak dapat diedit secara langsung." style="opacity: 0.55; cursor: not-allowed;">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                                    Terkunci (RILIS)
+                                </button>
+                                @endif
+                                <form action="{{ route('manajemen-data.toggle-release', $docId) }}" method="POST" class="js-toggle-release-form" data-is-released="{{ $isDocReleased ? '1' : '0' }}" data-nama-file="{{ $doc->nama_file }}" data-sdx-loading data-sdx-loading-title="Memperbarui Status Rilis..." data-sdx-loading-desc="Menyelaraskan status batch pada data mart statistik." style="margin: 0; padding: 0;">
                                     @csrf
                                     <button type="submit" style="{{ ($doc->status == 'RILIS' || $doc->status == 'Public') ? 'color: #b45309;' : 'color: #065f46;' }}">
                                         @if($doc->status == 'RILIS' || $doc->status == 'Public')
@@ -1129,7 +1195,7 @@
                                         @endif
                                     </button>
                                 </form>
-                                <form action="{{ route('manajemen-data.destroy', $docId) }}" method="POST" data-sdx-loading data-sdx-loading-title="Memindahkan ke Trash..." data-sdx-loading-desc="Mengarsipkan batch terpilih ke folder Trash." onsubmit="return confirm('Apakah Anda yakin ingin memindahkan dokumen \'{{ addslashes($doc->nama_file) }}\' ke Trash? Data dapat dipulihkan kembali sewaktu-waktu.');" style="margin: 0; padding: 0;">
+                                <form action="{{ route('manajemen-data.destroy', $docId) }}" method="POST" class="js-move-trash-form" data-nama-file="{{ $doc->nama_file }}" data-sdx-loading data-sdx-loading-title="Memindahkan ke Trash..." data-sdx-loading-desc="Mengarsipkan batch terpilih ke folder Trash." style="margin: 0; padding: 0;">
                                     @csrf
                                     <button type="submit" style="color: #ef4444;">
                                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
@@ -1140,7 +1206,7 @@
                             </div>
                             @else
                             <!-- Pegawai BPS: Hanya Unduh Excel untuk data RILIS -->
-                            <button type="button" class="btn-table-action" onclick="downloadSingleExport({{ $docId }}, 'excel', this)" title="Unduh data batch RILIS ke Excel (.xlsx)" style="background: #ecfdf5; border-color: #a7f3d0; color: #065f46;">
+                            <button type="button" class="btn-table-action" data-action="download-single-excel" data-batch-id="{{ $docId }}" title="Unduh data batch RILIS ke Excel (.xlsx)" style="background: #ecfdf5; border-color: #a7f3d0; color: #065f46;">
                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                                 <span>Unduh Excel</span>
                             </button>
@@ -1189,8 +1255,8 @@
         <ul id="bulkDeletePreviewList" class="bps-dialog-preview"></ul>
     </div>
     <div class="bps-dialog-actions">
-        <button type="button" id="btnCancelBulkDeleteDialog" class="btn-bulk-cancel" autofocus onclick="closeBulkDeleteDialog()">Batal</button>
-        <button type="button" id="btnConfirmBulkDelete" class="btn-bulk-danger" onclick="executeBulkDelete()">Ya, Hapus ke Trash</button>
+        <button type="button" id="btnCancelBulkDeleteDialog" class="btn-bulk-cancel" autofocus>Batal</button>
+        <button type="button" id="btnConfirmBulkDelete" class="btn-bulk-danger">Ya, Hapus ke Trash</button>
     </div>
 </dialog>
 @endif
@@ -1207,7 +1273,7 @@
                 </h3>
                 <p id="comment_modal_subtitle" style="margin: 0.2rem 0 0; font-size: 0.8rem; color: #64748b;">Batch #... &bull; File ...</p>
             </div>
-            <button type="button" class="modal-close-btn" onclick="closeCommentModal()">&times;</button>
+            <button type="button" class="modal-close-btn" data-action="close-comment-modal" aria-label="Tutup modal komentar">&times;</button>
         </div>
 
         <!-- Daftar Komentar / Timeline -->
@@ -1217,7 +1283,7 @@
 
         <!-- Input Komentar Baru (Super Admin & Viewer Eksekutif) -->
         <div style="border-top: 1px solid #e2e8f0; padding-top: 1rem;">
-            <form id="form-add-comment" onsubmit="submitComment(event)">
+            <form id="form-add-comment">
                 <input type="hidden" id="comment_batch_id" name="batch_id" value="">
                 <div style="margin-bottom: 0.75rem;">
                     <label for="input_komentar" style="display: block; font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.35rem;">
@@ -1226,7 +1292,7 @@
                     <textarea id="input_komentar" name="komentar" rows="3" required placeholder="Tuliskan catatan hasil telaah, temuan anomali, atau arahan verifikasi..." style="width: 100%; box-sizing: border-box; padding: 0.6rem 0.85rem; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 0.88rem; outline: none; font-family: inherit; resize: vertical;"></textarea>
                 </div>
                 <div style="display: flex; justify-content: flex-end; gap: 0.6rem;">
-                    <button type="button" onclick="closeCommentModal()" style="padding: 0.5rem 1rem; border: 1px solid #cbd5e1; background: #ffffff; color: #475569; border-radius: 6px; font-weight: 600; font-size: 0.82rem; cursor: pointer;">Tutup</button>
+                    <button type="button" data-action="close-comment-modal" style="padding: 0.5rem 1rem; border: 1px solid #cbd5e1; background: #ffffff; color: #475569; border-radius: 6px; font-weight: 600; font-size: 0.82rem; cursor: pointer;">Tutup</button>
                     <button type="submit" id="btnSubmitComment" style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.5rem 1.2rem; border: none; background: #0284c7; color: white; border-radius: 6px; font-weight: 600; font-size: 0.82rem; cursor: pointer;">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
                         Kirim Catatan
@@ -1244,7 +1310,7 @@
     <div class="modal-card" style="max-width: 480px;">
         <div class="modal-header">
             <h3>Edit Dokumen Data</h3>
-            <button type="button" class="modal-close-btn" onclick="closeEditModal()">&times;</button>
+            <button type="button" class="modal-close-btn" data-action="close-edit-modal" aria-label="Tutup modal edit">&times;</button>
         </div>
         <form id="form-edit-batch" method="POST" action="" data-sdx-loading data-sdx-loading-title="Menyimpan Perubahan..." data-sdx-loading-desc="Memperbarui metadata dokumen batch.">
             @csrf
@@ -1267,7 +1333,7 @@
                 <p style="margin: 0.3rem 0 0 0; font-size: 0.75rem; color: #94a3b8;">*Status Private tidak otomatis berubah menjadi Public saat melakukan pengeditan nama.</p>
             </div>
             <div style="display: flex; justify-content: flex-end; gap: 0.75rem;">
-                <button type="button" onclick="closeEditModal()" style="padding: 0.6rem 1.2rem; border: 1px solid #cbd5e1; background: #ffffff; color: #475569; border-radius: 6px; font-weight: 600; font-size: 0.85rem; cursor: pointer;">Batal</button>
+                <button type="button" data-action="close-edit-modal" style="padding: 0.6rem 1.2rem; border: 1px solid #cbd5e1; background: #ffffff; color: #475569; border-radius: 6px; font-weight: 600; font-size: 0.85rem; cursor: pointer;">Batal</button>
                 <button type="submit" style="padding: 0.6rem 1.4rem; border: none; background: #0284c7; color: white; border-radius: 6px; font-weight: 600; font-size: 0.85rem; cursor: pointer;">Simpan Perubahan</button>
             </div>
         </form>
@@ -1276,11 +1342,11 @@
 @endif
 
 <!-- Modal Pop-up Detail Dokumen Batch (SiPantau Style) -->
-<div id="modalBatchDetail" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modalBatchDetailTitle" onclick="if (event.target === this) closeBatchDetailModal()">
+<div id="modalBatchDetail" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modalBatchDetailTitle">
     <div class="modal-card" style="max-width: 520px;">
         <div class="modal-header">
             <h3 id="modalBatchDetailTitle">Detail Dokumen &amp; Batch</h3>
-            <button type="button" class="modal-close-btn" aria-label="Tutup detail batch" onclick="closeBatchDetailModal()">&times;</button>
+            <button type="button" class="modal-close-btn" data-action="close-batch-detail" aria-label="Tutup detail batch">&times;</button>
         </div>
         <div class="batch-detail-body">
             <div>
@@ -1332,14 +1398,14 @@
             <a id="detailBatchPageLink" href="#" class="sdx-btn sdx-btn-primary sdx-btn-sm">
                 Buka Halaman Detail &amp; Transaksi
             </a>
-            <button type="button" id="btnCloseBatchDetail" onclick="closeBatchDetailModal()" class="sdx-btn sdx-btn-secondary">Tutup</button>
+            <button type="button" id="btnCloseBatchDetail" data-action="close-batch-detail" class="sdx-btn sdx-btn-secondary">Tutup</button>
         </div>
     </div>
 </div>
 @endsection
 
 @push('scripts')
-<script>
+<script nonce="{{ $cspNonce ?? '' }}">
     function toggleMenu(menuId) {
         document.querySelectorAll('.dropdown-menu').forEach(menu => {
             if(menu.id !== menuId) menu.classList.remove('show');
@@ -1348,13 +1414,13 @@
         if (selectedMenu) selectedMenu.classList.toggle('show');
     }
 
-    window.onclick = function(event) {
-        if (!event.target.matches('.btn-action-dots')) {
+    document.addEventListener('click', function(event) {
+        if (!event.target.closest('.btn-action-dots')) {
             document.querySelectorAll('.dropdown-menu').forEach(menu => {
                 menu.classList.remove('show');
             });
         }
-    }
+    });
 
     function toggleSelectAll(masterCheckbox) {
         const checkboxes = document.querySelectorAll('.batch-checkbox');
@@ -1609,12 +1675,169 @@
     @endif
 
     document.addEventListener('DOMContentLoaded', function() {
+        document.getElementById('btnBulkNoticeClose')?.addEventListener('click', hideBulkNotice);
+
+        const dynamicArea = document.getElementById('managementDynamicArea');
+        if (dynamicArea) {
+            dynamicArea.addEventListener('click', function(e) {
+                const dotsBtn = e.target.closest('.btn-action-dots[data-menu-target]');
+                if (dotsBtn) {
+                    toggleMenu(dotsBtn.dataset.menuTarget);
+                    return;
+                }
+
+                const btn = e.target.closest('button');
+                if (!btn) return;
+
+                if (btn.id === 'btnExportBatchList') {
+                    exportFilteredBatchList(btn);
+                    return;
+                }
+                if (btn.id === 'btnBulkCancel') {
+                    clearBatchSelection();
+                    return;
+                }
+                @if($isSuperAdminView)
+                if (btn.id === 'btnBulkDelete' && typeof openBulkDeleteDialog === 'function') {
+                    openBulkDeleteDialog();
+                    return;
+                }
+                @endif
+
+                const action = btn.dataset.action;
+                if (action === 'export-selected-excel') {
+                    exportSelected('excel', btn);
+                } else if (action === 'open-batch-detail') {
+                    openBatchDetailModal(
+                        btn.dataset.namaFile,
+                        btn.dataset.batchId,
+                        btn.dataset.jenisData,
+                        btn.dataset.tipeSumber,
+                        btn.dataset.periode,
+                        btn.dataset.totalTransaksi,
+                        btn.dataset.ukuran,
+                        btn.dataset.status,
+                        btn.dataset.uploadedAt,
+                        btn.dataset.releasedAt
+                    );
+                @if($canUseCommentsView)
+                } else if (action === 'open-comment-modal') {
+                    openCommentModal(Number(btn.dataset.batchId), btn.dataset.namaFile, btn.dataset.status);
+                @endif
+                } else if (action === 'download-single-excel') {
+                    downloadSingleExport(Number(btn.dataset.batchId), 'excel', btn);
+                @if($isSuperAdminView)
+                } else if (action === 'open-edit-modal') {
+                    openEditModal(Number(btn.dataset.batchId), btn.dataset.namaFile, btn.dataset.jenisData, btn.dataset.status);
+                @endif
+                }
+            });
+
+            dynamicArea.addEventListener('change', function(e) {
+                if (e.target.matches('#selectAllCheckbox')) {
+                    toggleSelectAll(e.target);
+                } else if (e.target.matches('.batch-checkbox')) {
+                    updateSelectedCount();
+                }
+            });
+
+            dynamicArea.addEventListener('submit', function(e) {
+                const toggleForm = e.target.closest('form.js-toggle-release-form');
+                if (toggleForm && typeof handleToggleReleaseSubmit === 'function') {
+                    const proceed = handleToggleReleaseSubmit(
+                        e,
+                        toggleForm,
+                        toggleForm.dataset.isReleased === '1',
+                        toggleForm.dataset.namaFile || ''
+                    );
+                    if (proceed === false) {
+                        e.preventDefault();
+                    }
+                    return;
+                }
+
+                const trashForm = e.target.closest('form.js-move-trash-form');
+                if (trashForm) {
+                    const fileName = trashForm.dataset.namaFile || 'Dokumen';
+                    if (!confirm(`Apakah Anda yakin ingin memindahkan dokumen '${fileName}' ke Trash? Data dapat dipulihkan kembali sewaktu-waktu.`)) {
+                        e.preventDefault();
+                    }
+                }
+            });
+        }
+
+        @if($isSuperAdminView)
+        document.getElementById('btnCancelBulkDeleteDialog')?.addEventListener('click', closeBulkDeleteDialog);
+        document.getElementById('btnConfirmBulkDelete')?.addEventListener('click', executeBulkDelete);
+
+        document.querySelectorAll('[data-action="close-edit-modal"]').forEach(btn => {
+            btn.addEventListener('click', closeEditModal);
+        });
+
+        document.getElementById('btnCloseTarikRilisModal')?.addEventListener('click', closeTarikRilisModal);
+        document.getElementById('btnSubmitTarikRilisForm')?.addEventListener('click', submitTarikRilisForm);
+
         const bulkDeleteDialog = document.getElementById('bulkDeleteDialog');
         if (bulkDeleteDialog) {
             bulkDeleteDialog.addEventListener('close', function() {
                 bulkDeleteDialog.returnValue = '';
             });
         }
+        @endif
+
+        @if($canUseCommentsView)
+        document.querySelectorAll('[data-action="close-comment-modal"]').forEach(btn => {
+            btn.addEventListener('click', closeCommentModal);
+        });
+        document.getElementById('form-add-comment')?.addEventListener('submit', submitComment);
+        @endif
+
+        const modalBatchDetail = document.getElementById('modalBatchDetail');
+        if (modalBatchDetail) {
+            modalBatchDetail.addEventListener('click', function(e) {
+                if (e.target === modalBatchDetail) {
+                    closeBatchDetailModal();
+                }
+            });
+        }
+        document.querySelectorAll('[data-action="close-batch-detail"]').forEach(btn => {
+            btn.addEventListener('click', closeBatchDetailModal);
+        });
+
+        const manajemenTahunEl = document.getElementById('tahun');
+        const manajemenPeriodeEl = document.getElementById('periode');
+        if (manajemenTahunEl && manajemenPeriodeEl) {
+            const allPeriodeOptions = Array.from(manajemenPeriodeEl.options)
+                .filter(opt => opt.value !== 'ALL')
+                .map(opt => opt.value);
+
+            const syncPeriodeByTahun = () => {
+                const selectedYear = manajemenTahunEl.value || 'ALL';
+                const curPeriode = manajemenPeriodeEl.value || 'ALL';
+                const allowed = (selectedYear === 'ALL')
+                    ? allPeriodeOptions
+                    : allPeriodeOptions.filter(p => p.startsWith(selectedYear + '-'));
+
+                manajemenPeriodeEl.innerHTML = '';
+                const allOpt = document.createElement('option');
+                allOpt.value = 'ALL';
+                allOpt.textContent = '-- Semua Periode --';
+                manajemenPeriodeEl.appendChild(allOpt);
+
+                allowed.forEach(p => {
+                    const opt = document.createElement('option');
+                    opt.value = p;
+                    opt.textContent = p;
+                    manajemenPeriodeEl.appendChild(opt);
+                });
+
+                manajemenPeriodeEl.value = (curPeriode !== 'ALL' && allowed.includes(curPeriode)) ? curPeriode : 'ALL';
+            };
+
+            syncPeriodeByTahun();
+            manajemenTahunEl.addEventListener('change', syncPeriodeByTahun);
+        }
+
         updateSelectedCount();
     });
 
@@ -1622,7 +1845,7 @@
         // Ekspor mengikuti query filter yang benar-benar sudah diterapkan pada tabel Manajemen Data
         const curParams = new URLSearchParams(window.location.search);
         const params = new URLSearchParams();
-        ['q', 'status', 'tipe_sumber', 'jenis_data', 'sort_by', 'sort_dir'].forEach((key) => {
+        ['q', 'tahun', 'periode', 'status', 'tipe_sumber', 'jenis_data', 'sort_by', 'sort_dir'].forEach((key) => {
             const val = curParams.get(key);
             if (val && val.trim() !== '' && val !== 'ALL') {
                 params.set(key, val.trim());
@@ -1721,7 +1944,7 @@
             .then(res => res.json())
             .then(res => {
                 if (!res.success) {
-                    timeline.innerHTML = `<div class="comment-empty-state" style="color: #dc2626;">${res.message || 'Gagal memuat catatan.'}</div>`;
+                    timeline.innerHTML = `<div class="comment-empty-state" style="color: #dc2626;">${escapeHtml(res.message || 'Gagal memuat catatan.')}</div>`;
                     return;
                 }
 
@@ -1751,10 +1974,10 @@
                     el.innerHTML = `
                         <div class="comment-meta">
                             <div class="comment-author">
-                                <span>${item.user_name || 'Pengguna'}</span>
-                                <span class="comment-badge-role ${roleBadgeClass}">${item.nama_role || 'Staff'}</span>
+                                <span>${escapeHtml(item.user_name || 'Pengguna')}</span>
+                                <span class="comment-badge-role ${escapeHtml(roleBadgeClass)}">${escapeHtml(item.nama_role || 'Staff')}</span>
                             </div>
-                            <div class="comment-time">${dateStr}</div>
+                            <div class="comment-time">${escapeHtml(dateStr)}</div>
                         </div>
                         <div class="comment-text">${escapeHtml(item.komentar)}</div>
                     `;
@@ -1872,5 +2095,90 @@
         const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
         return String(text).replace(/[&<>"']/g, m => map[m]);
     }
+
+    let pendingRetractForm = null;
+
+    function handleToggleReleaseSubmit(event, form, isReleased, fileName) {
+        if (!isReleased) {
+            return confirm(`Apakah Anda yakin ingin mempublikasikan batch '${fileName}' ke status RILIS?`);
+        }
+
+        if (form.dataset.retractConfirmed === '1') {
+            return true;
+        }
+
+        event.preventDefault();
+        pendingRetractForm = form;
+        const modal = document.getElementById('modal-tarik-rilis');
+        const nameEl = document.getElementById('tarikRilisDocName');
+        const reasonInput = document.getElementById('tarikRilisReason');
+        const errEl = document.getElementById('tarikRilisError');
+        if (nameEl) nameEl.textContent = fileName;
+        if (reasonInput) reasonInput.value = '';
+        if (errEl) {
+            errEl.textContent = '';
+            errEl.style.display = 'none';
+        }
+        if (modal) {
+            modal.style.display = 'flex';
+            reasonInput?.focus();
+        }
+        return false;
+    }
+
+    function closeTarikRilisModal() {
+        const modal = document.getElementById('modal-tarik-rilis');
+        if (modal) modal.style.display = 'none';
+        pendingRetractForm = null;
+    }
+
+    function submitTarikRilisForm() {
+        if (!pendingRetractForm) return;
+        const reasonInput = document.getElementById('tarikRilisReason');
+        const errEl = document.getElementById('tarikRilisError');
+        const reason = (reasonInput ? reasonInput.value : '').trim();
+
+        if (reason.length < 10) {
+            if (errEl) {
+                errEl.textContent = 'Alasan penarikan status RILIS ke PRIVATE wajib diisi minimal 10 karakter.';
+                errEl.style.display = 'block';
+            }
+            reasonInput?.focus();
+            return;
+        }
+
+        let hiddenInput = pendingRetractForm.querySelector('input[name="alasan_penarikan"]');
+        if (!hiddenInput) {
+            hiddenInput = document.createElement('input');
+            hiddenInput.type = 'hidden';
+            hiddenInput.name = 'alasan_penarikan';
+            pendingRetractForm.appendChild(hiddenInput);
+        }
+        hiddenInput.value = reason;
+        pendingRetractForm.dataset.retractConfirmed = '1';
+
+        const targetForm = pendingRetractForm;
+        closeTarikRilisModal();
+        window.SidatexUI?.showLoading('Memperbarui Status Rilis...', 'Menyelaraskan status batch pada data mart statistik.');
+        targetForm.submit();
+    }
 </script>
+
+<div id="modal-tarik-rilis" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 1200; align-items: center; justify-content: center; padding: 1rem;" role="dialog" aria-modal="true" aria-labelledby="tarikRilisModalTitle">
+    <div style="background: #ffffff; border-radius: 14px; max-width: 480px; width: 100%; padding: 1.5rem; box-shadow: 0 24px 48px rgba(15, 23, 42, 0.25);">
+        <h3 id="tarikRilisModalTitle" style="margin: 0 0 0.5rem 0; font-size: 1.1rem; font-weight: 800; color: #0f172a;">Tarik Publikasi RILIS ke PRIVATE</h3>
+        <p style="margin: 0 0 0.75rem 0; font-size: 0.85rem; color: #475569; line-height: 1.5;">
+            Anda akan menarik status publikasi batch <strong id="tarikRilisDocName"></strong> dari <strong>RILIS</strong> menjadi <strong>PRIVATE</strong>. Tindakan ini memerlukan alasan resmi dan akan dicatat dalam Activity Log.
+        </p>
+        <div style="margin-bottom: 1rem;">
+            <label for="tarikRilisReason" style="display: block; font-size: 0.8rem; font-weight: 700; color: #1e293b; margin-bottom: 0.35rem;">Alasan Penarikan (minimal 10 karakter) <span style="color: #dc2626;">*</span></label>
+            <textarea id="tarikRilisReason" rows="3" maxlength="500" placeholder="Contoh: Koreksi periode/komoditas berdasarkan verifikasi resmi BPS." style="width: 100%; padding: 0.65rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.85rem; box-sizing: border-box;"></textarea>
+            <div id="tarikRilisError" style="display: none; margin-top: 0.35rem; font-size: 0.78rem; color: #dc2626; font-weight: 600;"></div>
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 0.65rem;">
+            <button type="button" id="btnCloseTarikRilisModal" style="padding: 0.55rem 1rem; border-radius: 8px; border: 1px solid #cbd5e1; background: #ffffff; color: #334155; font-weight: 600; cursor: pointer;">Batal</button>
+            <button type="button" id="btnSubmitTarikRilisForm" style="padding: 0.55rem 1rem; border-radius: 8px; border: none; background: #b45309; color: #ffffff; font-weight: 700; cursor: pointer;">Tarik ke PRIVATE</button>
+        </div>
+    </div>
+</div>
 @endpush

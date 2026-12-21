@@ -540,7 +540,7 @@
 
     <div id="trashBulkNotice" class="bulk-notice-banner bulk-notice-success" role="status" aria-live="polite" hidden>
         <span id="trashBulkNoticeText"></span>
-        <button type="button" class="bulk-notice-close" aria-label="Tutup notifikasi" onclick="hideTrashBulkNotice()">&times;</button>
+        <button type="button" id="btnTrashNoticeClose" class="bulk-notice-close" aria-label="Tutup notifikasi">&times;</button>
     </div>
 
     <div class="trash-header-card">
@@ -570,25 +570,34 @@
     <!-- Filter & Kontrol Halaman Trash -->
     <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1rem 1.5rem; margin-bottom: 1.25rem; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
         <form method="GET" action="{{ route('trash-data') }}" data-sdx-loading data-sdx-loading-title="Memuat Data Trash..." data-sdx-loading-desc="Menyaring daftar arsip batch di Trash." style="display: flex; gap: 1rem; align-items: flex-end; flex-wrap: wrap;">
-            <div style="flex: 1; min-width: 200px;">
+            <div style="flex: 1 1 220px; min-width: 200px;">
                 <label for="q" style="display: block; font-size: 0.78rem; font-weight: 700; color: #475569; text-transform: uppercase; margin-bottom: 0.35rem;">Pencarian Trash</label>
-                <input type="text" id="q" name="q" value="{{ request('q') }}" placeholder="Ketik nama berkas, nomor batch..." style="width: 100%; padding: 0.55rem 0.85rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.88rem; box-sizing: border-box;">
+                <input type="text" id="q" name="q" value="{{ request('q') }}" placeholder="Ketik nama berkas, nomor batch..." style="width: 100%; height: 38px; padding: 0 0.85rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.88rem; box-sizing: border-box;">
             </div>
-            <div style="width: 150px;">
+            <div style="flex: 0 1 185px; min-width: 175px;">
+                <label for="tahun" style="display: block; font-size: 0.78rem; font-weight: 700; color: #475569; text-transform: uppercase; margin-bottom: 0.35rem;">Tahun</label>
+                <select id="tahun" name="tahun" style="width: 100%; height: 38px; padding: 0 0.85rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.88rem; background: #fff; box-sizing: border-box;">
+                    <option value="ALL">-- Semua Tahun --</option>
+                    @foreach(($availableYears ?? []) as $yearOpt)
+                        <option value="{{ $yearOpt }}" {{ (string) request('tahun') === (string) $yearOpt ? 'selected' : '' }}>{{ $yearOpt }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div style="flex: 0 1 155px; min-width: 145px;">
                 <label for="per_page" style="display: block; font-size: 0.78rem; font-weight: 700; color: #475569; text-transform: uppercase; margin-bottom: 0.35rem;">Data per Halaman</label>
-                <select id="per_page" name="per_page" style="width: 100%; padding: 0.55rem 0.85rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.88rem; background: #fff; box-sizing: border-box;">
+                <select id="per_page" name="per_page" style="width: 100%; height: 38px; padding: 0 0.85rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.88rem; background: #fff; box-sizing: border-box;">
                     <option value="10" {{ request('per_page', 10) == 10 ? 'selected' : '' }}>10 data</option>
                     <option value="25" {{ request('per_page') == 25 ? 'selected' : '' }}>25 data</option>
                     <option value="50" {{ request('per_page') == 50 ? 'selected' : '' }}>50 data</option>
                     <option value="100" {{ request('per_page') == 100 ? 'selected' : '' }}>100 data</option>
                 </select>
             </div>
-            <div style="display: flex; gap: 0.5rem; align-items: flex-end;">
-                <a href="{{ route('trash-data') }}" style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0 1rem; height: 38px; min-height: 38px; background: #ffffff; color: #475569; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.85rem; font-weight: 600; text-decoration: none;">
+            <div style="display: flex; gap: 0.5rem; align-items: flex-end; flex-wrap: wrap;">
+                <a href="{{ route('trash-data') }}" style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0 1rem; height: 38px; min-height: 38px; background: #ffffff; color: #475569; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.85rem; font-weight: 600; text-decoration: none; white-space: nowrap;">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>
                     Reset Filter
                 </a>
-                <button type="submit" style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0 1.25rem; height: 38px; min-height: 38px; background: #0066cc; color: #ffffff; border: 1px solid #0052a3; border-radius: 8px; font-size: 0.85rem; font-weight: 700; cursor: pointer; box-shadow: 0 1px 2px rgba(0, 102, 204, 0.2);">
+                <button type="submit" style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0 1.25rem; height: 38px; min-height: 38px; background: #0066cc; color: #ffffff; border: 1px solid #0052a3; border-radius: 8px; font-size: 0.85rem; font-weight: 700; cursor: pointer; box-shadow: 0 1px 2px rgba(0, 102, 204, 0.2); white-space: nowrap;">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
                     Terapkan Filter
                 </button>
@@ -612,16 +621,16 @@
             <div id="trashBulkToolbar" class="trash-bulk-toolbar" hidden>
                 <div class="trash-bulk-info">
                     <span id="trashBulkCountText" class="bulk-count-pill">0 data dipilih</span>
-                    <button type="button" id="btnTrashBulkCancel" class="btn-bulk-cancel" onclick="clearTrashSelection()" disabled>
+                    <button type="button" id="btnTrashBulkCancel" class="btn-bulk-cancel" disabled>
                         Batalkan Pilihan
                     </button>
                 </div>
                 <div class="trash-bulk-actions">
-                    <button type="button" id="btnTrashBulkRestore" class="btn-bulk-restore" onclick="openTrashConfirmDialog('restore')" disabled>
+                    <button type="button" id="btnTrashBulkRestore" class="btn-bulk-restore" disabled>
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
                         Pulihkan yang Dipilih
                     </button>
-                    <button type="button" id="btnTrashBulkForceDelete" class="btn-bulk-force-delete" onclick="openTrashConfirmDialog('forceDelete')" disabled>
+                    <button type="button" id="btnTrashBulkForceDelete" class="btn-bulk-force-delete" disabled>
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                         Hapus Permanen yang Dipilih
                     </button>
@@ -641,7 +650,7 @@
                     <tr>
                         <th style="width: 50px; text-align: center;">No</th>
                         <th style="width: 42px; text-align: center;">
-                            <input type="checkbox" id="trashSelectAllCheckbox" class="checkbox-box" aria-label="Pilih semua data sampah pada halaman ini" onchange="toggleTrashSelectAll(this)">
+                            <input type="checkbox" id="trashSelectAllCheckbox" class="checkbox-box" aria-label="Pilih semua data sampah pada halaman ini">
                         </th>
                         <th data-sdx-server-sort="nama_file" data-sdx-sort-active="{{ $activeSortBy === 'nama_file' ? $activeSortDir : 'none' }}">
                             <a href="{{ request()->fullUrlWithQuery(['sort_by' => 'nama_file', 'sort_dir' => $nextDir('nama_file', 'asc'), 'page' => 1]) }}">Nama Dokumen / Batch</a>
@@ -666,7 +675,7 @@
                     <tr data-batch-id="{{ $item->batch_id }}">
                         <td style="text-align: center; font-weight: 600; color: #64748b;">{{ $trashedItems->firstItem() + $idx }}</td>
                         <td style="text-align: center;">
-                            <input type="checkbox" name="batch_ids[]" value="{{ $item->batch_id }}" data-name="{{ $item->nama_file }}" aria-label="Pilih {{ $item->nama_file }}" class="checkbox-box trash-checkbox" onchange="updateTrashSelectedCount()">
+                            <input type="checkbox" name="batch_ids[]" value="{{ $item->batch_id }}" data-name="{{ $item->nama_file }}" aria-label="Pilih {{ $item->nama_file }}" class="checkbox-box trash-checkbox">
                         </td>
                         <td>
                             <div class="trash-doc-title">{{ $item->nama_file }}</div>
@@ -691,7 +700,7 @@
                         </td>
                         <td class="trash-cell-actions">
                             <div class="trash-row-actions">
-                                <form action="{{ route('manajemen-data.restore', $item->batch_id) }}" method="POST" data-name="{{ $item->nama_file }}" onsubmit="return handleSingleRestoreSubmit(event, this);" style="margin: 0;">
+                                <form action="{{ route('manajemen-data.restore', $item->batch_id) }}" method="POST" data-name="{{ $item->nama_file }}" class="js-trash-single-restore" style="margin: 0;">
                                     @csrf
                                     <button type="submit" class="btn-action-restore" title="Pulihkan" aria-label="Pulihkan {{ $item->nama_file }}">
                                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -700,7 +709,7 @@
                                         </svg>
                                     </button>
                                 </form>
-                                <form action="{{ route('manajemen-data.force-delete', $item->batch_id) }}" method="POST" data-name="{{ $item->nama_file }}" onsubmit="return handleSingleForceDeleteSubmit(event, this);" style="margin: 0;">
+                                <form action="{{ route('manajemen-data.force-delete', $item->batch_id) }}" method="POST" data-name="{{ $item->nama_file }}" class="js-trash-single-force-delete" style="margin: 0;">
                                     @csrf
                                     <button type="submit" class="btn-action-delete" title="Hapus Permanen" aria-label="Hapus Permanen {{ $item->nama_file }}">
                                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -747,8 +756,8 @@
         <ul id="trashRestorePreviewList" class="bps-dialog-preview"></ul>
     </div>
     <div class="bps-dialog-actions">
-        <button type="button" id="btnCancelTrashRestoreDialog" class="btn-bulk-cancel" autofocus onclick="closeTrashConfirmDialog('trashBulkRestoreDialog')">Batal</button>
-        <button type="button" id="btnConfirmTrashRestore" class="btn-bulk-restore" onclick="executeTrashBulkAction('restore')">Ya, Pulihkan</button>
+        <button type="button" id="btnCancelTrashRestoreDialog" class="btn-bulk-cancel" autofocus>Batal</button>
+        <button type="button" id="btnConfirmTrashRestore" class="btn-bulk-restore">Ya, Pulihkan</button>
     </div>
 </dialog>
 
@@ -763,16 +772,29 @@
             <strong>PERINGATAN PERMANEN:</strong> Apakah Anda yakin ingin menghapus permanen <strong id="trashForceDeleteCountText">0</strong> data terpilih? Seluruh transaksi terkait di database dan arsip terkait akan dihapus selamanya dan tidak dapat dipulihkan.
         </p>
         <ul id="trashForceDeletePreviewList" class="bps-dialog-preview"></ul>
+        <div style="margin-top: 0.9rem;">
+            <label for="trashForceDeleteReason" style="display: block; font-size: 0.8rem; font-weight: 700; color: #1e293b; margin-bottom: 0.3rem;">
+                Alasan Penghapusan Permanen (minimal 10 karakter) <span style="color: #dc2626;">*</span>
+            </label>
+            <textarea id="trashForceDeleteReason" rows="2" maxlength="500" placeholder="Contoh: Data duplikat hasil unggah ulang yang telah diverifikasi." style="width: 100%; padding: 0.55rem 0.7rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.84rem; box-sizing: border-box;"></textarea>
+        </div>
+        <div style="margin-top: 0.65rem;">
+            <label for="trashForceDeleteConfirmText" style="display: block; font-size: 0.8rem; font-weight: 700; color: #1e293b; margin-bottom: 0.3rem;">
+                Ketik persis <code style="background: #fee2e2; color: #b91c1c; padding: 0.1rem 0.35rem; border-radius: 4px;">HAPUS PERMANEN</code> untuk melanjutkan <span style="color: #dc2626;">*</span>
+            </label>
+            <input type="text" id="trashForceDeleteConfirmText" autocomplete="off" placeholder="HAPUS PERMANEN" style="width: 100%; padding: 0.5rem 0.7rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.84rem; box-sizing: border-box;">
+        </div>
+        <div id="trashForceDeleteValidationError" style="display: none; margin-top: 0.55rem; padding: 0.45rem 0.65rem; border-radius: 6px; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; font-size: 0.78rem; font-weight: 600;"></div>
     </div>
     <div class="bps-dialog-actions">
-        <button type="button" id="btnCancelTrashForceDeleteDialog" class="btn-bulk-cancel" autofocus onclick="closeTrashConfirmDialog('trashBulkForceDeleteDialog')">Batal</button>
-        <button type="button" id="btnConfirmTrashForceDelete" class="btn-bulk-force-delete" onclick="executeTrashBulkAction('forceDelete')">Ya, Hapus Permanen</button>
+        <button type="button" id="btnCancelTrashForceDeleteDialog" class="btn-bulk-cancel" autofocus>Batal</button>
+        <button type="button" id="btnConfirmTrashForceDelete" class="btn-bulk-force-delete">Ya, Hapus Permanen</button>
     </div>
 </dialog>
 @endsection
 
 @push('scripts')
-<script>
+<script nonce="{{ $cspNonce ?? '' }}">
     function toggleTrashSelectAll(masterCheckbox) {
         document.querySelectorAll('.trash-checkbox').forEach(cb => {
             cb.checked = masterCheckbox.checked;
@@ -923,6 +945,18 @@
         const listEl = document.getElementById(isForceDelete ? 'trashForceDeletePreviewList' : 'trashRestorePreviewList');
         if (!dialog || !countEl || !listEl) return;
 
+        if (isForceDelete) {
+            const reasonEl = document.getElementById('trashForceDeleteReason');
+            const confirmEl = document.getElementById('trashForceDeleteConfirmText');
+            const errEl = document.getElementById('trashForceDeleteValidationError');
+            if (reasonEl) reasonEl.value = '';
+            if (confirmEl) confirmEl.value = '';
+            if (errEl) {
+                errEl.textContent = '';
+                errEl.style.display = 'none';
+            }
+        }
+
         countEl.textContent = String(items.length);
         listEl.innerHTML = '';
 
@@ -943,6 +977,38 @@
         } else {
             dialog.setAttribute('open', 'open');
         }
+    }
+
+    function submitTrashForceDelete() {
+        const reasonEl = document.getElementById('trashForceDeleteReason');
+        const confirmEl = document.getElementById('trashForceDeleteConfirmText');
+        const errEl = document.getElementById('trashForceDeleteValidationError');
+        const reason = (reasonEl ? reasonEl.value : '').trim();
+        const confirmText = confirmEl ? confirmEl.value : '';
+
+        if (reason.length < 10) {
+            if (errEl) {
+                errEl.textContent = 'Alasan penghapusan permanen wajib diisi minimal 10 karakter.';
+                errEl.style.display = 'block';
+            }
+            reasonEl?.focus();
+            return;
+        }
+
+        if (confirmText !== 'HAPUS PERMANEN') {
+            if (errEl) {
+                errEl.textContent = 'Konfirmasi harus diketik persis: HAPUS PERMANEN.';
+                errEl.style.display = 'block';
+            }
+            confirmEl?.focus();
+            return;
+        }
+
+        if (errEl) {
+            errEl.textContent = '';
+            errEl.style.display = 'none';
+        }
+        executeTrashBulkAction('forceDelete');
     }
 
     function openTrashConfirmDialog(actionType) {
@@ -1057,8 +1123,16 @@
                     'X-Requested-With': 'XMLHttpRequest'
                 }
             };
+            const payload = {};
             if (!isSingle) {
-                fetchOptions.body = JSON.stringify({ batch_ids: ids });
+                payload.batch_ids = ids;
+            }
+            if (isForceDelete) {
+                payload.alasan_hapus = (document.getElementById('trashForceDeleteReason')?.value || '').trim();
+                payload.konfirmasi_hapus = document.getElementById('trashForceDeleteConfirmText')?.value || '';
+            }
+            if (Object.keys(payload).length > 0) {
+                fetchOptions.body = JSON.stringify(payload);
             }
 
             const response = await fetch(endpoint, fetchOptions);
@@ -1092,6 +1166,52 @@
     }
 
     document.addEventListener('DOMContentLoaded', function() {
+        document.getElementById('btnTrashNoticeClose')?.addEventListener('click', hideTrashBulkNotice);
+
+        const dynamicArea = document.getElementById('trashDynamicArea');
+        if (dynamicArea) {
+            dynamicArea.addEventListener('click', function(e) {
+                if (e.target.closest('#btnTrashBulkCancel')) {
+                    clearTrashSelection();
+                } else if (e.target.closest('#btnTrashBulkRestore')) {
+                    openTrashConfirmDialog('restore');
+                } else if (e.target.closest('#btnTrashBulkForceDelete')) {
+                    openTrashConfirmDialog('forceDelete');
+                }
+            });
+
+            dynamicArea.addEventListener('change', function(e) {
+                if (e.target.matches('#trashSelectAllCheckbox')) {
+                    toggleTrashSelectAll(e.target);
+                } else if (e.target.matches('.trash-checkbox')) {
+                    updateTrashSelectedCount();
+                }
+            });
+
+            dynamicArea.addEventListener('submit', function(e) {
+                const restoreForm = e.target.closest('form.js-trash-single-restore');
+                if (restoreForm) {
+                    handleSingleRestoreSubmit(e, restoreForm);
+                    return;
+                }
+                const deleteForm = e.target.closest('form.js-trash-single-force-delete');
+                if (deleteForm) {
+                    handleSingleForceDeleteSubmit(e, deleteForm);
+                }
+            });
+        }
+
+        document.getElementById('btnCancelTrashRestoreDialog')?.addEventListener('click', function() {
+            closeTrashConfirmDialog('trashBulkRestoreDialog');
+        });
+        document.getElementById('btnConfirmTrashRestore')?.addEventListener('click', function() {
+            executeTrashBulkAction('restore');
+        });
+        document.getElementById('btnCancelTrashForceDeleteDialog')?.addEventListener('click', function() {
+            closeTrashConfirmDialog('trashBulkForceDeleteDialog');
+        });
+        document.getElementById('btnConfirmTrashForceDelete')?.addEventListener('click', submitTrashForceDelete);
+
         ['trashBulkRestoreDialog', 'trashBulkForceDeleteDialog'].forEach(id => {
             const dialog = document.getElementById(id);
             if (dialog) {

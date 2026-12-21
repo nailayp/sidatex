@@ -49,7 +49,7 @@ class Phase2e21DataReconciliationAndSecurityTest extends TestCase
     public function test_reconciliation_ekspor_distribusi(): void
     {
         $superAdmin = $this->getTestUser(1);
-        $path = base_path('referensi_bps/ekspor_distribusi/14_Atap_ekspor_2608_POD_based.DBF');
+        $path = base_path('referensi_bps/ekspor_distribusi/2026/14_Atap_ekspor_2608_POD_based.DBF');
         $this->assertFileExists($path);
 
         $file = new UploadedFile($path, '14_Atap_ekspor_2608_POD_based.DBF', 'application/octet-stream', null, true);
@@ -87,7 +87,7 @@ class Phase2e21DataReconciliationAndSecurityTest extends TestCase
     public function test_reconciliation_impor_distribusi(): void
     {
         $superAdmin = $this->getTestUser(1);
-        $path = base_path('referensi_bps/impor_distribusi/14_impor_atap_kdprov_0926.DBF');
+        $path = base_path('referensi_bps/impor_distribusi/2026/14_impor_atap_kdprov_0926.DBF');
         $this->assertFileExists($path);
 
         $file = new UploadedFile($path, '14_impor_atap_kdprov_0926.DBF', 'application/octet-stream', null, true);
@@ -128,7 +128,7 @@ class Phase2e21DataReconciliationAndSecurityTest extends TestCase
     public function test_reconciliation_ekspor_neraca(): void
     {
         $superAdmin = $this->getTestUser(1);
-        $path = base_path('referensi_bps/ekspor_neraca/14_Atap_ekspor_2607_PROVORIG_based.DBF');
+        $path = base_path('referensi_bps/ekspor_neraca/2026/14_Atap_ekspor_2607_PROVORIG_based.DBF');
         $this->assertFileExists($path);
 
         $file = new UploadedFile($path, '14_Atap_ekspor_2607_PROVORIG_based.DBF', 'application/octet-stream', null, true);
@@ -165,7 +165,7 @@ class Phase2e21DataReconciliationAndSecurityTest extends TestCase
     public function test_reconciliation_impor_neraca(): void
     {
         $superAdmin = $this->getTestUser(1);
-        $path = base_path('referensi_bps/impor_neraca/14_impor_atap_kppbc_0926.DBF');
+        $path = base_path('referensi_bps/impor_neraca/2026/14_impor_atap_kppbc_0926.DBF');
         $this->assertFileExists($path);
 
         $file = new UploadedFile($path, '14_impor_atap_kppbc_0926.DBF', 'application/octet-stream', null, true);
@@ -231,7 +231,7 @@ class Phase2e21DataReconciliationAndSecurityTest extends TestCase
     public function test_storage_and_mart_reconciliation(): void
     {
         $superAdmin = $this->getTestUser(1);
-        $sourcePath = base_path('referensi_bps/ekspor_distribusi/14_Atap_ekspor_2608_POD_based.DBF');
+        $sourcePath = base_path('referensi_bps/ekspor_distribusi/2026/14_Atap_ekspor_2608_POD_based.DBF');
         $isolatedPath = $this->cloneDbfWithSentinelYear($sourcePath, 2098);
         $file = new UploadedFile($isolatedPath, '14_Atap_ekspor_9808_POD_based.DBF', 'application/octet-stream', null, true);
 
@@ -387,12 +387,12 @@ class Phase2e21DataReconciliationAndSecurityTest extends TestCase
     }
 
     /**
-     * 9. Uji Duplikasi: Percobaan upload periode yang sudah ada wajib ditolak (HTTP 422).
+     * 9. Uji Duplikasi: Percobaan upload periode yang sudah ada wajib ditolak (HTTP 409).
      */
     public function test_duplicate_upload_is_strictly_rejected(): void
     {
         $superAdmin = $this->getTestUser(1);
-        $path = base_path('referensi_bps/ekspor_distribusi/14_Atap_ekspor_2609_POD_based.DBF');
+        $path = base_path('referensi_bps/ekspor_distribusi/2026/14_Atap_ekspor_2609_POD_based.DBF');
         $file = new UploadedFile($path, '14_Atap_ekspor_2609_POD_based.DBF', 'application/octet-stream', null, true);
 
         // Ekspor Distribusi September 2026 sudah ada (Batch #71)
@@ -403,7 +403,7 @@ class Phase2e21DataReconciliationAndSecurityTest extends TestCase
             'status_final' => 'PRIVATE',
         ]);
 
-        $response->assertStatus(422);
+        $response->assertStatus(409);
         $response->assertJsonPath('success', false);
         $this->assertStringContainsString('sudah pernah tersimpan', $response->json('message'));
     }
@@ -447,7 +447,7 @@ class Phase2e21DataReconciliationAndSecurityTest extends TestCase
     public function test_reaggregation_is_idempotent(): void
     {
         $superAdmin = $this->getTestUser(1);
-        $sourcePath = base_path('referensi_bps/ekspor_distribusi/14_Atap_ekspor_2608_POD_based.DBF');
+        $sourcePath = base_path('referensi_bps/ekspor_distribusi/2026/14_Atap_ekspor_2608_POD_based.DBF');
         $isolatedPath = $this->cloneDbfWithSentinelYear($sourcePath, 2099);
 
         $archiveRelPath = null;

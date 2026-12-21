@@ -88,7 +88,7 @@ class SchemaStandardizationAndNoDraftTest extends TestCase
     public function test_manajemen_data_and_batch_detail_ui_have_no_draft_labels(): void
     {
         $roleId = DB::table('roles')->insertGetId(['nama_role' => 'Super Admin']);
-        $admin = User::create([
+        $admin = User::forceCreate([
             'name' => 'Admin UI',
             'email' => 'admin_ui_nodraft@example.com',
             'password' => bcrypt('password'),
@@ -125,7 +125,7 @@ class SchemaStandardizationAndNoDraftTest extends TestCase
     public function test_backend_rejects_statuses_outside_private_and_rilis(): void
     {
         $roleId = DB::table('roles')->insertGetId(['nama_role' => 'Super Admin']);
-        $admin = User::create([
+        $admin = User::forceCreate([
             'name' => 'Admin Strict Status',
             'email' => 'admin_strict_status@example.com',
             'password' => bcrypt('password'),

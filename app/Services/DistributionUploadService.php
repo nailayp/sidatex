@@ -7,7 +7,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Service to process Distribution data uploads (DBF/Excel) for Ekspor & Impor.
+ * Service legacy untuk pemrosesan upload data Distribusi Ekspor & Impor.
+ *
+ * @deprecated Tidak lagi digunakan pada pipeline upload produksi karena masih mengizinkan
+ *             penimpaan batch aktif dan pelewatan baris invalid (silent drop).
+ *             Gunakan \App\Services\BrsDataProcessingService (alur DBF melalui
+ *             ExcelPreviewController::preview() & UploadController::store()) atau
+ *             \App\Services\ExcelDistribusiWorkbookService + \App\Services\ExcelTransactionParser
+ *             untuk alur unggahan Excel Distribusi (.xlsx).
  */
 class DistributionUploadService
 {

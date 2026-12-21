@@ -23,19 +23,22 @@ class DbfUploadValidationService
     protected ExportNeracaDbfParser $exportNeracaParser;
     protected ImportNeracaDbfParser $importNeracaParser;
     protected MasterLookupService $masterLookup;
+    protected HsMigasClassifier $migasClassifier;
 
     public function __construct(
         ExportDistributionDbfParser $exportDistParser,
         ImportDistributionDbfParser $importDistParser,
         ExportNeracaDbfParser $exportNeracaParser,
         ImportNeracaDbfParser $importNeracaParser,
-        ?MasterLookupService $masterLookup = null
+        ?MasterLookupService $masterLookup = null,
+        ?HsMigasClassifier $migasClassifier = null
     ) {
         $this->exportDistParser = $exportDistParser;
         $this->importDistParser = $importDistParser;
         $this->exportNeracaParser = $exportNeracaParser;
         $this->importNeracaParser = $importNeracaParser;
         $this->masterLookup = $masterLookup ?? app(MasterLookupService::class);
+        $this->migasClassifier = $migasClassifier ?? app(HsMigasClassifier::class);
     }
 
     /**
@@ -294,12 +297,12 @@ class DbfUploadValidationService
 
                 $hs2 = substr($hsCode, 0, 2);
                 $hs2Desc = $hsInfo ? ($hsInfo->hs2_desc ?: 'Lain-lain') : (($hs2Fallback[$hs2]->hs2_desc ?? null) ?: 'Lain-lain');
-                $isMigas = $hsInfo && ($hsInfo->hs2 === '27' || str_contains($hsInfo->sektor ?? '', 'Gas'));
+                $migasCategory = $this->migasClassifier->classify($hsInfo);
 
-                if ($isMigas) {
+                if ($migasCategory === HsMigasClassifier::CATEGORY_MIGAS) {
                     $migasNilai += $valFloat;
                     $migasBerat += $netFloat;
-                } else {
+                } elseif ($migasCategory === HsMigasClassifier::CATEGORY_NON_MIGAS) {
                     $nonMigasNilai += $valFloat;
                     $nonMigasBerat += $netFloat;
                 }

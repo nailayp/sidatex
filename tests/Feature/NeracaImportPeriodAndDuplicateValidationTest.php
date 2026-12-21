@@ -55,7 +55,7 @@ class NeracaImportPeriodAndDuplicateValidationTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        $jan2025Path = base_path('referensi_bps/impor_neraca/14_impor_atap_kppbc_0125.dbf');
+        $jan2025Path = base_path('referensi_bps/impor_neraca/2025/14_impor_atap_kppbc_0125.dbf');
         $this->assertFileExists($jan2025Path);
 
         $previewRes = $this->actingAs($admin)->postJson(route('upload.preview'), [
@@ -111,7 +111,7 @@ class NeracaImportPeriodAndDuplicateValidationTest extends TestCase
         Storage::fake('local');
         $admin = $this->getSuperAdmin();
 
-        $oct2026Path = base_path('referensi_bps/impor_neraca/14_impor_atap_kppbc_1026.DBF');
+        $oct2026Path = base_path('referensi_bps/impor_neraca/2026/14_impor_atap_kppbc_1026.DBF');
         $this->assertFileExists($oct2026Path);
 
         $firstStore = $this->actingAs($admin)->postJson(route('upload.process'), [
@@ -149,7 +149,7 @@ class NeracaImportPeriodAndDuplicateValidationTest extends TestCase
             'status_final' => 'PRIVATE',
         ]);
 
-        $dupStore->assertStatus(422)->assertJsonPath('success', false);
+        $dupStore->assertStatus(409)->assertJsonPath('success', false);
         $this->assertStringContainsString("Batch #{$firstBatchId}", (string) $dupStore->json('message'));
         $this->assertSame($batchCountBefore, DB::table('data_batches')->count());
     }
@@ -159,8 +159,8 @@ class NeracaImportPeriodAndDuplicateValidationTest extends TestCase
         Storage::fake('local');
         $admin = $this->getSuperAdmin();
 
-        $jan2025Path = base_path('referensi_bps/impor_neraca/14_impor_atap_kppbc_0125.dbf');
-        $oct2026Path = base_path('referensi_bps/impor_neraca/14_impor_atap_kppbc_1026.DBF');
+        $jan2025Path = base_path('referensi_bps/impor_neraca/2025/14_impor_atap_kppbc_0125.dbf');
+        $oct2026Path = base_path('referensi_bps/impor_neraca/2026/14_impor_atap_kppbc_1026.DBF');
 
         $resJan = $this->actingAs($admin)->postJson(route('upload.process'), [
             'excel_file_final' => new UploadedFile($jan2025Path, '14_impor_atap_kppbc_0125.dbf', 'application/octet-stream', null, true),
@@ -190,8 +190,8 @@ class NeracaImportPeriodAndDuplicateValidationTest extends TestCase
         Storage::fake('local');
         $admin = $this->getSuperAdmin();
 
-        $distOctPath = base_path('referensi_bps/impor_distribusi/14_impor_atap_kdprov_1026.DBF');
-        $neracaOctPath = base_path('referensi_bps/impor_neraca/14_impor_atap_kppbc_1026.DBF');
+        $distOctPath = base_path('referensi_bps/impor_distribusi/2026/14_impor_atap_kdprov_1026.DBF');
+        $neracaOctPath = base_path('referensi_bps/impor_neraca/2026/14_impor_atap_kppbc_1026.DBF');
         $this->assertFileExists($distOctPath);
         $this->assertFileExists($neracaOctPath);
 
@@ -254,7 +254,7 @@ class NeracaImportPeriodAndDuplicateValidationTest extends TestCase
         $sheet->setTitle('Impor');
         $sheet->fromArray([
             ['BULAN', 'TAHUN', 'KODE HS', 'KODE_NGR', 'NETTO (KG)', 'CIF (US$)', 'PROVORIG'],
-            ['45658', '45658', $hs->hs_code, $negara->kode_negara, '1250.5', '3400.25', '14'],
+            ['45658', '45658', $hs->hs_code, $negara->kode_negara, '1250.5', '3400.25', '1471'],
         ]);
 
         $tempXlsx = tempnam(sys_get_temp_dir(), 'sidatex_excel_serial_') . '.xlsx';

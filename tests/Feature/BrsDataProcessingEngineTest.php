@@ -32,28 +32,28 @@ class BrsDataProcessingEngineTest extends TestCase
     {
         $combos = [
             [
-                'file' => base_path('referensi_bps/ekspor_distribusi/14_Atap_ekspor_2609_POD_based.DBF'),
+                'file' => base_path('referensi_bps/ekspor_distribusi/2026/14_Atap_ekspor_2609_POD_based.DBF'),
                 'source' => 'distribusi',
                 'trans' => 'ekspor',
                 'expected_rows' => 841,
                 'expected_juta_usd' => 2301.81,
             ],
             [
-                'file' => base_path('referensi_bps/impor_distribusi/14_impor_atap_kdprov_0926.DBF'),
+                'file' => base_path('referensi_bps/impor_distribusi/2026/14_impor_atap_kdprov_0926.DBF'),
                 'source' => 'distribusi',
                 'trans' => 'impor',
                 'expected_rows' => 931,
                 'expected_juta_usd' => 215.26,
             ],
             [
-                'file' => base_path('referensi_bps/ekspor_neraca/14_Atap_ekspor_2609_PROVORIG_based.DBF'),
+                'file' => base_path('referensi_bps/ekspor_neraca/2026/14_Atap_ekspor_2609_PROVORIG_based.DBF'),
                 'source' => 'neraca',
                 'trans' => 'ekspor',
                 'expected_rows' => 950,
                 'expected_juta_usd' => 2314.29,
             ],
             [
-                'file' => base_path('referensi_bps/impor_neraca/14_impor_atap_kppbc_0926.DBF'),
+                'file' => base_path('referensi_bps/impor_neraca/2026/14_impor_atap_kppbc_0926.DBF'),
                 'source' => 'neraca',
                 'trans' => 'impor',
                 'expected_rows' => 1167,
@@ -94,8 +94,8 @@ class BrsDataProcessingEngineTest extends TestCase
      */
     public function test_strictly_isolates_distribusi_and_neraca_methodologies(): void
     {
-        $fileDist = base_path('referensi_bps/ekspor_distribusi/14_Atap_ekspor_2609_POD_based.DBF');
-        $fileNeraca = base_path('referensi_bps/ekspor_neraca/14_Atap_ekspor_2609_PROVORIG_based.DBF');
+        $fileDist = base_path('referensi_bps/ekspor_distribusi/2026/14_Atap_ekspor_2609_POD_based.DBF');
+        $fileNeraca = base_path('referensi_bps/ekspor_neraca/2026/14_Atap_ekspor_2609_PROVORIG_based.DBF');
 
         $previewDist = $this->processingService->generatePreview($fileDist, basename($fileDist), 'distribusi', 'ekspor');
         $previewNeraca = $this->processingService->generatePreview($fileNeraca, basename($fileNeraca), 'neraca', 'ekspor');
@@ -260,7 +260,7 @@ class BrsDataProcessingEngineTest extends TestCase
      */
     public function test_can_store_batch_and_transactions_and_trigger_aggregation(): void
     {
-        $sourceFile = base_path('referensi_bps/ekspor_distribusi/14_Atap_ekspor_2608_POD_based.DBF');
+        $sourceFile = base_path('referensi_bps/ekspor_distribusi/2026/14_Atap_ekspor_2608_POD_based.DBF');
         $this->assertFileExists($sourceFile);
 
         $sentinelYear = 2098;

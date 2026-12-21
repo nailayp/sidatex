@@ -11,10 +11,14 @@ use Illuminate\Support\Facades\DB;
 class DistributionStatisticsService
 {
     protected StatisticsCalculationService $statService;
+    protected HsMigasClassifier $migasClassifier;
 
-    public function __construct(?StatisticsCalculationService $statService = null)
-    {
+    public function __construct(
+        ?StatisticsCalculationService $statService = null,
+        ?HsMigasClassifier $migasClassifier = null
+    ) {
         $this->statService = $statService ?? app(StatisticsCalculationService::class);
+        $this->migasClassifier = $migasClassifier ?? app(HsMigasClassifier::class);
     }
 
     /**
@@ -79,10 +83,13 @@ class DistributionStatisticsService
         $jenisFilter = ucfirst($jenis);
         $batchIds = $this->getReleasedBatchIds();
 
+        $migasCond = $this->migasClassifier->migasSqlCondition('h');
+        $nonMigasCond = $this->migasClassifier->nonMigasSqlCondition('h');
+
         // Query monthly directly from released distribution transactions to guarantee isolation
-        $queryAgg = function (int $y, int $m) use ($jenisFilter, $batchIds) {
+        $queryAgg = function (int $y, int $m) use ($jenisFilter, $batchIds, $migasCond, $nonMigasCond) {
             return DB::table('distribusi_transactions as t')
-                ->join('master_hs as h', 't.hs_id', '=', 'h.hs_id')
+                ->leftJoin('master_hs as h', 't.hs_id', '=', 'h.hs_id')
                 ->whereIn('t.batch_id', $batchIds)
                 ->where('t.tipe_sumber', 'distribusi')
                 ->where('t.tahun', sprintf('%04d', $y))
@@ -92,18 +99,18 @@ class DistributionStatisticsService
                     DB::raw('COUNT(*) as row_count'),
                     DB::raw('SUM(t.nilai) as nilai_total'),
                     DB::raw('SUM(t.berat) as berat_total'),
-                    DB::raw('SUM(CASE WHEN h.oilgrp_code = 1 THEN t.nilai ELSE 0 END) as nilai_migas'),
-                    DB::raw('SUM(CASE WHEN h.oilgrp_code = 1 THEN t.berat ELSE 0 END) as berat_migas'),
-                    DB::raw('SUM(CASE WHEN COALESCE(h.oilgrp_code, 0) = 0 THEN t.nilai ELSE 0 END) as nilai_nonmigas'),
-                    DB::raw('SUM(CASE WHEN COALESCE(h.oilgrp_code, 0) = 0 THEN t.berat ELSE 0 END) as berat_nonmigas'),
+                    DB::raw("SUM(CASE WHEN {$migasCond} THEN t.nilai ELSE 0 END) as nilai_migas"),
+                    DB::raw("SUM(CASE WHEN {$migasCond} THEN t.berat ELSE 0 END) as berat_migas"),
+                    DB::raw("SUM(CASE WHEN {$nonMigasCond} THEN t.nilai ELSE 0 END) as nilai_nonmigas"),
+                    DB::raw("SUM(CASE WHEN {$nonMigasCond} THEN t.berat ELSE 0 END) as berat_nonmigas"),
                 ])
                 ->first();
         };
 
         // Query cumulative (January up to $bulan)
-        $queryCum = function (int $y, int $m) use ($jenisFilter, $batchIds) {
+        $queryCum = function (int $y, int $m) use ($jenisFilter, $batchIds, $migasCond, $nonMigasCond) {
             return DB::table('distribusi_transactions as t')
-                ->join('master_hs as h', 't.hs_id', '=', 'h.hs_id')
+                ->leftJoin('master_hs as h', 't.hs_id', '=', 'h.hs_id')
                 ->whereIn('t.batch_id', $batchIds)
                 ->where('t.tipe_sumber', 'distribusi')
                 ->where('t.tahun', sprintf('%04d', $y))
@@ -113,12 +120,37 @@ class DistributionStatisticsService
                     DB::raw('COUNT(*) as row_count'),
                     DB::raw('SUM(t.nilai) as nilai_total'),
                     DB::raw('SUM(t.berat) as berat_total'),
-                    DB::raw('SUM(CASE WHEN h.oilgrp_code = 1 THEN t.nilai ELSE 0 END) as nilai_migas'),
-                    DB::raw('SUM(CASE WHEN h.oilgrp_code = 1 THEN t.berat ELSE 0 END) as berat_migas'),
-                    DB::raw('SUM(CASE WHEN COALESCE(h.oilgrp_code, 0) = 0 THEN t.nilai ELSE 0 END) as nilai_nonmigas'),
-                    DB::raw('SUM(CASE WHEN COALESCE(h.oilgrp_code, 0) = 0 THEN t.berat ELSE 0 END) as berat_nonmigas'),
+                    DB::raw("SUM(CASE WHEN {$migasCond} THEN t.nilai ELSE 0 END) as nilai_migas"),
+                    DB::raw("SUM(CASE WHEN {$migasCond} THEN t.berat ELSE 0 END) as berat_migas"),
+                    DB::raw("SUM(CASE WHEN {$nonMigasCond} THEN t.nilai ELSE 0 END) as nilai_nonmigas"),
+                    DB::raw("SUM(CASE WHEN {$nonMigasCond} THEN t.berat ELSE 0 END) as berat_nonmigas"),
                 ])
                 ->first();
+        };
+
+        // Query distinct months present in cumulative window (January up to $bulan)
+        $queryCumMonthCount = function (int $y, int $m) use ($jenisFilter, $batchIds): int {
+            if ($m < 1 || empty($batchIds)) {
+                return 0;
+            }
+            $rows = DB::table('distribusi_transactions as t')
+                ->whereIn('t.batch_id', $batchIds)
+                ->where('t.tipe_sumber', 'distribusi')
+                ->where('t.tahun', sprintf('%04d', $y))
+                ->whereRaw('LOWER(t.jenis_transaksi) = ?', [strtolower($jenisFilter)])
+                ->select('t.bulan')
+                ->distinct()
+                ->pluck('t.bulan');
+
+            $validMonths = [];
+            foreach ($rows as $bVal) {
+                $bInt = (int) $bVal;
+                if ($bInt >= 1 && $bInt <= $m) {
+                    $validMonths[$bInt] = true;
+                }
+            }
+
+            return count($validMonths);
         };
 
         // 1. Current Month (m, y)
@@ -130,10 +162,11 @@ class DistributionStatisticsService
         // 3. Same Month Previous Year (m, y-1)
         $prevY = $queryAgg($tahun - 1, $bulan);
 
-        // 4. Cumulative Current Year (Jan-m, y)
+        // 4. Cumulative Current Year (Jan-m, y) & Previous Year (Jan-m, y-1)
         $currCum = $queryCum($tahun, $bulan);
-        // 5. Cumulative Previous Year (Jan-m, y-1)
         $prevCum = $queryCum($tahun - 1, $bulan);
+        $currCumMonthCount = $queryCumMonthCount($tahun, $bulan);
+        $prevCumMonthCount = $queryCumMonthCount($tahun - 1, $bulan);
 
         // Flag eksistensi observasi berbasis COUNT(*) untuk membedakan data tidak tersedia (NULL) vs nilai riil 0
         $hasCurrM = ((int) ($currM->row_count ?? 0) > 0);
@@ -141,6 +174,16 @@ class DistributionStatisticsService
         $hasPrevY = ((int) ($prevY->row_count ?? 0) > 0);
         $hasCurrCum = ((int) ($currCum->row_count ?? 0) > 0);
         $hasPrevCum = ((int) ($prevCum->row_count ?? 0) > 0);
+
+        // C-to-C wajib memiliki bulan lengkap 1..$bulan pada KEDUA tahun (tahun berjalan & tahun pembanding Y-1)
+        $hasValidCurrCumForGrowth = ($hasCurrM && $hasCurrCum && $currCumMonthCount === $bulan);
+        $hasValidPrevCumForGrowth = ($hasPrevCum && $prevCumMonthCount === $bulan);
+        $ctocReason = null;
+        if (!$hasValidPrevCumForGrowth) {
+            $ctocReason = 'Tidak dapat dihitung karena data periode pembanding belum lengkap.';
+        } elseif (!$hasValidCurrCumForGrowth) {
+            $ctocReason = 'Tidak dapat dihitung karena data periode berjalan belum lengkap.';
+        }
 
         $toDecimal6 = static function (mixed $val): string {
             return ($val === null || $val === '') ? '0.000000' : bcadd((string) $val, '0', 6);
@@ -167,8 +210,10 @@ class DistributionStatisticsService
         $currCumMigasRaw = $hasCurrCum ? $toDecimal6($currCum->nilai_migas) : '0.000000';
         $currCumBeratTotalRaw = $hasCurrCum ? $toDecimal6($currCum->berat_total) : '0.000000';
 
-        // C-to-C mensyaratkan bulan berjalan ($hasCurrM) telah memiliki observasi RILIS agar jendela Jan-m sebanding
-        $hasValidCurrCumForGrowth = ($hasCurrM && $hasCurrCum);
+        $ctocTotal = $calcMetricGrowth($hasValidCurrCumForGrowth, $currCum->nilai_total ?? null, $hasValidPrevCumForGrowth, $prevCum->nilai_total ?? null);
+        if ($ctocTotal === null && $ctocReason === null) {
+            $ctocReason = 'Tidak dapat dihitung karena nilai kumulatif periode pembanding bernilai nol.';
+        }
 
         return [
             'tahun' => $tahun,
@@ -205,9 +250,10 @@ class DistributionStatisticsService
                 'yony_volume_total' => $calcMetricGrowth($hasCurrM, $currM->berat_total ?? null, $hasPrevY, $prevY->berat_total ?? null),
                 'yony_nonmigas' => $calcMetricGrowth($hasCurrM, $currM->nilai_nonmigas ?? null, $hasPrevY, $prevY->nilai_nonmigas ?? null),
                 'yony_migas' => $calcMetricGrowth($hasCurrM, $currM->nilai_migas ?? null, $hasPrevY, $prevY->nilai_migas ?? null),
-                'ctoc_total' => $calcMetricGrowth($hasValidCurrCumForGrowth, $currCum->nilai_total ?? null, $hasPrevCum, $prevCum->nilai_total ?? null),
-                'ctoc_nonmigas' => $calcMetricGrowth($hasValidCurrCumForGrowth, $currCum->nilai_nonmigas ?? null, $hasPrevCum, $prevCum->nilai_nonmigas ?? null),
-                'ctoc_migas' => $calcMetricGrowth($hasValidCurrCumForGrowth, $currCum->nilai_migas ?? null, $hasPrevCum, $prevCum->nilai_migas ?? null),
+                'ctoc_total' => $ctocTotal,
+                'ctoc_nonmigas' => $calcMetricGrowth($hasValidCurrCumForGrowth, $currCum->nilai_nonmigas ?? null, $hasValidPrevCumForGrowth, $prevCum->nilai_nonmigas ?? null),
+                'ctoc_migas' => $calcMetricGrowth($hasValidCurrCumForGrowth, $currCum->nilai_migas ?? null, $hasValidPrevCumForGrowth, $prevCum->nilai_migas ?? null),
+                'ctoc_reason' => $ctocReason,
             ]
         ];
     }
@@ -296,8 +342,9 @@ class DistributionStatisticsService
         $tahunCode = sprintf('%04d', $tahun);
         $bulanCode = sprintf('%02d', $bulan);
 
+        $migasCond = $this->migasClassifier->migasSqlCondition('h');
         $rows = DB::table('distribusi_transactions as t')
-            ->join('master_hs as h', 't.hs_id', '=', 'h.hs_id')
+            ->leftJoin('master_hs as h', 't.hs_id', '=', 'h.hs_id')
             ->whereIn('t.batch_id', $batchIds)
             ->where('t.tipe_sumber', 'distribusi')
             ->where('t.tahun', $tahunCode)
@@ -305,7 +352,7 @@ class DistributionStatisticsService
             ->whereRaw('LOWER(t.jenis_transaksi) = ?', ['ekspor'])
             ->select([
                 DB::raw("CASE 
-                    WHEN h.oilgrp_code = 1 THEN 'Migas'
+                    WHEN {$migasCond} THEN 'Migas'
                     WHEN UPPER(COALESCE(h.sektor, '')) LIKE '%INDUSTRI%' THEN 'Industri Pengolahan'
                     WHEN UPPER(COALESCE(h.sektor, '')) LIKE '%PERTANIAN%' THEN 'Pertanian dan Lainnya'
                     ELSE 'Pertambangan dan Lainnya'
@@ -350,14 +397,16 @@ class DistributionStatisticsService
         $bulanCode = sprintf('%02d', $bulan);
 
         // Top 3 Bab HS Nonmigas
-        $top3 = DB::table('distribusi_transactions as t')
-            ->join('master_hs as h', 't.hs_id', '=', 'h.hs_id')
-            ->whereIn('t.batch_id', $batchIds)
-            ->where('t.tipe_sumber', 'distribusi')
-            ->where('t.tahun', $tahunCode)
-            ->where('t.bulan', $bulanCode)
-            ->whereRaw('LOWER(t.jenis_transaksi) = ?', ['ekspor'])
-            ->where('h.oilgrp_code', 0)
+        $top3 = $this->migasClassifier->applyNonMigasFilter(
+            DB::table('distribusi_transactions as t')
+                ->join('master_hs as h', 't.hs_id', '=', 'h.hs_id')
+                ->whereIn('t.batch_id', $batchIds)
+                ->where('t.tipe_sumber', 'distribusi')
+                ->where('t.tahun', $tahunCode)
+                ->where('t.bulan', $bulanCode)
+                ->whereRaw('LOWER(t.jenis_transaksi) = ?', ['ekspor']),
+            'h'
+        )
             ->select([
                 'h.hs2',
                 'h.hs2_desc',
@@ -370,14 +419,16 @@ class DistributionStatisticsService
             ->get();
 
         // Total Nonmigas
-        $totNonmigas = DB::table('distribusi_transactions as t')
-            ->join('master_hs as h', 't.hs_id', '=', 'h.hs_id')
-            ->whereIn('t.batch_id', $batchIds)
-            ->where('t.tipe_sumber', 'distribusi')
-            ->where('t.tahun', $tahunCode)
-            ->where('t.bulan', $bulanCode)
-            ->whereRaw('LOWER(t.jenis_transaksi) = ?', ['ekspor'])
-            ->where('h.oilgrp_code', 0)
+        $totNonmigas = $this->migasClassifier->applyNonMigasFilter(
+            DB::table('distribusi_transactions as t')
+                ->join('master_hs as h', 't.hs_id', '=', 'h.hs_id')
+                ->whereIn('t.batch_id', $batchIds)
+                ->where('t.tipe_sumber', 'distribusi')
+                ->where('t.tahun', $tahunCode)
+                ->where('t.bulan', $bulanCode)
+                ->whereRaw('LOWER(t.jenis_transaksi) = ?', ['ekspor']),
+            'h'
+        )
             ->select([
                 DB::raw('SUM(t.nilai) as nilai_usd'),
                 DB::raw('SUM(t.berat) as berat_kg'),
@@ -441,15 +492,17 @@ class DistributionStatisticsService
         $tahunCode = sprintf('%04d', $tahun);
         $bulanCode = sprintf('%02d', $bulan);
 
-        $rows = DB::table('distribusi_transactions as t')
-            ->join('master_hs as h', 't.hs_id', '=', 'h.hs_id')
-            ->join('master_negara as n', 't.negara_id', '=', 'n.negara_id')
-            ->whereIn('t.batch_id', $batchIds)
-            ->where('t.tipe_sumber', 'distribusi')
-            ->where('t.tahun', $tahunCode)
-            ->where('t.bulan', $bulanCode)
-            ->whereRaw('LOWER(t.jenis_transaksi) = ?', [$jenisFilter])
-            ->where('h.oilgrp_code', 0)
+        $rows = $this->migasClassifier->applyNonMigasFilter(
+            DB::table('distribusi_transactions as t')
+                ->join('master_hs as h', 't.hs_id', '=', 'h.hs_id')
+                ->join('master_negara as n', 't.negara_id', '=', 'n.negara_id')
+                ->whereIn('t.batch_id', $batchIds)
+                ->where('t.tipe_sumber', 'distribusi')
+                ->where('t.tahun', $tahunCode)
+                ->where('t.bulan', $bulanCode)
+                ->whereRaw('LOWER(t.jenis_transaksi) = ?', [$jenisFilter]),
+            'h'
+        )
             ->select([
                 'n.negara_id',
                 'n.nama_negara',
@@ -462,14 +515,16 @@ class DistributionStatisticsService
             ->limit(10)
             ->get();
 
-        $totVal = DB::table('distribusi_transactions as t')
-            ->join('master_hs as h', 't.hs_id', '=', 'h.hs_id')
-            ->whereIn('t.batch_id', $batchIds)
-            ->where('t.tipe_sumber', 'distribusi')
-            ->where('t.tahun', $tahunCode)
-            ->where('t.bulan', $bulanCode)
-            ->whereRaw('LOWER(t.jenis_transaksi) = ?', [$jenisFilter])
-            ->where('h.oilgrp_code', 0)
+        $totVal = $this->migasClassifier->applyNonMigasFilter(
+            DB::table('distribusi_transactions as t')
+                ->join('master_hs as h', 't.hs_id', '=', 'h.hs_id')
+                ->whereIn('t.batch_id', $batchIds)
+                ->where('t.tipe_sumber', 'distribusi')
+                ->where('t.tahun', $tahunCode)
+                ->where('t.bulan', $bulanCode)
+                ->whereRaw('LOWER(t.jenis_transaksi) = ?', [$jenisFilter]),
+            'h'
+        )
             ->sum('t.nilai');
 
         $countries = [];

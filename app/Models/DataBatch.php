@@ -95,7 +95,7 @@ class DataBatch extends Model
 
     public function scopeVisibleForUser(Builder $query, ?User $user): Builder
     {
-        if ($user && in_array((int) ($user->role_id ?? 0), [1, 3], true)) {
+        if ($user && $user->canViewPrivateData()) {
             return $query->whereIn('status', self::ALLOWED_STATUSES);
         }
 

@@ -3,9 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\ActivityLog;
+use App\Models\User;
+use App\Support\PeriodYearHelper;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 
 class ActivityLogController extends Controller
 {
@@ -16,15 +19,23 @@ class ActivityLogController extends Controller
     public function index(Request $request)
     {
         $currentUser = Auth::user();
-        if (!$currentUser) {
+        if (!$currentUser instanceof User) {
             return redirect()->route('login');
         }
 
-        $isSuperAdmin = ((int) $currentUser->role_id === 1 || ($currentUser->role && strtolower(trim((string) $currentUser->role->nama_role)) === 'super admin'));
-        $isViewerEksekutif = ((int) $currentUser->role_id === 3 || ($currentUser->role && strtolower(trim((string) $currentUser->role->nama_role)) === 'viewer eksekutif'));
+        $isSuperAdmin = Gate::forUser($currentUser)->allows('view-activity-logs');
+        $isViewerEksekutif = $currentUser->isViewerEksekutif();
 
-        // Viewer Eksekutif: dialihkan ke dashboard dengan pesan otorisasi yang jelas
+        // Viewer Eksekutif: kembalikan 403 JSON untuk permintaan AJAX/JSON,
+        // dan pertahankan pengalihan ke dashboard dengan pesan otorisasi untuk akses browser biasa
         if ($isViewerEksekutif) {
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Akses ditolak. Halaman Log Aktivitas hanya dapat diakses oleh Super Admin.',
+                ], 403);
+            }
+
             return redirect()->route('dashboard')->with('error', 'Akses ditolak. Halaman Log Aktivitas hanya dapat diakses oleh Super Admin.');
         }
 
@@ -73,6 +84,13 @@ class ActivityLogController extends Controller
             $query->where('activity_logs.aktivitas', $request->aktivitas);
         }
 
+        // Filter Tahun (portabel lintas MySQL & SQLite via batas rentang tahun kalender)
+        $selectedTahun = PeriodYearHelper::normalizeYearParam($request->input('tahun'));
+        if ($selectedTahun !== null) {
+            $query->where('activity_logs.created_at', '>=', sprintf('%04d-01-01 00:00:00', $selectedTahun))
+                ->where('activity_logs.created_at', '<=', sprintf('%04d-12-31 23:59:59', $selectedTahun));
+        }
+
         // Filter Tanggal
         if ($request->filled('tanggal_mulai')) {
             $query->whereDate('activity_logs.created_at', '>=', $request->tanggal_mulai);
@@ -100,16 +118,20 @@ class ActivityLogController extends Controller
             ->paginate($perPage)
             ->withQueryString();
 
-        // Opsi modul & aktivitas untuk filter dropdown (dibatasi sesuai hak akses role)
+        // Opsi tahun, modul & aktivitas untuk filter dropdown (dibatasi sesuai hak akses role)
+        $yearQuery = DB::table('activity_logs');
         $modQuery = DB::table('activity_logs')->whereNotNull('modul');
         $actQuery = DB::table('activity_logs');
         $countQuery = DB::table('activity_logs');
 
         if (!$isSuperAdmin) {
+            $yearQuery->where('user_id', $currentUser->id);
             $modQuery->where('user_id', $currentUser->id);
             $actQuery->where('user_id', $currentUser->id);
             $countQuery->where('user_id', $currentUser->id);
         }
+
+        $availableYears = PeriodYearHelper::distinctTimestampYears($yearQuery, 'created_at');
 
         $availableModules = $modQuery
             ->select('modul')
@@ -127,6 +149,7 @@ class ActivityLogController extends Controller
 
         return view('pages.activity-logs', compact(
             'logs',
+            'availableYears',
             'availableModules',
             'availableActivities',
             'totalLogsCount',

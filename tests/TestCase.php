@@ -5,22 +5,134 @@ namespace Tests;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 
 abstract class TestCase extends BaseTestCase
 {
     protected static ?\PDO $sharedSqlitePdo = null;
+    private static ?string $isolatedStorageRoot = null;
+    private static bool $isolatedStorageShutdownRegistered = false;
 
     /**
      * Safety Guard Mutlak:
      * Berjalan tepat sebelum parent::setUpTraits() agar trait seperti RefreshDatabase
-     * atau DatabaseTransactions tidak pernah mengeksekusi query pada database selain sidatex_testing atau SQLite :memory:.
+     * atau DatabaseTransactions tidak pernah mengeksekusi query pada database selain sidatex_testing atau SQLite :memory:,
+     * sekaligus mengisolasi seluruh path storage pengujian agar tidak menyentuh storage operasional.
      */
     protected function setUpTraits(): array
     {
+        $this->initializeIsolatedTestStorage();
         $this->enforceTestDatabaseSafety();
         $this->initializeSqliteInMemory();
 
         return parent::setUpTraits();
+    }
+
+    /**
+     * Mengarahkan seluruh jalur storage PHPUnit (filesystems, ExportTempDirectory, Dompdf, view, cache, logs)
+     * ke direktori sandbox terisolasi di direktori temporer sistem.
+     */
+    protected function initializeIsolatedTestStorage(): void
+    {
+        if (self::$isolatedStorageRoot === null) {
+            $baseTmp = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'sidatex_phpunit_' . getmypid();
+            $storageRoot = $baseTmp . DIRECTORY_SEPARATOR . 'storage';
+
+            foreach ([
+                'app' . DIRECTORY_SEPARATOR . 'private' . DIRECTORY_SEPARATOR . 'uploads',
+                'app' . DIRECTORY_SEPARATOR . 'private' . DIRECTORY_SEPARATOR . 'temp_staging',
+                'app' . DIRECTORY_SEPARATOR . 'private' . DIRECTORY_SEPARATOR . 'temp_neraca_preview',
+                'app' . DIRECTORY_SEPARATOR . 'public',
+                'app' . DIRECTORY_SEPARATOR . 'tmp',
+                'fonts',
+                'logs',
+                'framework' . DIRECTORY_SEPARATOR . 'cache' . DIRECTORY_SEPARATOR . 'data',
+                'framework' . DIRECTORY_SEPARATOR . 'sessions',
+                'framework' . DIRECTORY_SEPARATOR . 'testing' . DIRECTORY_SEPARATOR . 'disks',
+                'framework' . DIRECTORY_SEPARATOR . 'views',
+            ] as $subdir) {
+                $dirPath = $storageRoot . DIRECTORY_SEPARATOR . $subdir;
+                if (!is_dir($dirPath)) {
+                    mkdir($dirPath, 0775, true);
+                }
+            }
+
+            self::$isolatedStorageRoot = $storageRoot;
+
+            if (!self::$isolatedStorageShutdownRegistered) {
+                self::$isolatedStorageShutdownRegistered = true;
+                register_shutdown_function(static function () use ($baseTmp): void {
+                    self::deleteSandboxDirectoryTree($baseTmp);
+                });
+            }
+        }
+
+        $storageRoot = self::$isolatedStorageRoot;
+
+        // Bersihkan sisa direktori sementara antar test agar setiap kasus uji mulai dari sandbox bersih.
+        foreach ([
+            $storageRoot . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'tmp',
+            $storageRoot . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'private' . DIRECTORY_SEPARATOR . 'temp_staging',
+            $storageRoot . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'private' . DIRECTORY_SEPARATOR . 'temp_neraca_preview',
+        ] as $cleanDir) {
+            if (is_dir($cleanDir)) {
+                self::clearDirectoryContents($cleanDir);
+            } else {
+                mkdir($cleanDir, 0775, true);
+            }
+        }
+
+        $this->app->useStoragePath($storageRoot);
+
+        Config::set('filesystems.disks.local.root', $storageRoot . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'private');
+        Config::set('filesystems.disks.public.root', $storageRoot . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'public');
+        Storage::forgetDisk(['local', 'public']);
+
+        Config::set('dompdf.options.temp_dir', $storageRoot . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'tmp');
+        Config::set('dompdf.options.font_dir', $storageRoot . DIRECTORY_SEPARATOR . 'fonts');
+        Config::set('dompdf.options.font_cache', $storageRoot . DIRECTORY_SEPARATOR . 'fonts');
+        Config::set('view.compiled', $storageRoot . DIRECTORY_SEPARATOR . 'framework' . DIRECTORY_SEPARATOR . 'views');
+        Config::set('cache.stores.file.path', $storageRoot . DIRECTORY_SEPARATOR . 'framework' . DIRECTORY_SEPARATOR . 'cache' . DIRECTORY_SEPARATOR . 'data');
+        Config::set('cache.stores.file.lock_path', $storageRoot . DIRECTORY_SEPARATOR . 'framework' . DIRECTORY_SEPARATOR . 'cache' . DIRECTORY_SEPARATOR . 'data');
+        Config::set('session.files', $storageRoot . DIRECTORY_SEPARATOR . 'framework' . DIRECTORY_SEPARATOR . 'sessions');
+        Config::set('logging.channels.single.path', $storageRoot . DIRECTORY_SEPARATOR . 'logs' . DIRECTORY_SEPARATOR . 'laravel.log');
+        Config::set('logging.channels.daily.path', $storageRoot . DIRECTORY_SEPARATOR . 'logs' . DIRECTORY_SEPARATOR . 'laravel.log');
+
+        if ($this->app->resolved('log')) {
+            Log::forgetChannel('single');
+            Log::forgetChannel('daily');
+            Log::forgetChannel('stack');
+        }
+    }
+
+    private static function clearDirectoryContents(string $dir): void
+    {
+        $items = @scandir($dir);
+        if (!is_array($items)) {
+            return;
+        }
+
+        foreach ($items as $item) {
+            if ($item === '.' || $item === '..') {
+                continue;
+            }
+            $path = $dir . DIRECTORY_SEPARATOR . $item;
+            if (is_link($path) || is_file($path)) {
+                @unlink($path);
+            } elseif (is_dir($path)) {
+                self::deleteSandboxDirectoryTree($path);
+            }
+        }
+    }
+
+    private static function deleteSandboxDirectoryTree(string $dir): void
+    {
+        if (!is_dir($dir)) {
+            return;
+        }
+        self::clearDirectoryContents($dir);
+        @rmdir($dir);
     }
 
     protected function initializeSqliteInMemory(): void
@@ -100,31 +212,33 @@ abstract class TestCase extends BaseTestCase
                 }
 
                 // Seed baseline testing accounts untuk RBAC
-                \App\Models\User::firstOrCreate(
-                    ['username' => 'pegawai_sidatex'],
-                    [
-                        'role_id' => 2,
+                $pegawaiUser = \App\Models\User::firstOrNew(['username' => 'pegawai_sidatex']);
+                if (!$pegawaiUser->exists) {
+                    $pegawaiUser->fill([
                         'nip' => null,
                         'name' => 'Pegawai SIDATEX',
                         'nama' => 'Pegawai SIDATEX',
                         'email' => 'pegawai@sidatex.local',
                         'password' => \Illuminate\Support\Facades\Hash::make('password'),
-                        'is_active' => true,
-                    ]
-                );
+                    ]);
+                    $pegawaiUser->role_id = 2;
+                    $pegawaiUser->is_active = true;
+                    $pegawaiUser->save();
+                }
 
-                \App\Models\User::firstOrCreate(
-                    ['username' => 'viewer_sidatex'],
-                    [
-                        'role_id' => 3,
+                $viewerUser = \App\Models\User::firstOrNew(['username' => 'viewer_sidatex']);
+                if (!$viewerUser->exists) {
+                    $viewerUser->fill([
                         'nip' => null,
                         'name' => 'Viewer Eksekutif SIDATEX',
                         'nama' => 'Viewer Eksekutif SIDATEX',
                         'email' => 'viewer@sidatex.local',
                         'password' => \Illuminate\Support\Facades\Hash::make('password'),
-                        'is_active' => true,
-                    ]
-                );
+                    ]);
+                    $viewerUser->role_id = 3;
+                    $viewerUser->is_active = true;
+                    $viewerUser->save();
+                }
 
                 // Baseline master data pelabuhan & wilayah
                 $kabkotaId = \Illuminate\Support\Facades\DB::table('master_kabkota')->value('kabkota_id') ?? 1;
@@ -136,8 +250,8 @@ abstract class TestCase extends BaseTestCase
                 ]);
 
                 \Illuminate\Support\Facades\DB::table('master_hs')->insertOrIgnore([
-                    ['hs_code' => '27090010', 'hs2' => '27', 'hs2_desc' => 'Minyak Bumi Mentah'],
-                    ['hs_code' => '15111000', 'hs2' => '15', 'hs2_desc' => 'Minyak Kelapa Sawit'],
+                    ['hs_code' => '27090010', 'hs2' => '27', 'hs2_desc' => 'Minyak Bumi Mentah', 'oilgrp_code' => 1, 'oilgrp_desc' => 'MIGAS', 'sektor' => 'MIGAS', 'is_placeholder' => false],
+                    ['hs_code' => '15111000', 'hs2' => '15', 'hs2_desc' => 'Minyak Kelapa Sawit', 'oilgrp_code' => 0, 'oilgrp_desc' => 'NON MIGAS', 'sektor' => 'INDUSTRI PENGOLAHAN', 'is_placeholder' => false],
                 ]);
 
                 // Baseline sample summary data

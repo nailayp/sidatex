@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\TestCase;
 
 /**
@@ -75,7 +77,7 @@ class NeracaUploadUiIntegrationTest extends TestCase
     public function test_superadmin_can_preview_real_ekspor_file(): void
     {
         $superAdmin = $this->getTestUser(1);
-        $realFile = base_path('referensi_bps/1. (Olah Data BRS) Ekspor LN Riau.xlsx');
+        $realFile = base_path('storage/app/public/uploads/excel/1793872339_1. (Olah Data BRS) Ekspor LN Riau.xlsx');
         $this->assertFileExists($realFile);
 
         $uploadedFile = new UploadedFile(
@@ -121,12 +123,17 @@ class NeracaUploadUiIntegrationTest extends TestCase
 
     /**
      * 5. Upload & Preview File Impor BRS Asli.
+     * Memerlukan berkas eksternal BPS non-repo.
+     *
+     * @group external-bps-fixture
      */
     public function test_superadmin_can_preview_real_impor_file(): void
     {
         $superAdmin = $this->getTestUser(1);
         $realFile = base_path('referensi_bps/2. (Olah Data BRS) Impor LN Riau.xlsx');
-        $this->assertFileExists($realFile);
+        if (!file_exists($realFile)) {
+            $this->markTestSkipped('Berkas referensi eksternal BPS (referensi_bps/2. (Olah Data BRS) Impor LN Riau.xlsx) tidak tersedia di repositori.');
+        }
 
         $uploadedFile = new UploadedFile(
             $realFile,
@@ -150,6 +157,69 @@ class NeracaUploadUiIntegrationTest extends TestCase
                 'valid_rows_count' => 92820,
             ],
         ]);
+    }
+
+    /**
+     * 5b. Uji UI Upload & Preview Impor Neraca menggunakan DATA SINTETIS (bukan data resmi BPS).
+     */
+    public function test_synthetic_superadmin_can_preview_impor_file(): void
+    {
+        $superAdmin = $this->getTestUser(1);
+        $tempFile = tempnam(sys_get_temp_dir(), 'sidatex_synth_ui_impor_') . '.xlsx';
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('RawDataImpor');
+        $sheet->fromArray([
+            ['BULAN', 'TAHUN', 'PROPINSI', 'HS', 'NEGARA', 'BERAT', 'NILAI'],
+            ['03', '2025', '1471', '15111000', '103', '500.000', '1200.50'],
+            ['04', '2025', '1472', '15111000', '103', '500.000', '1799.50'],
+        ], null, 'A1');
+        (new Xlsx($spreadsheet))->save($tempFile);
+
+        try {
+            $txCountBefore = DB::table('neraca_transactions')->count();
+            $batchCountBefore = DB::table('data_batches')->count();
+
+            $uploadedFile = new UploadedFile(
+                $tempFile,
+                'sintetis_impor_neraca_uji.xlsx',
+                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                null,
+                true
+            );
+
+            $response = $this->actingAs($superAdmin)->post(route('neraca.upload.preview'), [
+                'file' => $uploadedFile,
+                'source_type' => 'impor',
+            ]);
+
+            $response->assertStatus(200);
+            $response->assertJson([
+                'success' => true,
+                'preview' => [
+                    'source_type' => 'impor',
+                    'worksheet' => 'RawDataImpor',
+                    'valid_rows_count' => 2,
+                    'invalid_rows_count' => 0,
+                ],
+            ]);
+
+            $rowsRes = $this->actingAs($superAdmin)->get(route('neraca.upload.rows', ['page' => 1, 'per_page' => 10]));
+            $rowsRes->assertStatus(200);
+            $rowsRes->assertJson([
+                'success' => true,
+                'pagination' => [
+                    'total' => 2,
+                ],
+            ]);
+
+            $this->assertEquals($txCountBefore, DB::table('neraca_transactions')->count());
+            $this->assertEquals($batchCountBefore, DB::table('data_batches')->count());
+        } finally {
+            if (file_exists($tempFile)) {
+                @unlink($tempFile);
+            }
+        }
     }
 
     /**
@@ -182,7 +252,7 @@ class NeracaUploadUiIntegrationTest extends TestCase
     public function test_paginated_preview_returns_correct_slice(): void
     {
         $superAdmin = $this->getTestUser(1);
-        $realFile = base_path('referensi_bps/1. (Olah Data BRS) Ekspor LN Riau.xlsx');
+        $realFile = base_path('storage/app/public/uploads/excel/1793872339_1. (Olah Data BRS) Ekspor LN Riau.xlsx');
 
         // Lakukan preview awal untuk mengisi sesi
         $uploadedFile = new UploadedFile(
@@ -231,7 +301,7 @@ class NeracaUploadUiIntegrationTest extends TestCase
     public function test_no_permanent_transactions_inserted_during_upload_and_preview(): void
     {
         $superAdmin = $this->getTestUser(1);
-        $realFile = base_path('referensi_bps/1. (Olah Data BRS) Ekspor LN Riau.xlsx');
+        $realFile = base_path('storage/app/public/uploads/excel/1793872339_1. (Olah Data BRS) Ekspor LN Riau.xlsx');
 
         $txCountBefore = DB::table('transactions')->count();
         $batchCountBefore = DB::table('data_batches')->count();

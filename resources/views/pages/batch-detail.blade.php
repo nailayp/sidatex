@@ -97,10 +97,10 @@
 
 @section('content')
 @php
-    $namaBulan = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    $tahunInt = (int) ($batch->periode_tahun ?? 0);
     $bulanInt = (int) ($batch->periode_bulan ?? 0);
-    $periodeDisplay = ($bulanInt >= 1 && $bulanInt <= 12 && !empty($batch->periode_tahun))
-        ? ($namaBulan[$bulanInt] . ' ' . sprintf('%04d', (int) $batch->periode_tahun) . ' (' . sprintf('%02d', $bulanInt) . '/' . sprintf('%04d', (int) $batch->periode_tahun) . ')')
+    $periodeDisplay = ($bulanInt >= 1 && $bulanInt <= 12 && $tahunInt >= 2000)
+        ? sprintf('%04d-%02d', $tahunInt, $bulanInt)
         : '—';
     $isImpor = strtolower(trim((string) ($batch->jenis_data ?? ''))) === 'impor';
     $nilaiLabel = $isImpor ? 'CIF (US$)' : 'FOB (US$)';
@@ -133,7 +133,7 @@
                         type="button"
                         id="btnExportBatchDetailExcel"
                         class="sdx-btn-export-excel"
-                        onclick="window.SidatexUI?.downloadFile(@js($exportUrl), this, { loadingText: 'Menyiapkan Excel...', successMessage: 'Seluruh transaksi batch sesuai filter berhasil diunduh.' })"
+                        data-export-url="{{ $exportUrl }}"
                     >
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                         <span>Export Excel Transaksi Batch</span>
@@ -299,4 +299,25 @@
         </div>
     </div>
 </div>
+
+@if($canExport)
+@push('scripts')
+<script nonce="{{ $cspNonce ?? '' }}">
+document.addEventListener('DOMContentLoaded', function () {
+    const btn = document.getElementById('btnExportBatchDetailExcel');
+    if (btn) {
+        btn.addEventListener('click', function () {
+            const url = btn.getAttribute('data-export-url');
+            if (url) {
+                window.SidatexUI?.downloadFile(url, btn, {
+                    loadingText: 'Menyiapkan Excel...',
+                    successMessage: 'Seluruh transaksi batch sesuai filter berhasil diunduh.'
+                });
+            }
+        });
+    }
+});
+</script>
+@endpush
+@endif
 @endsection

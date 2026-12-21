@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use Exception;
+use Illuminate\Support\Facades\Log;
 use SimpleXMLElement;
 use XMLReader;
 use ZipArchive;
@@ -17,10 +18,14 @@ use ZipArchive;
 class NeracaUploadService
 {
     protected MasterLookupService $masterLookup;
+    protected ExcelDistribusiWorkbookService $workbookService;
 
-    public function __construct(?MasterLookupService $masterLookup = null)
-    {
+    public function __construct(
+        ?MasterLookupService $masterLookup = null,
+        ?ExcelDistribusiWorkbookService $workbookService = null
+    ) {
         $this->masterLookup = $masterLookup ?? app(MasterLookupService::class);
+        $this->workbookService = $workbookService ?? app(ExcelDistribusiWorkbookService::class);
     }
 
     /**
@@ -60,12 +65,25 @@ class NeracaUploadService
             throw new Exception("Berkas tidak ditemukan atau tidak dapat dibaca: {$filePath}");
         }
 
+        $fp = @fopen($filePath, 'rb');
+        $magic = $fp ? fread($fp, 4) : '';
+        if ($fp) {
+            fclose($fp);
+        }
+        if ($magic !== "PK\x03\x04") {
+            throw new Exception("Berkas bukan format ZIP / XLSX yang valid.");
+        }
+
         $zip = new ZipArchive();
         if ($zip->open($filePath) !== true) {
             throw new Exception("Berkas bukan format ZIP / XLSX yang valid.");
         }
 
+        $absZipPath = realpath($filePath) ?: $filePath;
+
         try {
+            $this->workbookService->assertSafeZipLimits($zip);
+
             // 1. Ekstrak struktur Workbook dan cari Worksheet yang sesuai
             $workbookInfo = $this->parseWorkbookStructure($zip);
             $expectedSheet = self::REQUIRED_HEADERS[$sourceType]['sheet'];
@@ -79,7 +97,7 @@ class NeracaUploadService
 
             // 2. Baca Kamus Shared Strings yang diperlukan untuk header dan mapping teks
             // Gunakan streaming untuk efisiensi
-            $headers = $this->readSheetHeaders($zip, $targetXmlFile);
+            $headers = $this->readSheetHeaders($zip, $targetXmlFile, $absZipPath);
 
             // 3. Validasi Keberadaan Seluruh Header Wajib
             $missingHeaders = [];
@@ -104,7 +122,8 @@ class NeracaUploadService
                 $targetXmlFile,
                 $headerToCol,
                 $sourceType,
-                $previewLimit
+                $previewLimit,
+                $absZipPath
             );
 
             return [
@@ -144,26 +163,34 @@ class NeracaUploadService
     }
 
     /**
-     * Ekstrak relasi Workbook untuk mendapatkan letak XML sheet target.
+     * Ekstrak relasi Workbook secara aman (LIBXML_NONET, batas sheet, & anti path traversal).
      */
     protected function parseWorkbookStructure(ZipArchive $zip): array
     {
-        $wbXml = $zip->getFromName('xl/workbook.xml');
-        if (!$wbXml) {
-            throw new Exception("Struktur berkas XLSX korup: xl/workbook.xml tidak ditemukan.");
-        }
+        $wbXml = $this->workbookService->readCheckedSmallZipXml($zip, 'xl/workbook.xml');
+        $relsXml = $this->workbookService->readCheckedSmallZipXml($zip, 'xl/_rels/workbook.xml.rels');
 
-        $wb = simplexml_load_string($wbXml);
-        $relsXml = $zip->getFromName('xl/_rels/workbook.xml.rels');
-        $rels = simplexml_load_string($relsXml);
+        $wb = $this->workbookService->parseSafeSimpleXml($wbXml, 'Struktur berkas XLSX korup: xl/workbook.xml tidak valid.');
+        $rels = $this->workbookService->parseSafeSimpleXml($relsXml, 'Struktur relasi XLSX tidak valid.');
 
         $relMap = [];
         foreach ($rels->Relationship as $rel) {
-            $relMap[(string)$rel['Id']] = 'xl/' . (string)$rel['Target'];
+            if (strtolower(trim((string) ($rel['TargetMode'] ?? ''))) === 'external') {
+                throw new Exception('Berkas XLSX memuat relasi eksternal yang tidak diizinkan.');
+            }
+            $normalizedTarget = $this->workbookService->normalizeAndValidateZipTarget((string) ($rel['Target'] ?? ''));
+            if ($normalizedTarget !== null) {
+                $relMap[(string) $rel['Id']] = $normalizedTarget;
+            }
         }
 
         $sheetMap = [];
+        $sheetCount = 0;
         foreach ($wb->sheets->sheet as $sheet) {
+            $sheetCount++;
+            if ($sheetCount > ExcelDistribusiWorkbookService::MAX_WORKSHEETS) {
+                throw new Exception('Jumlah worksheet dalam berkas melebihi batas maksimal.');
+            }
             $name = (string)$sheet['name'];
             $rId = (string)$sheet->attributes('http://schemas.openxmlformats.org/officeDocument/2006/relationships')['id'];
             if (isset($relMap[$rId])) {
@@ -175,25 +202,38 @@ class NeracaUploadService
     }
 
     /**
-     * Membaca header (baris 1) dari sheet secara akurat termasuk resolving shared strings.
+     * Membaca header (baris 1) dari sheet secara streaming aman.
      */
-    protected function readSheetHeaders(ZipArchive $zip, string $targetXmlFile): array
+    protected function readSheetHeaders(ZipArchive $zip, string $targetXmlFile, ?string $absZipPath = null): array
     {
-        $reader = new XMLReader();
-        $reader->xml($zip->getFromName($targetXmlFile));
+        if ($absZipPath !== null) {
+            $reader = $this->workbookService->openZipEntryXmlReader($absZipPath, $targetXmlFile);
+        } else {
+            $xmlContent = $this->workbookService->readCheckedSmallZipXml($zip, $targetXmlFile);
+            if (stripos($xmlContent, '<!DOCTYPE') !== false || stripos($xmlContent, '<!ENTITY') !== false) {
+                throw new Exception('Dokumen XML memuat deklarasi DOCTYPE/ENTITY yang tidak diizinkan.');
+            }
+            $reader = new XMLReader();
+            $reader->xml($xmlContent, null, LIBXML_NONET | LIBXML_NOCDATA | LIBXML_NOERROR | LIBXML_NOWARNING);
+        }
 
         $headerCellIndices = [];
-        while ($reader->read()) {
-            if ($reader->nodeType == XMLReader::ELEMENT && $reader->localName == 'row') {
-                $rowXml = simplexml_load_string($reader->readOuterXml());
-                foreach ($rowXml->c as $c) {
-                    $colRef = preg_replace('/[0-9]/', '', (string)$c['r']);
-                    $val = (string)$c->v;
-                    $type = (string)$c['t'];
-                    $headerCellIndices[$colRef] = ['type' => $type, 'val' => $val];
+        try {
+            while ($reader->read()) {
+                $this->workbookService->guardXmlReaderNode($reader);
+                if ($reader->nodeType == XMLReader::ELEMENT && $reader->localName == 'row') {
+                    $rowXml = $this->workbookService->parseSafeSimpleXml($reader->readOuterXml(), 'Header worksheet XLSX tidak valid.');
+                    foreach ($rowXml->c as $c) {
+                        $colRef = preg_replace('/[0-9]/', '', (string)$c['r']);
+                        $val = (string)$c->v;
+                        $type = (string)$c['t'];
+                        $headerCellIndices[$colRef] = ['type' => $type, 'val' => $val];
+                    }
+                    break; // hanya baris 1
                 }
-                break; // hanya baris 1
             }
+        } finally {
+            $reader->close();
         }
 
         // Kumpulkan shared string index yang dibutuhkan oleh header
@@ -211,27 +251,41 @@ class NeracaUploadService
             }
         }
 
-        if (!empty($targetStringIndices)) {
-            $xmlReader = new XMLReader();
-            $xmlReader->xml($zip->getFromName('xl/sharedStrings.xml'));
-            $currentIndex = 0;
-            while ($xmlReader->read()) {
-                if ($xmlReader->nodeType == XMLReader::ELEMENT && $xmlReader->localName == 'si') {
-                    if (isset($targetStringIndices[$currentIndex])) {
-                        $node = simplexml_load_string($xmlReader->readOuterXml());
-                        $text = '';
-                        if (isset($node->t)) {
-                            $text = (string)$node->t;
-                        } elseif (isset($node->r)) {
-                            foreach ($node->r as $r) {
-                                $text .= (string)$r->t;
-                            }
-                        }
-                        $col = $targetStringIndices[$currentIndex];
-                        $resolvedHeaders[$col] = trim($text);
-                    }
-                    $currentIndex++;
+        if (!empty($targetStringIndices) && $zip->locateName('xl/sharedStrings.xml') !== false) {
+            $xmlReader = $absZipPath !== null
+                ? $this->workbookService->openZipEntryXmlReader($absZipPath, 'xl/sharedStrings.xml')
+                : new XMLReader();
+            if ($absZipPath === null) {
+                $ssXml = $this->workbookService->readCheckedSmallZipXml($zip, 'xl/sharedStrings.xml');
+                if (stripos($ssXml, '<!DOCTYPE') !== false || stripos($ssXml, '<!ENTITY') !== false) {
+                    throw new Exception('Dokumen sharedStrings memuat DOCTYPE/ENTITY tidak diizinkan.');
                 }
+                $xmlReader->xml($ssXml, null, LIBXML_NONET | LIBXML_NOCDATA | LIBXML_NOERROR | LIBXML_NOWARNING);
+            }
+
+            $currentIndex = 0;
+            try {
+                while ($xmlReader->read()) {
+                    $this->workbookService->guardXmlReaderNode($xmlReader);
+                    if ($xmlReader->nodeType == XMLReader::ELEMENT && $xmlReader->localName == 'si') {
+                        if (isset($targetStringIndices[$currentIndex])) {
+                            $node = $this->workbookService->parseSafeSimpleXml($xmlReader->readOuterXml(), 'Entri sharedStrings tidak valid.');
+                            $text = '';
+                            if (isset($node->t)) {
+                                $text = (string)$node->t;
+                            } elseif (isset($node->r)) {
+                                foreach ($node->r as $r) {
+                                    $text .= (string)$r->t;
+                                }
+                            }
+                            $col = $targetStringIndices[$currentIndex];
+                            $resolvedHeaders[$col] = trim($text);
+                        }
+                        $currentIndex++;
+                    }
+                }
+            } finally {
+                $xmlReader->close();
             }
         }
 
@@ -240,32 +294,44 @@ class NeracaUploadService
     }
 
     /**
-     * Membaca tabel sharedStrings.xml secara streaming ke memori.
+     * Membaca tabel sharedStrings.xml secara streaming ke memori dengan LIBXML_NONET.
      */
-    protected function loadSharedStrings(ZipArchive $zip): array
+    protected function loadSharedStrings(ZipArchive $zip, ?string $absZipPath = null): array
     {
-        $ssContent = $zip->getFromName('xl/sharedStrings.xml');
-        if (!$ssContent) {
+        if ($zip->locateName('xl/sharedStrings.xml') === false) {
             return [];
         }
 
-        $xmlReader = new XMLReader();
-        $xmlReader->xml($ssContent);
-        $sharedStrings = [];
-
-        while ($xmlReader->read()) {
-            if ($xmlReader->nodeType == XMLReader::ELEMENT && $xmlReader->localName == 'si') {
-                $node = simplexml_load_string($xmlReader->readOuterXml());
-                $text = '';
-                if (isset($node->t)) {
-                    $text = (string)$node->t;
-                } elseif (isset($node->r)) {
-                    foreach ($node->r as $r) {
-                        $text .= (string)$r->t;
-                    }
-                }
-                $sharedStrings[] = trim($text);
+        if ($absZipPath !== null) {
+            $xmlReader = $this->workbookService->openZipEntryXmlReader($absZipPath, 'xl/sharedStrings.xml');
+        } else {
+            $ssContent = $this->workbookService->readCheckedSmallZipXml($zip, 'xl/sharedStrings.xml');
+            if (stripos($ssContent, '<!DOCTYPE') !== false || stripos($ssContent, '<!ENTITY') !== false) {
+                throw new Exception('Dokumen sharedStrings memuat DOCTYPE/ENTITY tidak diizinkan.');
             }
+            $xmlReader = new XMLReader();
+            $xmlReader->xml($ssContent, null, LIBXML_NONET | LIBXML_NOCDATA | LIBXML_NOERROR | LIBXML_NOWARNING);
+        }
+
+        $sharedStrings = [];
+        try {
+            while ($xmlReader->read()) {
+                $this->workbookService->guardXmlReaderNode($xmlReader);
+                if ($xmlReader->nodeType == XMLReader::ELEMENT && $xmlReader->localName == 'si') {
+                    $node = $this->workbookService->parseSafeSimpleXml($xmlReader->readOuterXml(), 'Entri sharedStrings tidak valid.');
+                    $text = '';
+                    if (isset($node->t)) {
+                        $text = (string)$node->t;
+                    } elseif (isset($node->r)) {
+                        foreach ($node->r as $r) {
+                            $text .= (string)$r->t;
+                        }
+                    }
+                    $sharedStrings[] = trim($text);
+                }
+            }
+        } finally {
+            $xmlReader->close();
         }
 
         return $sharedStrings;
@@ -279,10 +345,11 @@ class NeracaUploadService
         string $targetXmlFile,
         array $headerToCol,
         string $sourceType,
-        int $previewLimit
+        int $previewLimit,
+        ?string $absZipPath = null
     ): array {
         // Ekstrak shared strings jika ada untuk me-resolve sel string
-        $sharedStrings = $this->loadSharedStrings($zip);
+        $sharedStrings = $this->loadSharedStrings($zip, $absZipPath);
 
         $colBulan = $headerToCol['BULAN'] ?? 'B';
         $colTahun = $headerToCol['TAHUN'] ?? 'C';
@@ -298,9 +365,7 @@ class NeracaUploadService
         $colBec = $headerToCol['BECCODE'] ?? null;
         $colKbli = $headerToCol['DeskKBLI20'] ?? null;
 
-        $reader = new XMLReader();
-        $reader->xml($zip->getFromName($targetXmlFile));
-
+        $reader = null;
         $totalRowsRead = 0;
         $validRowsCount = 0;
         $invalidRowsCount = 0;
@@ -315,14 +380,27 @@ class NeracaUploadService
         $uniqueKabkota = [];
         $periodMatrix = [];
 
-        while ($reader->read()) {
+        try {
+            $reader = $absZipPath !== null
+                ? $this->workbookService->openZipEntryXmlReader($absZipPath, $targetXmlFile)
+                : new XMLReader();
+            if ($absZipPath === null) {
+                $sheetXml = $this->workbookService->readCheckedSmallZipXml($zip, $targetXmlFile);
+                if (stripos($sheetXml, '<!DOCTYPE') !== false || stripos($sheetXml, '<!ENTITY') !== false) {
+                    throw new Exception('Dokumen worksheet memuat DOCTYPE/ENTITY tidak diizinkan.');
+                }
+                $reader->xml($sheetXml, null, LIBXML_NONET | LIBXML_NOCDATA | LIBXML_NOERROR | LIBXML_NOWARNING);
+            }
+
+            while ($reader->read()) {
+            $this->workbookService->guardXmlReaderNode($reader);
             if ($reader->nodeType == XMLReader::ELEMENT && $reader->localName == 'row') {
                 $totalRowsRead++;
                 if ($totalRowsRead === 1) {
                     continue; // Skip baris header
                 }
 
-                $rowXml = simplexml_load_string($reader->readOuterXml());
+                $rowXml = $this->workbookService->parseSafeSimpleXml($reader->readOuterXml(), 'Baris worksheet XLSX tidak valid.');
                 $cellVals = [];
                 foreach ($rowXml->c as $c) {
                     $colRef = preg_replace('/[0-9]/', '', (string)$c['r']);
@@ -409,6 +487,11 @@ class NeracaUploadService
                         'propasal' => ($sourceType === 'ekspor') ? ($cellVals[$colPropAsal] ?? '') : null,
                     ];
                 }
+            }
+        }
+        } finally {
+            if ($reader instanceof XMLReader) {
+                $reader->close();
             }
         }
 
@@ -666,8 +749,13 @@ class NeracaUploadService
             }
 
         } catch (\Throwable $e) {
-            // Jika DB tidak terkoneksi (misal unit test offline), catat status
-            $warnings['db_error'] = $e->getMessage();
+            Log::warning('NeracaUploadService gagal memeriksa mapping master data.', [
+                'exception' => get_class($e),
+                'error' => $e->getMessage(),
+            ]);
+
+            // Kembalikan pesan aman tanpa mengekspose exception SQL/internal
+            $warnings['db_error'] = 'Pengecekan referensi master sementara tidak tersedia.';
             $warnings['status_indicator'] = 'Perlu Ditinjau';
         }
 
@@ -686,12 +774,24 @@ class NeracaUploadService
             throw new Exception("Berkas '{$filePath}' tidak ditemukan.");
         }
 
+        $fp = @fopen($filePath, 'rb');
+        $magic = $fp ? fread($fp, 4) : '';
+        if ($fp) {
+            fclose($fp);
+        }
+        if ($magic !== "PK\x03\x04") {
+            throw new Exception("Berkas bukan format ZIP / XLSX yang valid.");
+        }
+
         $zip = new ZipArchive();
         if ($zip->open($filePath) !== true) {
             throw new Exception("Berkas bukan format ZIP / XLSX yang valid.");
         }
 
+        $absZipPath = realpath($filePath) ?: $filePath;
+
         try {
+            $this->workbookService->assertSafeZipLimits($zip);
             $workbookInfo = $this->parseWorkbookStructure($zip);
             $expectedSheet = ($sourceType === 'ekspor') ? 'RawDataEkspor' : 'RawDataImpor';
             if (!isset($workbookInfo['sheets'][$expectedSheet])) {
@@ -699,9 +799,9 @@ class NeracaUploadService
             }
             $targetXmlFile = $workbookInfo['sheets'][$expectedSheet];
 
-            $headers = $this->readSheetHeaders($zip, $targetXmlFile);
+            $headers = $this->readSheetHeaders($zip, $targetXmlFile, $absZipPath);
             $headerToCol = array_flip($headers);
-            $sharedStrings = $this->loadSharedStrings($zip);
+            $sharedStrings = $this->loadSharedStrings($zip, $absZipPath);
 
             $colBulan = $headerToCol['BULAN'] ?? 'B';
             $colTahun = $headerToCol['TAHUN'] ?? 'C';
@@ -717,8 +817,7 @@ class NeracaUploadService
             $colBec = $headerToCol['BECCODE'] ?? null;
             $colKbli = $headerToCol['DeskKBLI20'] ?? null;
 
-            $reader = new XMLReader();
-            $reader->xml($zip->getFromName($targetXmlFile), null, LIBXML_NONET);
+            $reader = null;
 
             $startRow = ($page - 1) * $perPage + 1; // 1-based index transaksi (mengabaikan row 1 header)
             $endRow = $page * $perPage;
@@ -727,52 +826,60 @@ class NeracaUploadService
             $rows = [];
             $totalCount = 0;
 
-            while ($reader->read()) {
-                if ($reader->nodeType == XMLReader::ELEMENT && $reader->localName == 'row') {
-                    $currentRow++;
-                    if ($currentRow === 1) continue; // header
+            try {
+                $reader = $this->workbookService->openZipEntryXmlReader($absZipPath, $targetXmlFile);
 
-                    $totalCount++;
-                    $dataRowIndex = $currentRow - 1;
+                while ($reader->read()) {
+                    $this->workbookService->guardXmlReaderNode($reader);
+                    if ($reader->nodeType == XMLReader::ELEMENT && $reader->localName == 'row') {
+                        $currentRow++;
+                        if ($currentRow === 1) continue; // header
 
-                    if ($dataRowIndex >= $startRow && $dataRowIndex <= $endRow) {
-                        $rowXml = simplexml_load_string($reader->readOuterXml());
-                        $cellVals = [];
-                        foreach ($rowXml->c as $c) {
-                            $colRef = preg_replace('/[0-9]/', '', (string)$c['r']);
-                            $val = (string)$c->v;
-                            $type = (string)$c['t'];
-                            if ($type === 's' && isset($sharedStrings[(int)$val])) {
-                                $val = $sharedStrings[(int)$val];
+                        $totalCount++;
+                        $dataRowIndex = $currentRow - 1;
+
+                        if ($dataRowIndex >= $startRow && $dataRowIndex <= $endRow) {
+                            $rowXml = $this->workbookService->parseSafeSimpleXml($reader->readOuterXml(), 'Baris worksheet XLSX tidak valid.');
+                            $cellVals = [];
+                            foreach ($rowXml->c as $c) {
+                                $colRef = preg_replace('/[0-9]/', '', (string)$c['r']);
+                                $val = (string)$c->v;
+                                $type = (string)$c['t'];
+                                if ($type === 's' && isset($sharedStrings[(int)$val])) {
+                                    $val = $sharedStrings[(int)$val];
+                                }
+                                $cellVals[$colRef] = $val;
                             }
-                            $cellVals[$colRef] = $val;
+
+                            $rawNilai = $cellVals[$colNilai] ?? '0';
+                            $rawBerat = $cellVals[$colBerat] ?? '0';
+                            $normTahun = $this->normalizeYear($cellVals[$colTahun] ?? '');
+                            $normBulan = $this->normalizeMonth($cellVals[$colBulan] ?? '');
+
+                            $rows[] = [
+                                'row_index' => $dataRowIndex,
+                                'tahun' => $normTahun,
+                                'bulan' => $normBulan,
+                                'nilai' => (float)round((float)$rawNilai, 2, PHP_ROUND_HALF_UP),
+                                'berat' => (float)round((float)$rawBerat, 3, PHP_ROUND_HALF_UP),
+                                'raw_hs' => $cellVals[$colHs] ?? '',
+                                'hs_desc' => $colHsDesc && isset($cellVals[$colHsDesc]) ? $cellVals[$colHsDesc] : '',
+                                'raw_negara' => $cellVals[$colNegara] ?? '',
+                                'negara_nama' => $colNegaraDesc && isset($cellVals[$colNegaraDesc]) ? $cellVals[$colNegaraDesc] : '',
+                                'raw_kabkota' => $cellVals[$colKabKota] ?? '',
+                                'sektor' => $colSektor && isset($cellVals[$colSektor]) ? $cellVals[$colSektor] : '',
+                                'bec' => $colBec && isset($cellVals[$colBec]) ? $cellVals[$colBec] : '',
+                                'kbli' => $colKbli && isset($cellVals[$colKbli]) ? $cellVals[$colKbli] : '',
+                                'propasal' => ($sourceType === 'ekspor') ? ($cellVals[$colPropAsal] ?? '') : null,
+                            ];
                         }
-
-                        $rawNilai = $cellVals[$colNilai] ?? '0';
-                        $rawBerat = $cellVals[$colBerat] ?? '0';
-                        $normTahun = $this->normalizeYear($cellVals[$colTahun] ?? '');
-                        $normBulan = $this->normalizeMonth($cellVals[$colBulan] ?? '');
-
-                        $rows[] = [
-                            'row_index' => $dataRowIndex,
-                            'tahun' => $normTahun,
-                            'bulan' => $normBulan,
-                            'nilai' => (float)round((float)$rawNilai, 2, PHP_ROUND_HALF_UP),
-                            'berat' => (float)round((float)$rawBerat, 3, PHP_ROUND_HALF_UP),
-                            'raw_hs' => $cellVals[$colHs] ?? '',
-                            'hs_desc' => $colHsDesc && isset($cellVals[$colHsDesc]) ? $cellVals[$colHsDesc] : '',
-                            'raw_negara' => $cellVals[$colNegara] ?? '',
-                            'negara_nama' => $colNegaraDesc && isset($cellVals[$colNegaraDesc]) ? $cellVals[$colNegaraDesc] : '',
-                            'raw_kabkota' => $cellVals[$colKabKota] ?? '',
-                            'sektor' => $colSektor && isset($cellVals[$colSektor]) ? $cellVals[$colSektor] : '',
-                            'bec' => $colBec && isset($cellVals[$colBec]) ? $cellVals[$colBec] : '',
-                            'kbli' => $colKbli && isset($cellVals[$colKbli]) ? $cellVals[$colKbli] : '',
-                            'propasal' => ($sourceType === 'ekspor') ? ($cellVals[$colPropAsal] ?? '') : null,
-                        ];
                     }
                 }
+            } finally {
+                if ($reader instanceof XMLReader) {
+                    $reader->close();
+                }
             }
-            $reader->close();
 
             $lastPage = (int)ceil($totalCount / $perPage);
 

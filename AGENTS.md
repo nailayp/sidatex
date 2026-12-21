@@ -1,160 +1,412 @@
-<laravel-boost-guidelines>
-# Laravel Application
+# AGENTS.md — SIDATEX BPS Provinsi Riau
 
-This repository contains a Laravel application. Complete the following setup before working on the user's request.
+Dokumen ini merupakan pedoman utama bagi Agent dan developer yang mengerjakan proyek SIDATEX (Sistem Informasi Data Ekspor-Impor BPS Provinsi Riau).
 
-## Prerequisites
-
-Verify that PHP and Composer are available:
-
-```sh
-php -v
-composer -V
-```
-
-If either command is unavailable, detect the user's operating system and install the prerequisites with the appropriate command:
-
-macOS:
-
-```sh
-/bin/bash -c "$(curl -fsSL https://php.new/install/mac/8.5)"
-```
-
-Windows PowerShell:
-
-```powershell
-Set-ExecutionPolicy Bypass -Scope Process -Force; [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072; iex ((New-Object System.Net.WebClient).DownloadString('https://php.new/install/windows/8.5'))
-```
-
-Linux:
-
-```sh
-/bin/bash -c "$(curl -fsSL https://php.new/install/linux/8.5)"
-```
-
-After installation, ask the user to restart their terminal. If the agent needs the restarted shell to continue, ask the user to reopen their terminal and rerun their original prompt.
-
-## Agent Setup
-
-Install Laravel Boost from the application root before making application changes:
-
-```sh
-composer require laravel/boost --dev
-php artisan boost:install
-```
-
-Boost replaces these bootstrap instructions with guidelines tailored to the application. After installation, read `AGENTS.md` again and continue with the user's original request using the generated guidelines.
-</laravel-boost-guidelines>
-
-<sidatex-project-guidelines>
-# SIDATEX Project Rules & Guidelines
-
-Pedoman baku dan persisten pengembangan Sistem Informasi Data Ekspor-Impor (SIDATEX) BPS Provinsi Riau. Seluruh agen AI dan pengembang wajib mematuhi aturan berikut secara ketat.
+Semua pekerjaan wajib mengikuti aturan dalam dokumen ini sebelum melakukan perubahan kode, database, tampilan, maupun konfigurasi sistem.
 
 ---
 
-## 1. Konteks Aplikasi SIDATEX
-- **Definisi:** SIDATEX adalah aplikasi web internal BPS Provinsi Riau untuk pengelolaan, pemrosesan data mentah DBF Ekspor-Impor, agregasi data mart statistik, visualisasi Single Dashboard, diseminasi data, dan penerbitan Berita Resmi Statistik (BRS).
-- **Struktur Halaman Utama:**
-  - Single Dashboard Statistik (`/dashboard`): Memuat 4 tab terintegrasi (Overview Global & Tren, Tabulasi Time Series Komoditas, Detail Analisis & Pemetaan Wilayah, Neraca Perdagangan / Trade Balance).
-  - Manajemen Upload Data (`/upload-data`): Validasi, pra-pemrosesan DBF, pembersihan, verifikasi rumus BRS, dan penyimpanan transaksional.
-  - Manajemen Data & Riwayat Batch (`/manajemen-data`).
-  - Trash Data & Pemulihan (`/trash-data`).
-  - Log Aktivitas Audit Trail (`/activity-logs`).
+## 1. Identitas dan Tujuan Proyek
+
+**Nama:** SIDATEX
+**Kepanjangan:** Sistem Informasi Data Ekspor-Impor BPS Provinsi Riau
+**Instansi:** Badan Pusat Statistik Provinsi Riau
+**Framework:** Laravel 13
+**Database:** MySQL 8
+**Bahasa pemrograman utama:** PHP
+**Zona waktu:** Asia/Jakarta
+
+SIDATEX merupakan sistem pengelolaan data statistik ekspor-impor yang bertujuan mengotomatisasi proses penerimaan, validasi, pemetaan, pengolahan, agregasi, dan penyajian data perdagangan luar negeri.
+
+Sistem harus menghasilkan data yang akurat, konsisten, mudah ditelusuri, dan dapat dipertanggungjawabkan.
+
+## 2. Prinsip Utama Pengembangan
+
+Seluruh pekerjaan harus mengutamakan:
+
+1. Akurasi data statistik.
+2. Keamanan database dan integritas transaksi.
+3. Kesesuaian dengan metodologi serta referensi resmi BPS.
+4. Maintainability dan keterbacaan kode.
+5. Konsistensi antarmuka dan pengalaman pengguna.
+6. Transparansi proses pengolahan data.
+7. Pembatasan akses berdasarkan peran pengguna.
+
+Jangan mengorbankan akurasi atau keamanan hanya demi mempercepat pengerjaan.
+
+## 3. Aturan Wajib Sebelum Mengerjakan
+
+Sebelum mengubah apa pun:
+
+- Periksa struktur folder dan file yang sudah ada.
+- Baca implementasi fitur terkait sebelum membuat perubahan.
+- Periksa model, migration, controller, service, middleware, route, dan relasi database yang berkaitan.
+- Identifikasi dampak perubahan terhadap fitur lain.
+- Gunakan implementasi yang sudah ada apabila masih sesuai.
+- Jangan membuat file, tabel, service, atau fungsi duplikat tanpa alasan teknis yang jelas.
+- Jangan mengasumsikan struktur database berdasarkan dokumentasi lama. Periksa kondisi aktual.
+
+Jika terdapat ketidaksesuaian antara dokumentasi dan implementasi, laporkan terlebih dahulu. Jangan diam-diam mengubah salah satunya.
+
+## 4. Aturan Keamanan Database
+
+Database operasional SIDATEX berisi data statistik yang harus dijaga.
+
+### Larangan mutlak tanpa persetujuan eksplisit
+
+Jangan menjalankan:
+
+- `migrate:fresh`
+- `db:wipe`
+- `DROP TABLE`
+- `TRUNCATE TABLE`
+- Penghapusan massal transaksi atau batch.
+- Perubahan massal status RILIS.
+- Seeder pada database operasional.
+- Sinkronisasi master data secara menyeluruh.
+- Import snapshot atau restore database operasional.
+- UPDATE atau DELETE massal tanpa kondisi pengaman.
+
+Jangan menganggap permintaan memperbaiki bug sebagai izin untuk menghapus atau mengubah data historis.
+
+### Sebelum perubahan database
+
+Wajib:
+
+1. Identifikasi database target.
+2. Pastikan apakah database lokal, pengujian, atau operasional.
+3. Lakukan backup terbaru.
+4. Verifikasi backup melalui restore ke database sementara.
+5. Catat kondisi awal dan jumlah baris.
+6. Gunakan transaksi database untuk perubahan yang memungkinkan.
+7. Gunakan kondisi WHERE yang spesifik.
+8. Periksa jumlah baris yang terdampak.
+9. Lakukan ROLLBACK apabila hasil tidak sesuai target.
+10. Verifikasi integritas setelah perubahan.
+
+Jangan menyatakan backup atau perubahan berhasil jika belum ada hasil eksekusi yang membuktikannya.
+
+### Prinsip migrasi
+
+- Migration harus bersifat aman dan terarah.
+- Jangan mengubah migration lama yang sudah dijalankan tanpa alasan dan strategi yang jelas.
+- Jangan menjalankan migration pada database operasional tanpa persetujuan eksplisit.
+- Jangan menjalankan migration dan seeder secara bersamaan pada database operasional tanpa izin khusus.
+
+## 5. Perlindungan Data Historis
+
+Data historis harus dipertahankan.
+
+Ketentuan:
+
+- Batch RILIS tidak boleh diedit secara langsung.
+- Koreksi data dilakukan melalui mekanisme unggah ulang sesuai prosedur sistem.
+- Batch lama tidak boleh dihapus hanya untuk memperbaiki data baru.
+- Data mart harus tetap konsisten dengan transaksi sumber.
+- Activity logs harus dipertahankan sebagai jejak aktivitas.
+- Penghapusan data harus mengikuti mekanisme Trash yang tersedia.
+- Penghapusan permanen memerlukan persetujuan yang jelas.
+
+Setiap perubahan yang berpotensi memengaruhi data historis harus disertai analisis dampak.
+
+## 6. Aturan Master Data BPS
+
+Master data merupakan dasar pemetaan transaksi.
+
+Master yang digunakan mencakup:
+
+- Provinsi.
+- Kabupaten/Kota.
+- Pelabuhan.
+- Negara.
+- HS.
+- Wilayah BPS.
+- Mapping kode terkait.
+
+Ketentuan:
+
+1. Gunakan referensi resmi BPS sebagai sumber utama.
+2. Jangan mengarang kode provinsi, kabupaten/kota, pelabuhan, negara, atau HS.
+3. Jangan menyamakan dua pelabuhan hanya karena namanya mirip.
+4. Jangan menghapus perbedaan kode seperti `278` dan `278.a`.
+5. Perhatikan hubungan master dengan transaksi dan data mart.
+6. Data yang belum terverifikasi harus ditandai sebagai belum terverifikasi.
+7. Jangan memaksa data lolos validasi dengan menghilangkan aturan pemetaan.
+8. Perubahan master harus mempertimbangkan dampaknya terhadap data lama.
+
+Apabila referensi BPS tidak cukup untuk menentukan suatu kode, hentikan proses dan minta konfirmasi.
+
+## 7. Aturan Upload dan Validasi Data
+
+SIDATEX menerima data melalui file DBF dan Excel sesuai format yang didukung sistem.
+
+Alur yang wajib dipertahankan:
+
+1. Pemilihan file.
+2. Pemeriksaan format dan struktur.
+3. Validasi isi.
+4. Pemetaan master data.
+5. Preview hasil.
+6. Pemeriksaan kualitas data.
+7. Pengolahan dan agregasi.
+8. Penyimpanan batch.
+9. Rilis sesuai kewenangan.
+
+Validasi harus mencakup aspek yang relevan, antara lain:
+
+- Struktur file dan kolom wajib.
+- Periode data.
+- Kode HS.
+- Negara mitra.
+- Pelabuhan.
+- Wilayah.
+- Nilai transaksi.
+- Berat bersih.
+- Duplikasi.
+- Konsistensi kode dan mapping.
+
+Ketentuan:
+
+- Jangan mengubah data sumber tanpa alasan dan dokumentasi.
+- Jangan menghilangkan baris invalid secara diam-diam.
+- Tampilkan penyebab invalid secara spesifik.
+- Jangan menyatakan seluruh data valid jika masih ada error.
+- Preview harus mencerminkan hasil validasi yang benar-benar akan diproses.
+- Jangan menyimpan atau merilis batch otomatis tanpa persetujuan pengguna.
+
+## 8. Hak Akses Pengguna
+
+Sistem memiliki tiga kelompok pengguna utama.
+
+### Super Admin
+
+Memiliki kewenangan untuk:
+
+- Mengunggah data.
+- Melakukan validasi dan pengolahan.
+- Mengelola batch.
+- Melakukan rilis sesuai prosedur.
+- Mengelola master data sesuai kewenangan.
+- Mengakses audit dan aktivitas sistem.
+
+### Pegawai
+
+Memiliki kewenangan untuk:
+
+- Melihat data RILIS.
+- Menggunakan filter.
+- Melihat dashboard dan analisis.
+- Mengunduh data yang diizinkan.
+
+Pegawai tidak boleh mengunggah, mengolah, atau merilis data.
+
+### Viewer Eksekutif
+
+Memiliki akses untuk:
+
+- Melihat data RILIS.
+- Melihat data PRIVATE sesuai ketentuan.
+- Memberikan komentar atau masukan.
+
+Viewer tidak memiliki kewenangan untuk mengunggah atau memproses data.
+
+### Ketentuan akses
+
+- Terapkan otorisasi pada backend, bukan hanya menyembunyikan tombol.
+- Periksa middleware, policy, dan validasi setiap endpoint.
+- Jangan memberikan akses lebih luas dari kewenangan pengguna.
+- Jangan menganggap semua pengguna yang sudah login memiliki hak akses yang sama.
+
+## 9. Status dan Visibilitas Data
+
+Status data harus dipertahankan sesuai aturan sistem:
+
+- DRAFT.
+- PRIVATE.
+- RILIS.
+- NON-RILIS.
+
+Data yang belum dirilis tidak boleh terlihat oleh pengguna yang tidak memiliki kewenangan.
+
+Data PRIVATE hanya dapat diakses oleh Super Admin dan Viewer Eksekutif sesuai ketentuan sistem.
+
+Perubahan status harus tercatat dan dapat ditelusuri.
+
+## 10. Standar Penulisan Kode
+
+Kode harus:
+
+- Mudah dibaca dan dipahami.
+- Menggunakan penamaan yang konsisten.
+- Menghindari duplikasi.
+- Menggunakan pemisahan tanggung jawab yang jelas.
+- Memiliki validasi input yang tepat.
+- Memiliki penanganan error yang memadai.
+- Menghindari fungsi terlalu panjang dan kompleks.
+- Tidak menyimpan konfigurasi sensitif secara hardcoded.
+
+### Komentar kode
+
+Komentar harus menjelaskan tujuan dan alasan proses penting, bukan sekadar mengulang nama fungsi.
+
+Hindari komentar berlebihan, komentar generik, atau komentar yang terlihat seperti dibuat otomatis.
+
+Developer berikutnya harus dapat memahami alur kode tanpa harus menebak-nebak maksud implementasi.
+
+### Laravel
+
+- Ikuti pola arsitektur Laravel yang sudah digunakan proyek.
+- Gunakan Form Request untuk validasi apabila sesuai dengan pola proyek.
+- Gunakan Service untuk logika bisnis kompleks.
+- Gunakan Policy atau middleware untuk otorisasi.
+- Gunakan database transaction untuk proses multi-langkah yang harus konsisten.
+- Gunakan Eloquent secara tepat dan hindari N+1 query.
+- Jangan menaruh seluruh logika bisnis di Controller.
+- Jangan membuat abstraksi berlebihan untuk pekerjaan sederhana.
+
+## 11. Standar UI/UX
+
+Tampilan SIDATEX harus profesional dan sesuai karakter aplikasi statistik pemerintahan.
+
+Karakter desain:
+
+- Profesional.
+- Bersih.
+- Modern.
+- Konsisten.
+- Mudah dipahami.
+- Responsif.
+- Tidak terlalu ramai.
+
+Gunakan identitas visual BPS dengan dominasi navy/biru dan warna pendukung yang konsisten.
+
+Ketentuan:
+
+- Pertahankan konsistensi sidebar, navbar, tabel, kartu, dan formulir.
+- Pastikan teks mudah dibaca.
+- Pastikan kontras memadai.
+- Hindari komponen yang terlalu padat.
+- Tabel harus nyaman digunakan untuk data besar.
+- Filter harus mudah ditemukan dan digunakan.
+- Tampilan harus tetap rapi ketika konten melebar atau di-scroll.
+- Jangan menyalin identitas atau tampilan aplikasi lain secara langsung.
+
+Setiap perubahan UI harus mempertahankan fungsi yang sudah berjalan.
+
+## 12. Dashboard dan Analisis Statistik
+
+Dashboard harus menggunakan data aktual dari database, bukan angka contoh yang ditampilkan seolah-olah data nyata.
+
+Fitur analisis dapat mencakup:
+
+- Periode bulanan.
+- Triwulanan.
+- Tahunan.
+- Ekspor.
+- Impor.
+- Nilai perdagangan.
+- Berat bersih.
+- Pertumbuhan MoM.
+- Pertumbuhan QoQ.
+- Pertumbuhan YoY.
+- Perbandingan provinsi dan kabupaten/kota.
+- Pelabuhan.
+- Negara mitra.
+- Komoditas atau HS.
+
+Ketentuan:
+
+- Rumus statistik harus jelas dan konsisten.
+- Perhatikan periode pembanding.
+- Tangani nilai nol dan data kosong dengan benar.
+- Jangan menghasilkan angka pertumbuhan yang menyesatkan.
+- Filter harus memengaruhi seluruh komponen yang relevan.
+- Angka pada kartu, grafik, dan tabel harus konsisten.
+
+## 13. Testing dan Quality Assurance
+
+Setiap perubahan wajib diuji sesuai dampaknya.
+
+Pengujian dapat meliputi:
+
+- Unit test.
+- Feature test.
+- Validasi upload.
+- Pengujian mapping.
+- Pengujian otorisasi.
+- Pengujian dashboard.
+- Pengujian filter.
+- Pengujian agregasi.
+- Pemeriksaan log error.
+- Pemeriksaan integritas database.
+
+Setelah perubahan:
+
+1. Jalankan pemeriksaan kode yang relevan.
+2. Uji fitur yang diubah.
+3. Uji fitur terkait yang berpotensi terdampak.
+4. Pastikan tidak ada error baru.
+5. Laporkan hasil pengujian secara jujur.
+
+Jangan mengklaim fitur berhasil hanya karena kode berhasil disimpan.
+
+## 14. Git dan Version Control
+
+- Periksa `git status` sebelum memulai.
+- Jangan menghapus perubahan pengguna.
+- Jangan melakukan reset atau checkout destruktif tanpa izin.
+- Jangan menghapus stash yang belum diverifikasi.
+- Jangan melakukan commit atau push tanpa instruksi.
+- Jangan memasukkan `.env`, credential, backup database, atau data sensitif ke repository.
+- Periksa perubahan sebelum commit.
+- Pisahkan perubahan yang tidak berkaitan jika memungkinkan.
+
+## 15. Aturan Dokumentasi dan Pelaporan
+
+Setiap pekerjaan harus dilaporkan dengan format:
+
+**A. Tujuan perubahan**
+Apa yang diperbaiki atau ditambahkan.
+
+**B. File yang berubah**
+Daftar file beserta alasan perubahan.
+
+**C. Dampak sistem**
+Fitur, database, dan pengguna yang terdampak.
+
+**D. Pengujian**
+Perintah dan hasil pengujian yang benar-benar dijalankan.
+
+**E. Status database**
+Jelaskan apakah database berubah atau tidak.
+
+**F. Risiko atau pekerjaan lanjutan**
+Hal yang masih perlu diperiksa.
+
+Bedakan dengan jelas pekerjaan yang sudah dilakukan, baru disimulasikan, dan masih berupa rekomendasi.
+
+## 16. Protokol Ketika Instruksi Tidak Jelas
+
+Jika permintaan berpotensi:
+
+- Menghapus data.
+- Mengubah transaksi historis.
+- Mengubah status rilis.
+- Mengubah mapping resmi.
+- Mengubah struktur database.
+- Mengubah hak akses.
+- Menjalankan sinkronisasi massal.
+
+Hentikan sebelum melakukan tindakan tersebut dan minta persetujuan eksplisit.
+
+Jangan mengambil keputusan bisnis atau metodologi statistik berdasarkan asumsi sendiri.
 
 ---
 
-## 2. Arsitektur Laravel dan Database
-- **Framework & Stack:** Laravel 11 (PHP 8.2+), Blade Views, TailwindCSS, Alpine.js, Chart.js 4, Leaflet.js, dan SheetJS.
-- **Model Data & Mart Agregasi (Two-Tier Data Mart):**
-  1. *Transactional Tier:*
-     - `distribusi_transactions`: Menyimpan data transaksi Distribusi (cakupan Pelabuhan Muat Riau / POD dan Pelabuhan Bongkar Riau / KDPROV).
-     - `neraca_transactions`: Menyimpan data transaksi Neraca (cakupan Asal Barang Riau / PROVORIG dan Kantor Pengawasan Bea Cukai Riau / KPPBC).
-     - *Catatan Penting:* Tabel lama `transactions` diarsipkan dan **DILARANG** digunakan untuk penulisan transaksi baru.
-  2. *Analytical Mart Tier:*
-     - `monthly_trade_summaries`: Agregasi granular bulanan per dimensi sumber, jenis, tahun, bulan, komoditas, negara, dan pelabuhan.
-     - `brs_indicator_summaries`: Ringkasan indikator makro siap saji untuk dashboard eksekutif dan publikasi BRS.
-- **Tipe Data & Presisi:**
-  - Nilai moneter (FOB / CIF dalam USD) dan berat bersih (Netto dalam Kg) wajib menggunakan `DECIMAL(20,6)` untuk menjamin integritas kalkulasi statistik dan mencegah *floating point drift*.
+## PRINSIP AKHIR
 
----
+SIDATEX adalah sistem pengelolaan data statistik yang digunakan untuk mendukung pekerjaan BPS Provinsi Riau.
 
-## 3. Larangan Mutlak Mutasi Database Operasional (`sidatex`)
-- **PROTEKSI MUTLAK DATABASE OPERASIONAL:**
-  - Database operasional `sidatex` **TIDAK BOLEH** diubah, dimutasi, dimigrasi, di-truncate, atau ditimpa data pengujian tanpa persetujuan eksplisit tertulis dari pengguna.
-  - Seluruh pengujian otomatis **WAJIB** berjalan pada lingkungan terisolasi SQLite in-memory (`:memory:`), tanpa menyentuh MySQL `sidatex` maupun MySQL testing fisik.
+Prioritas utama bukan sekadar membuat fitur terlihat berhasil, tetapi memastikan setiap proses benar, aman, dapat diverifikasi, dan dapat dipertanggungjawabkan.
 
----
-
-## 4. Kewajiban Verifikasi Koneksi Runtime PDO
-- Sebelum menjalankan perintah migrasi, seeder, upload simulasi, atau pengujian, sistem/agen wajib memvalidasi koneksi runtime agar tidak pernah mengarahkan operasi pengujian ke database operasional `sidatex`:
-  ```php
-  $activeDriver = DB::connection()->getDriverName();
-  $activeDb = DB::connection()->getDatabaseName();
-  if (app()->environment('testing') && ($activeDriver !== 'sqlite' || $activeDb !== ':memory:')) {
-      throw new RuntimeException("UNSAFE TEST DATABASE: Driver '$activeDriver' DB '$activeDb', expected SQLite ':memory:'!");
-  }
-  ```
-- Tidak boleh hanya mengandalkan pengecekan teks statis pada `.env` karena konfigurasi Laravel dapat ter-cache.
-
----
-
-## 5. Standar Lingkungan Pengujian (SQLite In-Memory)
-- Semua automated test dijalankan pada SQLite in-memory (`:memory:`) melalui `phpunit.xml` (`DB_CONNECTION=sqlite`, `DB_DATABASE=:memory:`).
-- Tidak ada dependensi terhadap database MySQL testing (`sidatex_testing`) maupun staging (`sidatex_staging`).
-- Fixture pengujian harus terisolasi dan deterministik, membersihkan datanya sendiri secara otomatis saat koneksi in-memory ditutup.
-
----
-
-## 6. Pemisahan Tegas Metodologi Distribusi dan Neraca
-- Metodologi **Distribusi** dan **Neraca** memiliki semesta data (*data universe*) dan definisi statistik yang berbeda:
-  - **Ekspor Distribusi:** Komoditas yang dimuat melalui pelabuhan muat di wilayah Riau (indikator POD = Riau).
-  - **Ekspor Neraca:** Komoditas yang diproduksi atau berasal dari Provinsi Riau (indikator PROVORIG = Riau), terlepas dari apakah barang diekspor melalui pelabuhan di dalam atau di luar Riau.
-  - **Impor Distribusi:** Komoditas yang dibongkar di pelabuhan Riau (indikator KDPROV = Riau).
-  - **Impor Neraca:** Komoditas yang melalui kantor pabean pengawasan Riau (indikator KPPBC Riau).
-- **ATURAN MUTLAK:** Angka Distribusi dan Neraca **DILARANG DIGABUNG ATAU DIJUMLAHKAN** menjadi satu total tanpa dasar metodologi resmi BPS. Seluruh visualisasi dashboard, matriks pivot, dan laporan wajib memisahkan kedua cakupan ini melalui filter / switcher eksplisit.
-
----
-
-## 7. Metodologi Statistik BPS & Validasi Perhitungan
-- **Trade Balance (Neraca Perdagangan):**
-  $$\text{Neraca Perdagangan} = \text{Total Ekspor (FOB)} - \text{Total Impor (CIF)}$$
-  Hanya boleh dihitung pada metodologi yang sama (Distribusi dengan Distribusi, atau Neraca dengan Neraca) dan periode waktu yang identik.
-- **Pertumbuhan Statistik:**
-  - **Month-to-Month (MoM):** Dibandingkan terhadap bulan tepat sebelumnya ($M$ vs $M-1$).
-  - **Quarter-to-Quarter (QoQ):** Dibandingkan terhadap triwulan tepat sebelumnya ($Q$ vs $Q-1$).
-  - **Year-on-Year (YoY):** Dibandingkan terhadap bulan/triwulan yang sama pada tahun sebelumnya ($M_{Y}$ vs $M_{Y-1}$).
-  - **Cumulative-to-Cumulative (C-to-C):** Perbandingan kumulatif tahun berjalan sampai bulan tertentu terhadap periode kumulatif yang sama pada tahun sebelumnya.
-  - Jika penyebut bernilai nol atau periode pembanding tidak tersedia, sistem wajib menandai status *unavailable* (N/A) dan tidak menggantinya secara diam-diam dengan 0.
-- **Klasifikasi HS & Migas/Non-Migas:**
-  - Kode HS wajib mengacu pada Master Komoditas BPS.
-  - Kode HS yang tidak ditemukan pada master (*HS unmapped*) **tidak boleh dihapus atau otomatis dimasukkan ke Non-Migas / LAINNYA**; pertahankan kode asli, beri flag status *unmapped*, dan catat dalam log validasi.
-
----
-
-## 8. Role-Based Access Control (RBAC)
-Sistem SIDATEX menerapkan pembatasan hak akses berbasis peran secara ketat di sisi server (*server-side enforcement*):
-- **Super Admin (Role 1):**
-  - Hak akses penuh: Upload DBF, pra-pemrosesan, validasi, simpan batch, hapus batch, audit trail, publikasi/rilis data, dan melihat data bertipe `RILIS` maupun `PRIVATE`.
-- **Pegawai BPS (Role 2):**
-  - Akses baca (*read-only*) untuk analisis data berstatus `RILIS`.
-  - Dilarang mengakses endpoint upload (`/upload-data`), penghapusan data, dan data berstatus `PRIVATE` (respons: HTTP 403 Forbidden).
-- **Viewer Eksekutif / Berkepentingan (Role 3):**
-  - Akses dashboard eksekutif untuk data berstatus `RILIS` dan data draft internal `PRIVATE` untuk peninjauan sebelum rilis resmi.
-
----
-
-## 9. Siklus Hidup dan Status Data (DRAFT, PRIVATE, RILIS)
-- **DRAFT:** Data hasil preview parsing yang belum divalidasi dan belum disimpan ke data mart.
-- **PRIVATE:** Data yang telah disimpan ke transaksi dan mart agregasi tetapi masih berstatus telaah internal tim statistik BPS. Hanya dapat diakses oleh Super Admin dan Viewer Eksekutif.
-- **RILIS:** Data resmi yang telah disetujui untuk publikasi umum dan dapat diakses oleh seluruh pengguna (termasuk Pegawai).
-- **Trash:** Data yang dihapus secara lunak (*soft deleted*) yang diisolasi ke modul tempat sampah (`/trash-data`) dan dikeluarkan secara otomatis dari kalkulasi Single Dashboard.
-
----
-
-## 10. Standar PSR-12, Maintainability, dan Pengujian
-- **Zero Boilerplate:** Hindari wrapper spekulatif, generic interfaces untuk kasus tunggal, dan komentar kode yang sekadar mengulang kode.
-- **PSR-12 Compliance:** Format kode PHP wajib mematuhi standar PSR-12.
-- **Query Optimization:** Cegah masalah *N+1 Query* pada relasi Eloquent; gunakan eager loading (`with()`) atau agregasi terencana pada data mart.
-- **Pengujian Terisolasi:** Setiap penambahan atau perbaikan fitur backend wajib dilengkapi pengujian otomatis PHPUnit yang menguji skenario sukses, kegagalan validasi, otorisasi RBAC, rollback transaksi, dan idempotensi batch.
-</sidatex-project-guidelines>
+**Jika harus memilih antara kecepatan pengerjaan dan keamanan serta akurasi data, selalu prioritaskan keamanan dan akurasi data.**

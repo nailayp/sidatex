@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Services\NeracaUploadService;
 use Exception;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\TestCase;
 
 /**
@@ -26,7 +28,7 @@ class NeracaUploadServiceTest extends TestCase
      */
     public function test_ekspor_parser_reads_rawdata_ekspor_worksheet_precisely(): void
     {
-        $filePath = base_path('referensi_bps/1. (Olah Data BRS) Ekspor LN Riau.xlsx');
+        $filePath = base_path('storage/app/public/uploads/excel/1793872339_1. (Olah Data BRS) Ekspor LN Riau.xlsx');
         $this->assertFileExists($filePath);
 
         $preview = $this->service->generatePreview($filePath, 'ekspor', 5);
@@ -45,11 +47,16 @@ class NeracaUploadServiceTest extends TestCase
 
     /**
      * Uji parser membaca file Impor BRS asli secara streaming.
+     * Memerlukan berkas eksternal BPS non-repo.
+     *
+     * @group external-bps-fixture
      */
     public function test_impor_parser_reads_rawdata_impor_worksheet_precisely(): void
     {
         $filePath = base_path('referensi_bps/2. (Olah Data BRS) Impor LN Riau.xlsx');
-        $this->assertFileExists($filePath);
+        if (!file_exists($filePath)) {
+            $this->markTestSkipped('Berkas referensi eksternal BPS (referensi_bps/2. (Olah Data BRS) Impor LN Riau.xlsx) tidak tersedia di repositori.');
+        }
 
         $preview = $this->service->generatePreview($filePath, 'impor', 5);
 
@@ -61,6 +68,42 @@ class NeracaUploadServiceTest extends TestCase
 
         $this->assertCount(8, $preview['periods']['years_available']); // 2019 s.d 2026
         $this->assertEquals(92, $preview['periods']['total_months']);
+    }
+
+    /**
+     * Uji mandiri parser Impor Neraca menggunakan DATA SINTETIS (bukan data resmi BPS).
+     * Memastikan alur streaming XMLReader, normalisasi periode, dan presisi agregasi tetap teruji tanpa file eksternal.
+     */
+    public function test_synthetic_impor_parser_reads_rawdata_impor_worksheet_precisely(): void
+    {
+        $tempFile = tempnam(sys_get_temp_dir(), 'sidatex_synth_impor_') . '.xlsx';
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('RawDataImpor');
+        $sheet->fromArray([
+            ['BULAN', 'TAHUN', 'PROPINSI', 'HS', 'NEGARA', 'BERAT', 'NILAI'],
+            ['01', '2025', '1471', '15111000', '103', '1250.500', '4500.25'],
+            ['02', '2025', '1472', '27101971', '201', '2749.500', '5499.75'],
+        ], null, 'A1');
+        (new Xlsx($spreadsheet))->save($tempFile);
+
+        try {
+            $preview = $this->service->generatePreview($tempFile, 'impor', 5);
+
+            $this->assertTrue($preview['success']);
+            $this->assertEquals('impor', $preview['source_type']);
+            $this->assertEquals('RawDataImpor', $preview['worksheet']);
+            $this->assertEquals(2, $preview['valid_rows_count']);
+            $this->assertEquals(0, $preview['invalid_rows_count']);
+            $this->assertEquals('10000.00', $preview['totals']['total_nilai']);
+            $this->assertEquals('4000.000', $preview['totals']['total_berat_kg']);
+            $this->assertEquals([2025], $preview['periods']['years_available']);
+            $this->assertEquals(2, $preview['periods']['total_months']);
+        } finally {
+            if (file_exists($tempFile)) {
+                @unlink($tempFile);
+            }
+        }
     }
 
     /**
@@ -130,16 +173,49 @@ class NeracaUploadServiceTest extends TestCase
     }
 
     /**
-     * Uji penolakan berkas jika worksheet yang diwajibkan tidak ada.
+     * Uji penolakan berkas jika worksheet yang diwajibkan tidak ada (berkas eksternal BPS).
+     * Memerlukan berkas eksternal BPS non-repo.
+     *
+     * @group external-bps-fixture
      */
     public function test_parser_rejects_missing_worksheet(): void
     {
+        $imporFile = base_path('referensi_bps/2. (Olah Data BRS) Impor LN Riau.xlsx');
+        if (!file_exists($imporFile)) {
+            $this->markTestSkipped('Berkas referensi eksternal BPS (referensi_bps/2. (Olah Data BRS) Impor LN Riau.xlsx) tidak tersedia di repositori.');
+        }
+
         $this->expectException(Exception::class);
         $this->expectExceptionMessage("Worksheet 'RawDataEkspor' tidak ditemukan");
 
         // Berkas Impor tidak memiliki sheet RawDataEkspor
-        $imporFile = base_path('referensi_bps/2. (Olah Data BRS) Impor LN Riau.xlsx');
         $this->service->generatePreview($imporFile, 'ekspor');
+    }
+
+    /**
+     * Uji mandiri penolakan worksheet hilang menggunakan DATA SINTETIS (bukan data resmi BPS).
+     */
+    public function test_synthetic_parser_rejects_missing_worksheet(): void
+    {
+        $tempFile = tempnam(sys_get_temp_dir(), 'sidatex_synth_missing_ws_') . '.xlsx';
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('RawDataImpor');
+        $sheet->fromArray([
+            ['BULAN', 'TAHUN', 'PROPINSI', 'HS', 'NEGARA', 'BERAT', 'NILAI'],
+            ['01', '2025', '1471', '15111000', '103', '100', '200'],
+        ], null, 'A1');
+        (new Xlsx($spreadsheet))->save($tempFile);
+
+        try {
+            $this->expectException(Exception::class);
+            $this->expectExceptionMessage("Worksheet 'RawDataEkspor' tidak ditemukan");
+            $this->service->generatePreview($tempFile, 'ekspor');
+        } finally {
+            if (file_exists($tempFile)) {
+                @unlink($tempFile);
+            }
+        }
     }
 
     /**
@@ -147,7 +223,7 @@ class NeracaUploadServiceTest extends TestCase
      */
     public function test_ekspor_dimension_resolution_accuracy(): void
     {
-        $eksporFile = base_path('referensi_bps/1. (Olah Data BRS) Ekspor LN Riau.xlsx');
+        $eksporFile = base_path('storage/app/public/uploads/excel/1793872339_1. (Olah Data BRS) Ekspor LN Riau.xlsx');
         $preview = $this->service->generatePreview($eksporFile, 'ekspor');
 
         // Total baris transaksi ekspor

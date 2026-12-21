@@ -3,10 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\Comment;
+use App\Http\Requests\StoreCommentRequest;
+use App\Models\User;
 use App\Services\ActivityLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 
 class CommentController extends Controller
 {
@@ -17,9 +20,8 @@ class CommentController extends Controller
      */
     private function authorizeBatchAccess(int $batchId, object $user, bool $requireWrite = false): array
     {
-        $roleId = (int) $user->role_id;
-        $isSuperAdmin = ($roleId === 1);
-        $isViewerEksekutif = ($roleId === 3);
+        $isSuperAdmin = $user instanceof User ? $user->isSuperAdmin() : ((int) ($user->role_id ?? 0) === 1);
+        $isViewerEksekutif = $user instanceof User ? $user->isViewerEksekutif() : ((int) ($user->role_id ?? 0) === 3);
 
         // Pegawai BPS (Role 2) maupun role lain di luar Super Admin & Viewer Eksekutif
         // tidak diperbolehkan melihat, menambahkan, maupun menghapus catatan/komentar.
@@ -107,40 +109,24 @@ class CommentController extends Controller
      * Menambahkan komentar / catatan verifikasi baru pada batch data.
      * Hanya dapat dilakukan oleh Super Admin (Role 1) dan Viewer Eksekutif (Role 3).
      */
-    public function store(Request $request)
+    public function store(StoreCommentRequest $request)
     {
         $currentUser = Auth::user();
         if (!$currentUser) {
             return response()->json(['success' => false, 'message' => 'Silakan login terlebih dahulu.'], 401);
         }
 
-        // Periksa kewenangan role terlebih dahulu sebelum validasi exists:data_batches (mencegah enumerasi ID)
-        if (!in_array((int) $currentUser->role_id, [1, 3], true)) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Akses ditolak. Hanya Super Admin dan Viewer Eksekutif yang dapat menambahkan komentar.',
-            ], 403);
-        }
+        $validated = $request->validated();
 
-        $request->validate([
-            'batch_id' => 'required|integer|exists:data_batches,batch_id',
-            'komentar' => 'required|string|max:2000',
-        ], [
-            'batch_id.required' => 'Batch ID wajib disertakan.',
-            'batch_id.exists' => 'Batch data tidak ditemukan di sistem.',
-            'komentar.required' => 'Isi komentar tidak boleh kosong.',
-            'komentar.max' => 'Komentar maksimal 2.000 karakter.',
-        ]);
-
-        [, $errorResponse] = $this->authorizeBatchAccess((int) $request->batch_id, $currentUser, true);
+        [, $errorResponse] = $this->authorizeBatchAccess((int) $validated['batch_id'], $currentUser, true);
         if ($errorResponse) {
             return $errorResponse;
         }
 
         $commentId = DB::table('comments')->insertGetId([
-            'batch_id' => (int) $request->batch_id,
+            'batch_id' => (int) $validated['batch_id'],
             'user_id' => $currentUser->id,
-            'komentar' => trim($request->komentar),
+            'komentar' => trim((string) $validated['komentar']),
             'created_at' => now(),
             'updated_at' => now(),
         ]);
@@ -148,7 +134,8 @@ class CommentController extends Controller
         ActivityLogger::log(
             'Tambah Komentar',
             'Komentar',
-            "Pengguna {$currentUser->name} menambahkan catatan pada batch #{$request->batch_id}"
+            "Pengguna {$currentUser->name} menambahkan catatan pada batch #{$validated['batch_id']}",
+            $currentUser->id
         );
 
         $createdComment = DB::table('comments')
@@ -184,10 +171,8 @@ class CommentController extends Controller
             return response()->json(['success' => false, 'message' => 'Silakan login terlebih dahulu.'], 401);
         }
 
-        $isSuperAdmin = ((int) $currentUser->role_id === 1);
-        $isViewerEksekutif = ((int) $currentUser->role_id === 3);
-
-        if (!$isSuperAdmin && !$isViewerEksekutif) {
+        $isSuperAdmin = $currentUser instanceof User && $currentUser->isSuperAdmin();
+        if (!$currentUser instanceof User || !Gate::forUser($currentUser)->allows('manage-comments')) {
             return response()->json([
                 'success' => false,
                 'message' => 'Akses ditolak. Anda tidak berwenang menghapus komentar.',
@@ -218,7 +203,12 @@ class CommentController extends Controller
 
         DB::table('comments')->where('comment_id', (int) $commentId)->delete();
 
-        ActivityLogger::log('Hapus Komentar', 'Komentar', "Menghapus komentar #{$commentId}");
+        ActivityLogger::log(
+            'Hapus Komentar',
+            'Komentar',
+            "Menghapus komentar #{$commentId}",
+            $currentUser->id
+        );
 
         return response()->json([
             'success' => true,

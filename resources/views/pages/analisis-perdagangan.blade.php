@@ -165,20 +165,17 @@
     <!-- Controls -->
     <div class="filter-bar">
         <div style="display: flex; align-items: center; gap: 0.5rem;">
-            <label style="font-size: 0.85rem; font-weight: 600; color: #475569;">Tahun:</label>
+            <label for="analisisTahun" style="font-size: 0.85rem; font-weight: 600; color: #475569;">Tahun:</label>
             <select id="analisisTahun" class="filter-select">
-                @if(empty($availableYears))
-                    <option value="{{ date('Y') }}">{{ date('Y') }}</option>
-                @else
-                    @foreach($availableYears as $y)
-                        <option value="{{ $y }}" {{ ($selectedYear == $y) ? 'selected' : '' }}>{{ $y }}</option>
-                    @endforeach
-                @endif
+                <option value="ALL" {{ (string) $selectedYear === 'ALL' ? 'selected' : '' }}>Semua Tahun</option>
+                @foreach($availableYears as $y)
+                    <option value="{{ $y }}" {{ (string) $selectedYear === (string) $y ? 'selected' : '' }}>{{ $y }}</option>
+                @endforeach
             </select>
         </div>
 
         <div style="display: flex; align-items: center; gap: 0.5rem;">
-            <label style="font-size: 0.85rem; font-weight: 600; color: #475569;">Jenis:</label>
+            <label for="analisisJenis" style="font-size: 0.85rem; font-weight: 600; color: #475569;">Jenis:</label>
             <select id="analisisJenis" class="filter-select">
                 <option value="Ekspor" {{ ($selectedJenis == 'Ekspor') ? 'selected' : '' }}>Ekspor</option>
                 <option value="Impor" {{ ($selectedJenis == 'Impor') ? 'selected' : '' }}>Impor</option>
@@ -228,16 +225,50 @@
 @endsection
 
 @push('scripts')
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4" crossorigin="anonymous" referrerpolicy="no-referrer" nonce="{{ $cspNonce ?? '' }}"></script>
+<script nonce="{{ $cspNonce ?? '' }}">
 document.addEventListener('DOMContentLoaded', function () {
+    function escapeHtml(text) {
+        const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
+        return String(text ?? '').replace(/[&<>"']/g, m => map[m]);
+    }
     if (typeof Chart !== 'undefined' && Chart.defaults?.font) {
         Chart.defaults.font.family = "'Open Sans', sans-serif";
     }
     const selTahun = document.getElementById('analisisTahun');
     const selJenis = document.getElementById('analisisJenis');
     const btnRefresh = document.getElementById('btnRefreshAnalisis');
+    const yearsByJenis = @json($yearsByJenis ?? ['Ekspor' => $availableYears, 'Impor' => $availableYears]);
     const analisisCharts = {};
+
+    function syncAnalisisYearOptions() {
+        if (!selTahun || !selJenis) return;
+        const jenis = selJenis.value || 'Ekspor';
+        const list = Array.isArray(yearsByJenis[jenis]) ? yearsByJenis[jenis] : [];
+        const prev = selTahun.value;
+
+        selTahun.innerHTML = '';
+        const allOpt = document.createElement('option');
+        allOpt.value = 'ALL';
+        allOpt.textContent = 'Semua Tahun';
+        selTahun.appendChild(allOpt);
+
+        const yearStrings = list.map(y => String(y));
+        list.forEach(y => {
+            const opt = document.createElement('option');
+            opt.value = String(y);
+            opt.textContent = String(y);
+            selTahun.appendChild(opt);
+        });
+
+        if (prev === 'ALL' || yearStrings.includes(String(prev))) {
+            selTahun.value = String(prev);
+        } else if (yearStrings.length > 0) {
+            selTahun.value = yearStrings[0];
+        } else {
+            selTahun.value = 'ALL';
+        }
+    }
 
     function renderMiniChart(canvasId, items, labelFn, valueFn, colorHex) {
         const ctx = document.getElementById(canvasId);
@@ -309,13 +340,13 @@ document.addEventListener('DOMContentLoaded', function () {
                 const listKom = document.getElementById('listKomoditas');
                 listKom.innerHTML = '';
                 if (res.top_komoditas.length === 0) {
-                    listKom.innerHTML = '<div style="color: #64748b; font-size: 0.85rem;">Tidak ada transaksi berstatus RILIS untuk periode ini.</div>';
+                    listKom.innerHTML = '<div style="color: #64748b; font-size: 0.85rem;">Tidak ada transaksi tersedia untuk periode ini.</div>';
                 } else {
                     res.top_komoditas.forEach(item => {
                         listKom.innerHTML += `
                             <div class="item-row">
                                 <div class="item-header">
-                                    <span class="item-title">HS ${item.hs2} - ${item.komoditas}</span>
+                                    <span class="item-title">HS ${escapeHtml(item.hs2)} - ${escapeHtml(item.komoditas)}</span>
                                     <span class="item-val">US$ ${item.total_fob_juta.toLocaleString('id-ID')} Jt (${item.share_persen}%)</span>
                                 </div>
                                 <div class="progress-bar-bg">
@@ -330,13 +361,13 @@ document.addEventListener('DOMContentLoaded', function () {
                 const listNeg = document.getElementById('listNegara');
                 listNeg.innerHTML = '';
                 if (res.top_negara.length === 0) {
-                    listNeg.innerHTML = '<div style="color: #64748b; font-size: 0.85rem;">Tidak ada transaksi berstatus RILIS untuk periode ini.</div>';
+                    listNeg.innerHTML = '<div style="color: #64748b; font-size: 0.85rem;">Tidak ada transaksi tersedia untuk periode ini.</div>';
                 } else {
                     res.top_negara.forEach(item => {
                         listNeg.innerHTML += `
                             <div class="item-row">
                                 <div class="item-header">
-                                    <span class="item-title">${item.kode_negara} - ${item.negara}</span>
+                                    <span class="item-title">${escapeHtml(item.kode_negara)} - ${escapeHtml(item.negara)}</span>
                                     <span class="item-val">US$ ${item.total_fob_juta.toLocaleString('id-ID')} Jt (${item.share_persen}%)</span>
                                 </div>
                                 <div class="progress-bar-bg">
@@ -351,13 +382,13 @@ document.addEventListener('DOMContentLoaded', function () {
                 const listPel = document.getElementById('listPelabuhan');
                 listPel.innerHTML = '';
                 if (res.top_pelabuhan.length === 0) {
-                    listPel.innerHTML = '<div style="color: #64748b; font-size: 0.85rem;">Tidak ada transaksi berstatus RILIS untuk periode ini.</div>';
+                    listPel.innerHTML = '<div style="color: #64748b; font-size: 0.85rem;">Tidak ada transaksi tersedia untuk periode ini.</div>';
                 } else {
                     res.top_pelabuhan.forEach(item => {
                         listPel.innerHTML += `
                             <div class="item-row">
                                 <div class="item-header">
-                                    <span class="item-title">${item.pelabuhan}</span>
+                                    <span class="item-title">${escapeHtml(item.pelabuhan)}</span>
                                     <span class="item-val">US$ ${item.total_fob_juta.toLocaleString('id-ID')} Jt (${item.share_persen}%)</span>
                                 </div>
                                 <div class="progress-bar-bg">
@@ -377,6 +408,11 @@ document.addEventListener('DOMContentLoaded', function () {
             });
     }
 
+    selJenis.addEventListener('change', function () {
+        syncAnalisisYearOptions();
+        loadAnalisis();
+    });
+    selTahun.addEventListener('change', loadAnalisis);
     btnRefresh.addEventListener('click', loadAnalisis);
     loadAnalisis();
 });

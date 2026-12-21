@@ -56,7 +56,7 @@ class Phase2gPrivateUploadStorageTest extends TestCase
             'A1'
         );
         $sheet->fromArray(
-            [$tahun, $bulan, $hsCode, $negaraCode, '14', '250.50', '15000.75'],
+            [$tahun, $bulan, $hsCode, $negaraCode, '1471', '250.50', '15000.75'],
             null,
             'A2'
         );
@@ -136,7 +136,7 @@ class Phase2gPrivateUploadStorageTest extends TestCase
             'status_final' => 'PRIVATE',
         ]);
 
-        $response->assertStatus(500);
+        $response->assertStatus(422);
         $this->assertSame($batchesBefore, DB::table('data_batches')->count());
         $this->assertCount(0, Storage::disk('local')->allFiles('uploads/excel'));
         $this->assertCount(0, Storage::disk('public')->allFiles());
@@ -214,7 +214,10 @@ class Phase2gPrivateUploadStorageTest extends TestCase
         $this->createdBatchIds[] = $activeBatchId;
 
         $this->actingAs($admin)
-            ->postJson(route('manajemen-data.force-delete', ['batchId' => $activeBatchId]))
+            ->postJson(route('manajemen-data.force-delete', ['batchId' => $activeBatchId]), [
+                'alasan_hapus' => 'Verifikasi penolakan force delete pada batch aktif.',
+                'konfirmasi_hapus' => 'HAPUS PERMANEN',
+            ])
             ->assertStatus(422);
         $this->assertTrue(DB::table('data_batches')->where('batch_id', $activeBatchId)->exists());
 
@@ -242,7 +245,10 @@ class Phase2gPrivateUploadStorageTest extends TestCase
         ]);
 
         $this->actingAs($admin)
-            ->postJson(route('manajemen-data.force-delete', ['batchId' => $tamperedBatchId]))
+            ->postJson(route('manajemen-data.force-delete', ['batchId' => $tamperedBatchId]), [
+                'alasan_hapus' => 'Verifikasi keamanan path traversal saat hapus permanen.',
+                'konfirmasi_hapus' => 'HAPUS PERMANEN',
+            ])
             ->assertStatus(200);
 
         // Sentinel outside uploads/ MUST STILL EXIST!
@@ -269,7 +275,10 @@ class Phase2gPrivateUploadStorageTest extends TestCase
         ]);
 
         $this->actingAs($admin)
-            ->postJson(route('manajemen-data.force-delete', ['batchId' => $validBatchId]))
+            ->postJson(route('manajemen-data.force-delete', ['batchId' => $validBatchId]), [
+                'alasan_hapus' => 'Penghapusan arsip uji yang sudah berada di Trash.',
+                'konfirmasi_hapus' => 'HAPUS PERMANEN',
+            ])
             ->assertStatus(200);
 
         $this->assertFalse(Storage::disk('local')->exists('uploads/excel/p2g_valid_archive.xlsx'));

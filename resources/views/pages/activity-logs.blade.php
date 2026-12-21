@@ -61,13 +61,13 @@
 
     .log-filter-grid {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 1rem 1.25rem;
     }
 
-    @media (max-width: 1024px) {
+    @media (max-width: 1180px) {
         .log-filter-grid {
-            grid-template-columns: repeat(2, 1fr);
+            grid-template-columns: repeat(2, minmax(0, 1fr));
         }
     }
 
@@ -91,7 +91,8 @@
         color: #334155;
         text-transform: uppercase;
         letter-spacing: 0.03em;
-        white-space: nowrap;
+        line-height: 1.25;
+        overflow-wrap: anywhere;
     }
 
     .form-group-filter input,
@@ -224,11 +225,14 @@
 
     .badge-activity {
         display: inline-block;
-        padding: 0.25rem 0.65rem;
-        border-radius: 9999px;
+        padding: 0.28rem 0.7rem;
+        border-radius: 6px;
         font-size: 0.75rem;
         font-weight: 600;
-        letter-spacing: 0.02em;
+        letter-spacing: 0.015em;
+        line-height: 1.3;
+        white-space: nowrap;
+        vertical-align: middle;
     }
 
     .badge-activity-upload { background: #e0f2fe; color: #0369a1; }
@@ -317,7 +321,17 @@
                     </select>
                 </div>
 
-                <!-- Baris 2: 3 Kolom Seimbang -->
+                <!-- Baris 2: Tahun, Rentang Tanggal & Jumlah Baris -->
+                <div class="form-group-filter">
+                    <label for="tahun">Tahun</label>
+                    <select id="tahun" name="tahun">
+                        <option value="ALL">-- Semua Tahun --</option>
+                        @foreach(($availableYears ?? []) as $yearOpt)
+                            <option value="{{ $yearOpt }}" {{ (string) request('tahun') === (string) $yearOpt ? 'selected' : '' }}>{{ $yearOpt }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
                 <div class="form-group-filter">
                     <label for="tanggal_mulai">Dari Tanggal</label>
                     <input type="date" id="tanggal_mulai" name="tanggal_mulai" value="{{ request('tanggal_mulai') }}">
@@ -454,7 +468,7 @@
                                 </td>
                                 <td>
                                     <code style="background: #e2e8f0; padding: 0.2rem 0.4rem; border-radius: 4px; font-size: 0.8rem; color: #334155;">
-                                        {{ $log->ip_address ?? '127.0.0.1' }}
+                                        {{ $log->ip_address ?? '-' }}
                                     </code>
                                 </td>
                             </tr>

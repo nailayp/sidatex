@@ -650,7 +650,7 @@ class MasterLookupIntegrationTest extends TestCase
         $sheet->setCellValueExplicit('B2', '2026', DataType::TYPE_STRING);
         $sheet->setCellValueExplicit('C2', '03011195', DataType::TYPE_STRING);
         $sheet->setCellValueExplicit('D2', 'MY', DataType::TYPE_STRING);
-        $sheet->setCellValueExplicit('E2', '14', DataType::TYPE_STRING);
+        $sheet->setCellValueExplicit('E2', '1471', DataType::TYPE_STRING);
         $sheet->setCellValueExplicit('F2', '14243.a', DataType::TYPE_STRING);
         $sheet->setCellValueExplicit('G2', '1000.50', DataType::TYPE_STRING);
         $sheet->setCellValueExplicit('H2', '250.25', DataType::TYPE_STRING);
@@ -712,7 +712,7 @@ class MasterLookupIntegrationTest extends TestCase
         $sheetBad->setCellValueExplicit('B2', '2026', DataType::TYPE_STRING);
         $sheetBad->setCellValueExplicit('C2', '010000', DataType::TYPE_STRING);
         $sheetBad->setCellValueExplicit('D2', '124', DataType::TYPE_STRING);
-        $sheetBad->setCellValueExplicit('E2', '14', DataType::TYPE_STRING);
+        $sheetBad->setCellValueExplicit('E2', '1471', DataType::TYPE_STRING);
         $sheetBad->setCellValueExplicit('F2', '100', DataType::TYPE_STRING);
         $sheetBad->setCellValueExplicit('G2', '10', DataType::TYPE_STRING);
         (new Xlsx($ssBad))->save($badXlsx);
@@ -895,7 +895,7 @@ class MasterLookupIntegrationTest extends TestCase
             $sheet56->setCellValueExplicit("B{$r}", '2026', DataType::TYPE_STRING);
             $sheet56->setCellValueExplicit("C{$r}", $hsVal, DataType::TYPE_STRING);
             $sheet56->setCellValueExplicit("D{$r}", '124', DataType::TYPE_STRING);
-            $sheet56->setCellValueExplicit("E{$r}", '14', DataType::TYPE_STRING);
+            $sheet56->setCellValueExplicit("E{$r}", '1471', DataType::TYPE_STRING);
             $sheet56->setCellValueExplicit("F{$r}", '14243.a', DataType::TYPE_STRING);
             $sheet56->setCellValueExplicit("G{$r}", '10.00', DataType::TYPE_STRING);
             $sheet56->setCellValueExplicit("H{$r}", '5.00', DataType::TYPE_STRING);
@@ -933,7 +933,7 @@ class MasterLookupIntegrationTest extends TestCase
         $sheetAmbig->setCellValueExplicit('B2', '2026', DataType::TYPE_STRING);
         $sheetAmbig->setCellValueExplicit('C2', '03011195', DataType::TYPE_STRING);
         $sheetAmbig->setCellValueExplicit('D2', '124', DataType::TYPE_STRING);
-        $sheetAmbig->setCellValueExplicit('E2', '14', DataType::TYPE_STRING);
+        $sheetAmbig->setCellValueExplicit('E2', '1471', DataType::TYPE_STRING);
         $sheetAmbig->setCellValueExplicit('F2', '14991', DataType::TYPE_STRING);
         $sheetAmbig->setCellValueExplicit('G2', '100.00', DataType::TYPE_STRING);
         $sheetAmbig->setCellValueExplicit('H2', '20.00', DataType::TYPE_STRING);

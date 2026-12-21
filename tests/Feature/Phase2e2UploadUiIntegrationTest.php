@@ -66,7 +66,7 @@ class Phase2e2UploadUiIntegrationTest extends TestCase
     public function test_preview_ekspor_distribusi_dbf_returns_brs_enrichment(): void
     {
         $superAdmin = $this->getTestUser(1);
-        $pathExp = base_path('referensi_bps/ekspor_distribusi/14_Atap_ekspor_2609_POD_based.DBF');
+        $pathExp = base_path('referensi_bps/ekspor_distribusi/2026/14_Atap_ekspor_2609_POD_based.DBF');
         $this->assertFileExists($pathExp);
 
         $file = new UploadedFile($pathExp, '14_Atap_ekspor_2609_POD_based.DBF', 'application/octet-stream', null, true);
@@ -117,7 +117,7 @@ class Phase2e2UploadUiIntegrationTest extends TestCase
     public function test_preview_impor_distribusi_dbf_returns_bec_breakdown(): void
     {
         $superAdmin = $this->getTestUser(1);
-        $pathImp = base_path('referensi_bps/impor_distribusi/14_impor_atap_kdprov_0926.DBF');
+        $pathImp = base_path('referensi_bps/impor_distribusi/2026/14_impor_atap_kdprov_0926.DBF');
         $this->assertFileExists($pathImp);
 
         $file = new UploadedFile($pathImp, '14_impor_atap_kdprov_0926.DBF', 'application/octet-stream', null, true);
@@ -147,7 +147,7 @@ class Phase2e2UploadUiIntegrationTest extends TestCase
     public function test_preview_ekspor_neraca_dbf_returns_neraca_metadata(): void
     {
         $superAdmin = $this->getTestUser(1);
-        $pathExpNeraca = base_path('referensi_bps/ekspor_neraca/14_Atap_ekspor_2609_PROVORIG_based.DBF');
+        $pathExpNeraca = base_path('referensi_bps/ekspor_neraca/2026/14_Atap_ekspor_2609_PROVORIG_based.DBF');
         $this->assertFileExists($pathExpNeraca);
 
         $file = new UploadedFile($pathExpNeraca, '14_Atap_ekspor_2609_PROVORIG_based.DBF', 'application/octet-stream', null, true);
@@ -172,7 +172,7 @@ class Phase2e2UploadUiIntegrationTest extends TestCase
     public function test_preview_impor_neraca_dbf_returns_neraca_metadata(): void
     {
         $superAdmin = $this->getTestUser(1);
-        $pathImpNeraca = base_path('referensi_bps/impor_neraca/14_impor_atap_kppbc_0926.DBF');
+        $pathImpNeraca = base_path('referensi_bps/impor_neraca/2026/14_impor_atap_kppbc_0926.DBF');
         $this->assertFileExists($pathImpNeraca);
 
         $file = new UploadedFile($pathImpNeraca, '14_impor_atap_kppbc_0926.DBF', 'application/octet-stream', null, true);
@@ -195,7 +195,7 @@ class Phase2e2UploadUiIntegrationTest extends TestCase
     public function test_duplicate_period_batch_is_rejected_on_process(): void
     {
         $superAdmin = $this->getTestUser(1);
-        $pathExp = base_path('referensi_bps/ekspor_distribusi/14_Atap_ekspor_2609_POD_based.DBF');
+        $pathExp = base_path('referensi_bps/ekspor_distribusi/2026/14_Atap_ekspor_2609_POD_based.DBF');
         $file = new UploadedFile($pathExp, '14_Atap_ekspor_2609_POD_based.DBF', 'application/octet-stream', null, true);
 
         // Ekspor Distribusi September 2026 sudah ada di database testing, percobaan simpan harus ditolak
@@ -206,7 +206,7 @@ class Phase2e2UploadUiIntegrationTest extends TestCase
             'status_final' => 'PRIVATE',
         ]);
 
-        $response->assertStatus(422);
+        $response->assertStatus(409);
         $response->assertJsonPath('success', false);
         $this->assertStringContainsString('sudah pernah tersimpan', $response->json('message'));
     }
@@ -224,7 +224,7 @@ class Phase2e2UploadUiIntegrationTest extends TestCase
 
         try {
             // Gunakan file Juli 2026 jika belum ada di database, atau buat batch dummy
-            $pathExp = base_path('referensi_bps/ekspor_distribusi/14_Atap_ekspor_2609_POD_based.DBF');
+            $pathExp = base_path('referensi_bps/ekspor_distribusi/2026/14_Atap_ekspor_2609_POD_based.DBF');
             $file = new UploadedFile($pathExp, '14_Atap_ekspor_2609_POD_based.DBF', 'application/octet-stream', null, true);
 
             // Karena September sudah ada, mari verifikasi logika otorisasi pada controller secara langsung

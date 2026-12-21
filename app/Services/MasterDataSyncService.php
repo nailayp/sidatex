@@ -307,18 +307,30 @@ class MasterDataSyncService
 
         $rows = $this->readJsonArray($snapshotPath);
         $kabkotaByCode = DB::table('master_kabkota')->pluck('kabkota_id', 'kode_kabkota')->toArray();
-        if (empty($kabkotaByCode)) {
-            throw new RuntimeException('Tabel master_kabkota kosong; sinkronkan master_kabkota sebelum master_pelabuhan.');
-        }
         if (!isset($kabkotaByCode['1472']) && isset($kabkotaByCode['1473'])) {
             $kabkotaByCode['1472'] = $kabkotaByCode['1473'];
         }
+        $kabkotaProvMap = DB::table('master_kabkota')
+            ->join('master_provinsi', 'master_kabkota.provinsi_id', '=', 'master_provinsi.provinsi_id')
+            ->pluck('master_provinsi.kode_provinsi', 'master_kabkota.kabkota_id')
+            ->toArray();
 
-        $hasUnLocode = Schema::hasColumn('master_pelabuhan', 'un_locode');
-        $hasKodeKab = Schema::hasColumn('master_pelabuhan', 'kode_kab');
+        $pelColMeta = collect(Schema::getColumns('master_pelabuhan'))->keyBy('name');
+        $hasUnLocode = $pelColMeta->has('un_locode');
+        $hasKodeKab = $pelColMeta->has('kode_kab');
+        $hasKodeProvinsi = $pelColMeta->has('kode_provinsi');
+        $hasKodeBps5 = $pelColMeta->has('kode_bps_5');
+        $hasKodeBps3 = $pelColMeta->has('kode_bps_3');
+        $hasModa = $pelColMeta->has('moda');
+        $isKabkotaNullable = (bool) ($pelColMeta->get('kabkota_id')['nullable'] ?? false);
 
         // Validasi seluruh baris sebelum melakukan mutasi database
         $validated = [];
+        $seenLocodes = [];
+        $bps5SnapshotCounts = [];
+        $provKodeSnapshotCounts = [];
+        $provBps3SnapshotCounts = [];
+
         foreach ($rows as $idx => $row) {
             $lineNo = $idx + 1;
             if (!is_array($row)) {
@@ -331,39 +343,231 @@ class MasterDataSyncService
                 throw new RuntimeException("Data master_pelabuhan baris #{$lineNo} tidak valid: kode_pelabuhan atau nama_pelabuhan kosong.");
             }
 
-            $kodeKab = trim((string) ($row['kode_kabkota'] ?? ($row['kode_kab'] ?? '')));
-            if ($kodeKab === '') {
-                throw new RuntimeException("Data master_pelabuhan baris #{$lineNo} (pelabuhan '{$kode}'): kode_kabkota/kode_kab wajib diisi dan tidak boleh kosong.");
+            $locode = null;
+            if ($hasUnLocode && array_key_exists('un_locode', $row)) {
+                $locodeRaw = strtoupper(trim((string) ($row['un_locode'] ?? '')));
+                $locode = $locodeRaw !== '' ? $locodeRaw : null;
             }
-            if (!isset($kabkotaByCode[$kodeKab])) {
-                throw new RuntimeException("Data master_pelabuhan baris #{$lineNo} (pelabuhan '{$kode}'): kode_kabkota '{$kodeKab}' tidak dikenal di master_kabkota.");
+            if ($locode !== null) {
+                if (isset($seenLocodes[$locode])) {
+                    throw new RuntimeException(
+                        "Data master_pelabuhan baris #{$lineNo} (pelabuhan '{$kode}'): duplikasi un_locode '{$locode}' dengan baris #{$seenLocodes[$locode]}."
+                    );
+                }
+                $seenLocodes[$locode] = $lineNo;
+            }
+
+            $kodeProv = null;
+            if (array_key_exists('kode_provinsi', $row) && $row['kode_provinsi'] !== null && trim((string) $row['kode_provinsi']) !== '') {
+                $rawProv = trim((string) $row['kode_provinsi']);
+                $kodeProv = ctype_digit($rawProv) && strlen($rawProv) === 1 ? str_pad($rawProv, 2, '0', STR_PAD_LEFT) : $rawProv;
+                if (!preg_match('/^\d{2}$/', $kodeProv)) {
+                    throw new RuntimeException("Data master_pelabuhan baris #{$lineNo} (pelabuhan '{$kode}'): kode_provinsi '{$rawProv}' harus 2 digit angka.");
+                }
+            }
+
+            $kodeKabkotaInput = null;
+            $kabkotaId = $this->resolvePortKabkotaId(
+                $row,
+                $lineNo,
+                $kode,
+                $kodeProv,
+                $kabkotaByCode,
+                $kodeKabkotaInput
+            );
+
+            if ($kabkotaId === null && !$isKabkotaNullable) {
+                throw new RuntimeException(
+                    "Data master_pelabuhan baris #{$lineNo} (pelabuhan '{$kode}'): skema master_pelabuhan belum mendukung kabkota_id NULL."
+                );
+            }
+
+            $effectiveProv = $kodeProv ?? ($kabkotaId !== null ? ($kabkotaProvMap[$kabkotaId] ?? null) : null);
+
+            $bps5 = null;
+            if (array_key_exists('kode_bps_5', $row) && $row['kode_bps_5'] !== null) {
+                $bps5Trim = trim((string) $row['kode_bps_5']);
+                $bps5 = $bps5Trim !== '' ? $bps5Trim : null;
+            }
+
+            $bps3 = null;
+            if (array_key_exists('kode_bps_3', $row) && $row['kode_bps_3'] !== null) {
+                $bps3Trim = trim((string) $row['kode_bps_3']);
+                $bps3 = $bps3Trim !== '' ? $bps3Trim : null;
             }
 
             $payload = [
-                'kabkota_id' => (int) $kabkotaByCode[$kodeKab],
+                'kabkota_id' => $kabkotaId,
+                'kode_pelabuhan' => $kode,
                 'nama_pelabuhan' => $nama,
             ];
-            if ($hasUnLocode) {
-                $locode = strtoupper(trim((string) ($row['un_locode'] ?? '')));
-                $payload['un_locode'] = $locode !== '' ? $locode : null;
+
+            if ($hasUnLocode && array_key_exists('un_locode', $row)) {
+                $payload['un_locode'] = $locode;
             }
+
             if ($hasKodeKab) {
-                $payload['kode_kab'] = $kodeKab;
+                if (array_key_exists('kode_kab', $row)) {
+                    $kodeKabRaw = trim((string) ($row['kode_kab'] ?? ''));
+                    $payload['kode_kab'] = $kodeKabRaw !== '' ? $kodeKabRaw : null;
+                } elseif ($kodeKabkotaInput !== null && $kodeKabkotaInput !== '') {
+                    $payload['kode_kab'] = $kodeKabkotaInput;
+                }
+            }
+
+            if ($hasKodeProvinsi && (array_key_exists('kode_provinsi', $row) || $effectiveProv !== null)) {
+                $payload['kode_provinsi'] = $effectiveProv;
+            }
+
+            if ($hasKodeBps5 && array_key_exists('kode_bps_5', $row)) {
+                $payload['kode_bps_5'] = $bps5;
+            }
+
+            if ($hasKodeBps3 && array_key_exists('kode_bps_3', $row)) {
+                $payload['kode_bps_3'] = $bps3;
+            }
+
+            if ($hasModa && array_key_exists('moda', $row)) {
+                $modaRaw = trim((string) ($row['moda'] ?? ''));
+                $payload['moda'] = $modaRaw !== '' ? $modaRaw : null;
+            }
+
+            $effectiveBps5 = $bps5 ?? (preg_match('/^\d{5}(?:\.[a-z0-9]+)?$/i', $kode) ? $kode : null);
+            $effectiveBps3 = $bps3 ?? ($effectiveBps5 !== null
+                ? substr($effectiveBps5, 2)
+                : (preg_match('/^\d{3}(?:\.[a-z0-9]+)?$/i', $kode) ? $kode : null));
+
+            if ($effectiveBps5 !== null) {
+                $bps5Key = strtolower($effectiveBps5);
+                $bps5SnapshotCounts[$bps5Key] = ($bps5SnapshotCounts[$bps5Key] ?? 0) + 1;
+            }
+            $provKey = ($effectiveProv ?? '') . '|' . strtolower($kode);
+            $provKodeSnapshotCounts[$provKey] = ($provKodeSnapshotCounts[$provKey] ?? 0) + 1;
+            if ($effectiveProv !== null && $effectiveBps3 !== null) {
+                $provBps3Key = $effectiveProv . '|' . strtolower($effectiveBps3);
+                $provBps3SnapshotCounts[$provBps3Key] = ($provBps3SnapshotCounts[$provBps3Key] ?? 0) + 1;
             }
 
             $validated[] = [
-                'kode_pelabuhan' => $kode,
                 'payload' => $payload,
+                'match' => [
+                    'un_locode' => $locode,
+                    'kode_pelabuhan' => $kode,
+                    'kode_bps_5' => $effectiveBps5,
+                    'kode_bps_3' => $effectiveBps3,
+                    'kode_provinsi' => $effectiveProv,
+                    'nama_pelabuhan' => $nama,
+                ],
             ];
         }
 
         $processed = 0;
-        DB::transaction(function () use ($validated, &$processed): void {
+        DB::transaction(function () use (
+            $validated,
+            $kabkotaProvMap,
+            $hasUnLocode,
+            $hasKodeProvinsi,
+            $hasKodeBps5,
+            $hasKodeBps3,
+            $bps5SnapshotCounts,
+            $provKodeSnapshotCounts,
+            $provBps3SnapshotCounts,
+            &$processed
+        ): void {
+            $existingRows = DB::table('master_pelabuhan')->orderBy('pelabuhan_id')->get();
+            $existingById = [];
+            $existingByLocode = [];
+
+            foreach ($existingRows as $ex) {
+                $exId = (int) $ex->pelabuhan_id;
+                $exLocode = $hasUnLocode ? strtoupper(trim((string) ($ex->un_locode ?? ''))) : '';
+                $exKode = trim((string) ($ex->kode_pelabuhan ?? ''));
+                $exProv = $hasKodeProvinsi && $ex->kode_provinsi !== null && trim((string) $ex->kode_provinsi) !== ''
+                    ? trim((string) $ex->kode_provinsi)
+                    : ($ex->kabkota_id !== null ? ($kabkotaProvMap[(int) $ex->kabkota_id] ?? null) : null);
+                $exBps5 = $hasKodeBps5 && $ex->kode_bps_5 !== null && trim((string) $ex->kode_bps_5) !== ''
+                    ? trim((string) $ex->kode_bps_5)
+                    : (preg_match('/^\d{5}(?:\.[a-z0-9]+)?$/i', $exKode) ? $exKode : null);
+                $exBps3 = $hasKodeBps3 && $ex->kode_bps_3 !== null && trim((string) $ex->kode_bps_3) !== ''
+                    ? trim((string) $ex->kode_bps_3)
+                    : ($exBps5 !== null
+                        ? substr($exBps5, 2)
+                        : (preg_match('/^\d{3}(?:\.[a-z0-9]+)?$/i', $exKode) ? $exKode : null));
+
+                $record = [
+                    'pelabuhan_id' => $exId,
+                    'un_locode' => $exLocode !== '' ? $exLocode : null,
+                    'kode_pelabuhan' => $exKode,
+                    'kode_provinsi' => $exProv,
+                    'kode_bps_5' => $exBps5,
+                    'kode_bps_3' => $exBps3,
+                    'nama_pelabuhan' => (string) ($ex->nama_pelabuhan ?? ''),
+                ];
+
+                $existingById[$exId] = $record;
+                if ($record['un_locode'] !== null) {
+                    $existingByLocode[$record['un_locode']] = $exId;
+                }
+            }
+
             foreach ($validated as $item) {
-                DB::table('master_pelabuhan')->updateOrInsert(
-                    ['kode_pelabuhan' => $item['kode_pelabuhan']],
-                    $item['payload']
-                );
+                $m = $item['match'];
+                $matchedId = null;
+
+                // 1. Prioritas utama: pencocokan eksak UN/LOCODE (mencegah penggabungan pelabuhan berbeda pada kode BPS kembar)
+                if ($m['un_locode'] !== null && isset($existingByLocode[$m['un_locode']])) {
+                    $matchedId = $existingByLocode[$m['un_locode']];
+                }
+
+                // 2. Fallback hanya ke baris eksisting yang belum memiliki UN/LOCODE
+                if ($matchedId === null) {
+                    $matchedId = $this->findLegacyPortMatch(
+                        $m,
+                        $existingById,
+                        $bps5SnapshotCounts,
+                        $provKodeSnapshotCounts,
+                        $provBps3SnapshotCounts
+                    );
+                }
+
+                if ($matchedId !== null) {
+                    DB::table('master_pelabuhan')
+                        ->where('pelabuhan_id', $matchedId)
+                        ->update($item['payload']);
+
+                    $prevLocode = $existingById[$matchedId]['un_locode'] ?? null;
+                    if ($prevLocode !== null) {
+                        unset($existingByLocode[$prevLocode]);
+                    }
+                    $newLocode = $m['un_locode'] ?? $prevLocode;
+                    $existingById[$matchedId] = [
+                        'pelabuhan_id' => $matchedId,
+                        'un_locode' => $newLocode,
+                        'kode_pelabuhan' => $m['kode_pelabuhan'],
+                        'kode_provinsi' => $m['kode_provinsi'] ?? ($existingById[$matchedId]['kode_provinsi'] ?? null),
+                        'kode_bps_5' => $m['kode_bps_5'] ?? ($existingById[$matchedId]['kode_bps_5'] ?? null),
+                        'kode_bps_3' => $m['kode_bps_3'] ?? ($existingById[$matchedId]['kode_bps_3'] ?? null),
+                        'nama_pelabuhan' => $m['nama_pelabuhan'],
+                    ];
+                    if ($newLocode !== null) {
+                        $existingByLocode[$newLocode] = $matchedId;
+                    }
+                } else {
+                    $newId = (int) DB::table('master_pelabuhan')->insertGetId($item['payload']);
+                    $existingById[$newId] = [
+                        'pelabuhan_id' => $newId,
+                        'un_locode' => $m['un_locode'],
+                        'kode_pelabuhan' => $m['kode_pelabuhan'],
+                        'kode_provinsi' => $m['kode_provinsi'],
+                        'kode_bps_5' => $m['kode_bps_5'],
+                        'kode_bps_3' => $m['kode_bps_3'],
+                        'nama_pelabuhan' => $m['nama_pelabuhan'],
+                    ];
+                    if ($m['un_locode'] !== null) {
+                        $existingByLocode[$m['un_locode']] = $newId;
+                    }
+                }
+
                 $processed++;
             }
         });
@@ -416,12 +620,6 @@ class MasterDataSyncService
             ];
         }
 
-        // 1. Pastikan kode 1400 (Provinsi Riau Kab/Kota Tidak Dirinci) tersedia (aman, menjaga created_at).
-        (new MasterWilayahRiau1400Seeder())->run();
-
-        $now = now();
-        $processed = 1;
-
         $riauRows = array_map(fn (array $kab): array => [
             'kode_wilayah' => $kab['kode_kabkota'],
             'nama_wilayah' => $kab['nama_kabkota'],
@@ -431,8 +629,14 @@ class MasterDataSyncService
         ], self::RIAU_KABKOTA_DATA);
 
         $allWilayahRows = array_merge($riauRows, $validatedSnapshot);
+        $processed = 0;
 
-        DB::transaction(function () use ($allWilayahRows, $now, &$processed): void {
+        DB::transaction(function () use ($allWilayahRows, &$processed): void {
+            // 1. Pastikan kode 1400 (Provinsi Riau Kab/Kota Tidak Dirinci) tersedia di dalam transaksi atomik.
+            (new MasterWilayahRiau1400Seeder())->run();
+            $processed = 1;
+
+            $now = now();
             $existingCodes = array_flip(DB::table('master_wilayah_bps')->pluck('kode_wilayah')->toArray());
 
             foreach ($allWilayahRows as $item) {
@@ -489,6 +693,7 @@ class MasterDataSyncService
 
             // Validasi seluruh baris JSON negara sebelum menyentuh database
             $validated = [];
+            $seenKode2 = [];
             foreach ($rows as $idx => $row) {
                 $lineNo = $idx + 1;
                 if (!is_array($row)) {
@@ -517,6 +722,12 @@ class MasterDataSyncService
                     $kode2Raw = strtoupper(trim((string) ($row['kode_2'] ?? '')));
                     if ($kode2Raw !== '' && !preg_match('/^[A-Z]{2}$/', $kode2Raw)) {
                         throw new RuntimeException("Data master_negara baris #{$lineNo} tidak valid: kode_2 '{$kode2Raw}' harus 2 huruf ISO.");
+                    }
+                    if ($kode2Raw !== '') {
+                        if (isset($seenKode2[$kode2Raw])) {
+                            throw new RuntimeException("Data master_negara baris #{$lineNo} tidak valid: duplikasi kode_2 '{$kode2Raw}' dengan baris #{$seenKode2[$kode2Raw]}.");
+                        }
+                        $seenKode2[$kode2Raw] = $lineNo;
                     }
                     $entry['kode_2'] = $kode2Raw !== '' ? $kode2Raw : null;
                 }
@@ -581,6 +792,7 @@ class MasterDataSyncService
         $hs2DescMap = $this->loadHs2Descriptions();
         $mappingRows = $this->readHsMappingCsv();
         $hasHs17 = Schema::hasColumn('master_hs', 'hs17');
+        $hasIsPlaceholder = Schema::hasColumn('master_hs', 'is_placeholder');
 
         $snapshotPath = $this->resolveSnapshotPath('master_hs.json', $overridePath);
         $groupedSnapshotRows = [];
@@ -590,7 +802,7 @@ class MasterDataSyncService
             $validColumns = array_flip(Schema::getColumnListing('master_hs'));
             unset($validColumns['hs_id']);
 
-            // Validasi & kelompokkan baris snapshot hanya berdasarkan kolom yang benar-benar disediakan JSON
+            // Validasi & kelompokkan baris snapshot hanya berdasarkan kolom non-null agar atribut HS eksisting terlindungi dari NULL
             foreach ($snapshotRows as $idx => $sRow) {
                 $lineNo = $idx + 1;
                 if (!is_array($sRow)) {
@@ -604,12 +816,39 @@ class MasterDataSyncService
 
                 $normalized = ['hs_code' => $code];
                 foreach ($validColumns as $col => $_) {
-                    if ($col === 'hs_code') {
+                    if ($col === 'hs_code' || !array_key_exists($col, $sRow)) {
                         continue;
                     }
-                    if (array_key_exists($col, $sRow)) {
-                        $normalized[$col] = $sRow[$col];
+
+                    $val = $sRow[$col];
+                    if ($col === 'is_placeholder') {
+                        if ($val !== null && $val !== '') {
+                            $isPlaceholderFlag = (bool) $val;
+                            $isOfficialPlaceholder = preg_match('/^\d{2}0000$/', $code) === 1
+                                && isset($hs2DescMap[substr($code, 0, 2)]);
+
+                            if ($isPlaceholderFlag && !$isOfficialPlaceholder) {
+                                throw new RuntimeException(
+                                    "Data master_hs.json baris #{$lineNo} ({$code}): is_placeholder=true hanya diperbolehkan untuk kode placeholder HS6 resmi (xx0000)."
+                                );
+                            }
+                            if (!$isPlaceholderFlag && $isOfficialPlaceholder) {
+                                throw new RuntimeException(
+                                    "Data master_hs.json baris #{$lineNo} ({$code}): kode placeholder HS6 resmi wajib memiliki is_placeholder=true."
+                                );
+                            }
+
+                            $normalized[$col] = $isPlaceholderFlag;
+                        }
+                        continue;
                     }
+
+                    // Abaikan nilai null atau string kosong agar kolom master_hs yang sudah terisi tidak tertimpa NULL
+                    if ($val === null || (is_string($val) && trim($val) === '')) {
+                        continue;
+                    }
+
+                    $normalized[$col] = $val;
                 }
 
                 $cols = array_keys($normalized);
@@ -621,7 +860,13 @@ class MasterDataSyncService
         }
 
         $hsBatch = [];
-        $updateCols = $hasHs17 ? ['hs2', 'hs2_desc', 'hs17'] : ['hs2', 'hs2_desc'];
+        $updateCols = ['hs2', 'hs2_desc'];
+        if ($hasHs17) {
+            $updateCols[] = 'hs17';
+        }
+        if ($hasIsPlaceholder) {
+            $updateCols[] = 'is_placeholder';
+        }
         foreach ($mappingRows as $pair) {
             $hs22 = $pair['hs22'];
             $hs17 = $pair['hs17'];
@@ -635,52 +880,57 @@ class MasterDataSyncService
             if ($hasHs17) {
                 $row['hs17'] = $hs17;
             }
+            if ($hasIsPlaceholder) {
+                $row['is_placeholder'] = false;
+            }
 
             $hsBatch[$hs22] = $row;
         }
 
         $processed = 0;
 
-        DB::transaction(function () use ($hs2DescMap, $hsBatch, $updateCols, $groupedSnapshotRows, &$processed): void {
-            // 1. Sinkronkan entri grup HS2 placeholder (xx0000) dari daftar_hs2_sidatex.csv
-            foreach ($hs2DescMap as $hs2 => $hs2Desc) {
-                $existingHs = DB::table('master_hs')
-                    ->where('hs2', $hs2)
-                    ->orderBy('hs_id')
+        DB::transaction(function () use ($hs2DescMap, $hsBatch, $updateCols, $groupedSnapshotRows, $hasIsPlaceholder, &$processed): void {
+            // 1. Sinkronkan entri grup HS2 placeholder (xx0000) secara eksplisit berdasarkan hs_code (bukan orderBy hs_id)
+            foreach ($hs2DescMap as $rawHs2 => $hs2Desc) {
+                $hs2 = str_pad((string) $rawHs2, 2, '0', STR_PAD_LEFT);
+                $hsCode = $hs2 . '0000';
+                $existingPlaceholder = DB::table('master_hs')
+                    ->where('hs_code', $hsCode)
                     ->first();
 
-                if ($existingHs) {
-                    DB::table('master_hs')
-                        ->where('hs_id', $existingHs->hs_id)
-                        ->update(['hs2_desc' => $hs2Desc]);
-                    $processed++;
-                    continue;
-                }
-
-                $hsCode = $hs2 . '0000';
-                $existingCode = DB::table('master_hs')->where('hs_code', $hsCode)->first();
-                if ($existingCode) {
-                    if ($existingCode->hs2 !== null && $existingCode->hs2 !== $hs2) {
+                if ($existingPlaceholder) {
+                    $existingHs2 = $existingPlaceholder->hs2 !== null ? trim((string) $existingPlaceholder->hs2) : '';
+                    if ($existingHs2 !== '' && $existingHs2 !== $hs2) {
                         throw new RuntimeException(
-                            "Kode HS {$hsCode} sudah digunakan oleh HS2 {$existingCode->hs2}, sedangkan CSV memuat HS2 {$hs2}."
+                            "Kode HS {$hsCode} sudah digunakan oleh HS2 {$existingHs2}, sedangkan CSV memuat HS2 {$hs2}."
                         );
                     }
 
+                    $placeholderUpdate = [
+                        'hs2' => $hs2,
+                        'hs2_desc' => $hs2Desc,
+                    ];
+                    if ($hasIsPlaceholder) {
+                        $placeholderUpdate['is_placeholder'] = true;
+                    }
+
                     DB::table('master_hs')
-                        ->where('hs_id', $existingCode->hs_id)
-                        ->update([
-                            'hs2' => $hs2,
-                            'hs2_desc' => $hs2Desc,
-                        ]);
+                        ->where('hs_id', $existingPlaceholder->hs_id)
+                        ->update($placeholderUpdate);
                     $processed++;
                     continue;
                 }
 
-                DB::table('master_hs')->insert([
+                $placeholderPayload = [
                     'hs_code' => $hsCode,
                     'hs2' => $hs2,
                     'hs2_desc' => $hs2Desc,
-                ]);
+                ];
+                if ($hasIsPlaceholder) {
+                    $placeholderPayload['is_placeholder'] = true;
+                }
+
+                DB::table('master_hs')->insert($placeholderPayload);
                 $processed++;
             }
 
@@ -879,6 +1129,231 @@ class MasterDataSyncService
         }
 
         return $decoded;
+    }
+
+    /**
+     * Memetakan kabkota_id pada database tujuan hanya berdasarkan kode_kabkota atau identitas wilayah resmi.
+     * Nilai kabkota_id mentah dari database sumber tidak pernah dipakai langsung sebagai ID tujuan.
+     *
+     * @param array<string, mixed> $row
+     * @param array<string, int|string> $kabkotaByCode
+     */
+    private function resolvePortKabkotaId(
+        array $row,
+        int $lineNo,
+        string $kode,
+        ?string $kodeProv,
+        array $kabkotaByCode,
+        ?string &$kodeKabkotaOut
+    ): ?int {
+        if (array_key_exists('kode_kabkota', $row)) {
+            if ($row['kode_kabkota'] !== null) {
+                $kodeKab = trim((string) $row['kode_kabkota']);
+                if ($kodeKab === '') {
+                    if ($kodeProv !== null && $kodeProv !== '') {
+                        return null;
+                    }
+                    if (array_key_exists('kabkota_id', $row) && $row['kabkota_id'] === null) {
+                        return null;
+                    }
+
+                    throw new RuntimeException(
+                        "Data master_pelabuhan baris #{$lineNo} (pelabuhan '{$kode}'): kode_kabkota wajib diisi atau tentukan kode_provinsi/kabkota_id NULL untuk pelabuhan nasional."
+                    );
+                }
+
+                if (!isset($kabkotaByCode[$kodeKab])) {
+                    throw new RuntimeException(
+                        "Data master_pelabuhan baris #{$lineNo} (pelabuhan '{$kode}'): kode_kabkota '{$kodeKab}' tidak dikenal di master_kabkota."
+                    );
+                }
+
+                $kodeKabkotaOut = $kodeKab;
+
+                return (int) $kabkotaByCode[$kodeKab];
+            }
+
+            // Jika kode_kabkota NULL, periksa identitas wilayah resmi (kode_provinsi + kode_kab) tanpa memakai kabkota_id sumber.
+            $derivedRegionCode = $this->deriveOfficialKabkotaCodeFromRow($row, $kodeProv, $kabkotaByCode);
+            if ($derivedRegionCode !== null) {
+                $kodeKabkotaOut = $derivedRegionCode;
+
+                return (int) $kabkotaByCode[$derivedRegionCode];
+            }
+
+            if (array_key_exists('kabkota_id', $row) && $row['kabkota_id'] !== null && $row['kabkota_id'] !== '') {
+                throw new RuntimeException(
+                    "Data master_pelabuhan baris #{$lineNo} (pelabuhan '{$kode}'): kabkota_id sumber tidak dapat digunakan langsung tanpa kode_kabkota atau identitas wilayah resmi."
+                );
+            }
+
+            return null;
+        }
+
+        // Jika kode_kabkota tidak disertakan, cari ulang berdasarkan kode_kab / identitas wilayah resmi (kode_provinsi + kode_kab).
+        $derivedRegionCode = $this->deriveOfficialKabkotaCodeFromRow($row, $kodeProv, $kabkotaByCode);
+        if ($derivedRegionCode !== null) {
+            $kodeKabkotaOut = $derivedRegionCode;
+
+            return (int) $kabkotaByCode[$derivedRegionCode];
+        }
+
+        if (array_key_exists('kabkota_id', $row)) {
+            if ($row['kabkota_id'] === null || $row['kabkota_id'] === '') {
+                return null;
+            }
+
+            throw new RuntimeException(
+                "Data master_pelabuhan baris #{$lineNo} (pelabuhan '{$kode}'): kabkota_id sumber tidak dapat digunakan langsung tanpa kode_kabkota atau identitas wilayah resmi."
+            );
+        }
+
+        if (array_key_exists('kode_kab', $row)) {
+            $kodeKab = trim((string) ($row['kode_kab'] ?? ''));
+            if ($kodeProv !== null && $kodeProv !== '' && ($kodeKab === '' || $kodeKab === '00')) {
+                return null;
+            }
+
+            throw new RuntimeException(
+                "Data master_pelabuhan baris #{$lineNo} (pelabuhan '{$kode}'): kode_kabkota/kode_kab '{$kodeKab}' tidak dikenal di master_kabkota."
+            );
+        }
+
+        if ($kodeProv !== null && $kodeProv !== '') {
+            return null;
+        }
+
+        throw new RuntimeException(
+            "Data master_pelabuhan baris #{$lineNo} (pelabuhan '{$kode}'): kode_kabkota wajib diisi atau tentukan kode_provinsi/kabkota_id NULL untuk pelabuhan nasional."
+        );
+    }
+
+    /**
+     * Menurunkan kode_kabkota resmi (4 digit) dari atribut wilayah pada baris snapshot bila tersedia.
+     *
+     * @param array<string, mixed> $row
+     * @param array<string, int|string> $kabkotaByCode
+     */
+    private function deriveOfficialKabkotaCodeFromRow(array $row, ?string $kodeProv, array $kabkotaByCode): ?string
+    {
+        $rawKodeKab = array_key_exists('kode_kab', $row) ? trim((string) ($row['kode_kab'] ?? '')) : '';
+        if ($rawKodeKab !== '' && isset($kabkotaByCode[$rawKodeKab])) {
+            return $rawKodeKab;
+        }
+
+        if ($kodeProv !== null && $kodeProv !== '' && preg_match('/^\d{2}$/', $rawKodeKab) && $rawKodeKab !== '00') {
+            $candidate = $kodeProv . $rawKodeKab;
+            if (isset($kabkotaByCode[$candidate])) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Mencocokkan baris snapshot terhadap baris eksisting yang belum memiliki UN/LOCODE,
+     * dengan tetap memisahkan identitas berbeda yang berbagi kode BPS (mis. 14278 IDPER vs IDPWG).
+     *
+     * @param array<string, ?string> $match
+     * @param array<int, array<string, mixed>> $existingById
+     * @param array<string, int> $bps5SnapshotCounts
+     * @param array<string, int> $provKodeSnapshotCounts
+     * @param array<string, int> $provBps3SnapshotCounts
+     */
+    private function findLegacyPortMatch(
+        array $match,
+        array $existingById,
+        array $bps5SnapshotCounts,
+        array $provKodeSnapshotCounts,
+        array $provBps3SnapshotCounts
+    ): ?int {
+        $incomingLocode = $match['un_locode'];
+        $incomingKode = strtolower((string) $match['kode_pelabuhan']);
+        $incomingBps5 = $match['kode_bps_5'] !== null ? strtolower($match['kode_bps_5']) : null;
+        $incomingBps3 = $match['kode_bps_3'] !== null ? strtolower($match['kode_bps_3']) : null;
+        $incomingProv = $match['kode_provinsi'];
+        $incomingNama = mb_strtolower(trim((string) $match['nama_pelabuhan']));
+
+        $unlocoded = array_filter($existingById, static fn (array $ex): bool => $ex['un_locode'] === null);
+        if (empty($unlocoded)) {
+            return null;
+        }
+
+        $pickCandidate = static function (array $candidates, int $snapshotGroupCount) use ($incomingLocode, $incomingNama): ?int {
+            if (empty($candidates)) {
+                return null;
+            }
+            if ($incomingLocode !== null && $snapshotGroupCount > 1) {
+                $nameMatched = array_values(array_filter(
+                    $candidates,
+                    static fn (array $c): bool => mb_strtolower(trim((string) $c['nama_pelabuhan'])) === $incomingNama
+                ));
+
+                return count($nameMatched) === 1 ? (int) $nameMatched[0]['pelabuhan_id'] : null;
+            }
+
+            if (count($candidates) === 1) {
+                $only = reset($candidates);
+
+                return (int) $only['pelabuhan_id'];
+            }
+
+            $nameMatched = array_values(array_filter(
+                $candidates,
+                static fn (array $c): bool => mb_strtolower(trim((string) $c['nama_pelabuhan'])) === $incomingNama
+            ));
+
+            return count($nameMatched) === 1 ? (int) $nameMatched[0]['pelabuhan_id'] : null;
+        };
+
+        // 2a. Cocokkan via kode_bps_5 (+ provinsi kompatibel)
+        if ($incomingBps5 !== null) {
+            $bps5Candidates = array_filter($unlocoded, static function (array $ex) use ($incomingBps5, $incomingProv): bool {
+                if ($ex['kode_bps_5'] === null || strtolower($ex['kode_bps_5']) !== $incomingBps5) {
+                    return false;
+                }
+
+                return $incomingProv === null || $ex['kode_provinsi'] === null || $ex['kode_provinsi'] === $incomingProv;
+            });
+
+            $picked = $pickCandidate($bps5Candidates, $bps5SnapshotCounts[$incomingBps5] ?? 1);
+            if ($picked !== null) {
+                return $picked;
+            }
+        }
+
+        // 2b. Cocokkan via (kode_provinsi, kode_pelabuhan)
+        $kodeCandidates = array_filter($unlocoded, static function (array $ex) use ($incomingKode, $incomingProv): bool {
+            if (strtolower((string) $ex['kode_pelabuhan']) !== $incomingKode) {
+                return false;
+            }
+
+            return $incomingProv === null || $ex['kode_provinsi'] === null || $ex['kode_provinsi'] === $incomingProv;
+        });
+
+        $provKodeKey = ($incomingProv ?? '') . '|' . $incomingKode;
+        $picked = $pickCandidate($kodeCandidates, $provKodeSnapshotCounts[$provKodeKey] ?? 1);
+        if ($picked !== null) {
+            return $picked;
+        }
+
+        // 2c. Cocokkan via (kode_provinsi, kode_bps_3) untuk pemutakhiran data lama 3-digit
+        if ($incomingProv !== null && $incomingBps3 !== null) {
+            $bps3Candidates = array_filter($unlocoded, static function (array $ex) use ($incomingProv, $incomingBps3): bool {
+                return $ex['kode_provinsi'] === $incomingProv
+                    && $ex['kode_bps_3'] !== null
+                    && strtolower($ex['kode_bps_3']) === $incomingBps3;
+            });
+
+            $provBps3Key = $incomingProv . '|' . $incomingBps3;
+            $picked = $pickCandidate($bps3Candidates, $provBps3SnapshotCounts[$provBps3Key] ?? 1);
+            if ($picked !== null) {
+                return $picked;
+            }
+        }
+
+        return null;
     }
 
     private function stripBom(string $value): string

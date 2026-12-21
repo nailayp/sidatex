@@ -41,7 +41,7 @@ SIDATEX (Sistem Informasi Data Ekspor-Impor) adalah aplikasi web analitis dan tr
 - **Backend Framework:** Laravel 13.x (`laravel/framework` `^13.17`, lockfile `v13.35.0`)
 - **Bahasa Pemrograman:** PHP 8.3+ (`^8.3` pada `composer.json`; teruji pada PHP 8.4)
 - **Database:**
-  - **Operasional:** MySQL 8.0+ (Database: `sidatex`, Charset: `utf8mb4`, Collation: `utf8mb4_unicode_ci`, 33 migrasi)
+  - **Operasional:** MySQL 8.0+ (Database: `sidatex`, Charset: `utf8mb4`, Collation: `utf8mb4_unicode_ci`, 37 migrasi)
   - **Automated Testing:** SQLite In-Memory (`:memory:`)
 - **Frontend:** Blade Views, Tailwind CSS 4.x (`4.3.3` via `@tailwindcss/vite`), Alpine.js, Chart.js 4, Leaflet.js, SheetJS, Vite 8.x (`8.3.4`, `laravel-vite-plugin` `3.2.0`)
 - **Ekspor & Dokumen:** `barryvdh/laravel-dompdf` (`v3.1.2`), `phpoffice/phpspreadsheet` (`5.10.0`)
@@ -182,7 +182,7 @@ http://127.0.0.1:8000
 
 ## 5. Menjalankan Automated Testing (Pengujian Otomatis)
 
-Seluruh suite pengujian otomatis SIDATEX dirancang menggunakan **PHPUnit 11** dengan isolasi penuh pada **SQLite In-Memory (`:memory:`)**.
+Seluruh suite pengujian otomatis SIDATEX dirancang menggunakan **PHPUnit 12** dengan isolasi penuh pada **SQLite In-Memory (`:memory:`)**.
 
 > [!IMPORTANT]
 > **ATURAN ISOLASI PENGUJIAN:**
@@ -194,6 +194,12 @@ Jalankan seluruh pengujian dengan perintah:
 
 ```bash
 php artisan test
+```
+
+Atau langsung melalui PHPUnit (direkomendasikan untuk suite penuh agar tidak terkena batas memori default PHP CLI):
+
+```bash
+php -d memory_limit=512M vendor/bin/phpunit
 ```
 
 > [!TIP]
@@ -211,19 +217,21 @@ Aplikasi menyediakan command `php artisan app:sync-master-negara` (`App\Console\
 | :--- | :--- |
 | `app/` | Inti logika backend aplikasi Laravel (middleware, provider, command Artisan, dsb.). |
 | `app/Http/Controllers/` | Controller HTTP untuk Dashboard, Filtering, Upload, Manajemen Batch, Komentar, Log Aktivitas, Autentikasi, dan Ekspor. |
+| `app/Http/Requests/` | FormRequest untuk validasi input (`UpdateBatchRequest`, `ForceDeleteBatchRequest`, `BulkBatchIdsRequest`, `BulkForceDeleteBatchRequest`, `StoreCommentRequest`). |
 | `app/Models/` | Model Eloquent (`DataBatch`, `DistribusiTransaction`, `NeracaTransaction`, `MonthlyTradeSummary`, `BrsIndicatorSummary`, `User`, dll.). |
-| `app/Services/` | Lapisan bisnis: parsing biner DBF (`DbfReaderService`), ingesti & validasi BRS, kalkulasi statistik, agregasi mart, serta ekspor PDF/Excel/PPT. |
+| `app/Services/` | Lapisan bisnis: parsing biner DBF (`DbfReaderService`), ingesti & validasi BRS, analitik dashboard (`DashboardAnalyticsService`), manajemen batch & trash, preview/upload Excel, klasifikasi Migas (`HsMigasClassifier`), serta ekspor PDF/Excel. |
 | `app/Enums/` | Enum PHP resmi backend (termasuk `BatchStatus` dengan nilai eksklusif `PRIVATE` dan `RILIS`). |
-| `app/Support/` | Helper pendukung lintas layanan (`ExportFilename`, `ExportTempDirectory`). |
-| `config/` | Konfigurasi aplikasi Laravel (`database.php`, `dompdf.php`, `sidatex_regions.php`, dll.). |
-| `database/migrations/` | Seluruh migrasi skema database terurut (33 migrasi terverifikasi, tanpa status `DRAFT`). |
+| `app/Support/` | Helper pendukung lintas layanan (`PeriodYearHelper`, `SafeExceptionMessage`, `ExportFilename`, `ExportTempDirectory`). |
+| `config/` | Konfigurasi aplikasi Laravel (`database.php`, `dompdf.php`, `boost.php`, dll.). |
+| `database/migrations/` | Seluruh migrasi skema database terurut (37 migrasi, tanpa status `DRAFT`). |
 | `database/seeders/` | Seeder role (`RoleSeeder`), akun awal (`SuperAdminSeeder`), dan referensi master BPS (`MasterDataSeeder`). |
 | `resources/css/` | Stylesheet utama aplikasi & token desain Tailwind CSS 4 (`app.css`). |
 | `resources/js/` | Skrip interaksi UI bersama: sidebar drawer/collapse, dropdown profil, modal `<dialog>`, dan toast (`app.js`). |
 | `resources/views/` | Seluruh template Blade UI (`layouts/`, `auth/`, `pages/`, `reports/`, `dashboard.blade.php`, `manajemen-data.blade.php`, `upload-data.blade.php`). |
 | `routes/` | Definisi rute web, middleware autentikasi, dan pembatasan `superadmin` (`web.php`, `console.php`). |
+| `scripts/` | Skrip operasional backup database dan server browser test terisolasi SQLite. |
 | `tests/` | Suite pengujian otomatis PHPUnit 12 terisolasi pada SQLite `:memory:` (`Unit/` dan `Feature/`). |
-| `docs/` | Dokumentasi teknis handover (`FRONTEND_BACKEND_HANDOVER.md`) dan Manual Book final (`docs/manual-book/`). |
+| `docs/` | Dokumentasi sistem, API/route, kamus database, SOP backup/restore/migration, deployment, dan panduan pengguna. |
 
 ---
 
@@ -328,37 +336,87 @@ Data aktif pada SIDATEX hanya mengenal dua status resmi: **`PRIVATE`** (telaah i
 
 ## 9. Prosedur Backup & Pemulihan (Backup & Restore) Database
 
-Untuk menjaga keamanan data operasional BPS Provinsi Riau, lakukan pencadangan rutin basis data MySQL `sidatex`:
+Untuk menjaga keamanan data operasional BPS Provinsi Riau, pencadangan basis data MySQL `sidatex` **wajib** menghindari operator redirection PowerShell `>` dan `<` (karena `>` pada Windows PowerShell menghasilkan UTF-16LE BOM dan `<` tidak didukung di PowerShell). Seluruh panduan rinci serta checklist pra-migration tercantum pada [docs/SOP_BACKUP_RESTORE_DAN_MIGRATION.md](docs/SOP_BACKUP_RESTORE_DAN_MIGRATION.md).
 
-### Cadangkan Database Operasional (`sidatex`):
+### A. Cadangkan Database Operasional (`sidatex` — Mode Read-Only):
 
-```bash
-mysqldump -u root -p --routines --triggers --single-transaction sidatex > storage/backups/sidatex_backup_$(date +%Y%m%d_%H%M%S).sql
-```
+**1. Menggunakan skrip PowerShell terstandar (direkomendasikan):**
 
-*(Pada Windows PowerShell tanpa variabel date:)*
 ```powershell
-mysqldump -u root -p --routines --triggers --single-transaction sidatex > storage/backups/sidatex_backup.sql
+powershell -ExecutionPolicy Bypass -File .\scripts\backup-sidatex-db.ps1
 ```
 
-### Pemulihan (Restore) Database:
+Skrip ini menjalankan `mysqldump` dengan `--single-transaction` (tidak memblokir/mengubah data sumber), menyimpan kredensial sementara melalui `--defaults-extra-file` tanpa menampilkannya di terminal/log, menulis ke file sementara `.sql.tmp`, memeriksa exit code `0`, ukuran file, dan penanda `-- Dump completed on`, baru mempromosikan ke `.sql` bertimestamp tanpa menimpa backup lama.
 
-Jika diperlukan pemulihan database dari berkas cadangan:
+**2. Perintah manual di PowerShell (`--result-file` tanpa `>`):**
 
-```bash
-mysql -u root -p sidatex < storage/backups/sidatex_backup.sql
+```powershell
+$mysqldump = "D:\laragon\bin\mysql\mysql-8.0.30-winx64\bin\mysqldump.exe"
+$ts = Get-Date -Format "yyyyMMdd_HHmmss"
+$tmpFile = "storage\backups\sidatex_backup_$ts.sql.tmp"
+$finalFile = "storage\backups\sidatex_backup_$ts.sql"
+
+& $mysqldump --host=127.0.0.1 --port=3306 --user=root -p `
+  --single-transaction --routines --triggers --events --hex-blob `
+  --default-character-set=utf8mb4 --result-file="$tmpFile" sidatex
+
+if ($LASTEXITCODE -ne 0) {
+    Remove-Item $tmpFile -ErrorAction SilentlyContinue
+    throw "Backup gagal (mysqldump exit code: $LASTEXITCODE)"
+}
+if ((Get-Content $tmpFile -Tail 5) -notmatch "-- Dump completed on") {
+    Remove-Item $tmpFile -ErrorAction SilentlyContinue
+    throw "Berkas backup tidak valid: penanda '-- Dump completed on' tidak ditemukan."
+}
+Move-Item -LiteralPath $tmpFile -Destination $finalFile
+```
+
+*(Cadangkan juga file `.env` dan folder `storage/app/` berisi unggahan Excel/DBF ke direktori aman di luar repositori Git sesuai SOP.)*
+
+### B. Pemulihan (Restore) Database yang Terverifikasi:
+
+Restore **hanya boleh dijalankan** setelah berkas backup diverifikasi lengkap (`-- Dump completed on`), setelah konfirmasi eksplisit database target, dan **untuk pengujian wajib dijalankan pada database sementara** terlebih dahulu (jangan pernah otomatis melakukan restore ke `sidatex`):
+
+```powershell
+$mysqlCli = "D:\laragon\bin\mysql\mysql-8.0.30-winx64\bin\mysql.exe"
+$targetDb = Read-Host "Masukkan nama database target (untuk uji gunakan DB sementara, mis. sidatex_restore_verify)"
+$backupFile = "storage\backups\NAMA_FILE_BACKUP.sql"
+
+if ((Get-Content $backupFile -Tail 5) -notmatch "-- Dump completed on") {
+    throw "Restore dibatalkan: berkas backup tidak memiliki penanda '-- Dump completed on'."
+}
+
+Write-Warning "Restore akan MENIMPA struktur & data pada database '$targetDb'!"
+$confirm = Read-Host "Ketik 'RESTORE-$targetDb' untuk konfirmasi"
+if ($confirm -ne "RESTORE-$targetDb") { throw "Restore dibatalkan." }
+
+$sourcePath = (Resolve-Path $backupFile).Path -replace '\\', '/'
+& $mysqlCli --host=127.0.0.1 --port=3306 --user=root --default-character-set=utf8mb4 $targetDb -e "SOURCE $sourcePath"
+if ($LASTEXITCODE -ne 0) { throw "Restore gagal (exit code: $LASTEXITCODE)" }
 ```
 
 > [!CAUTION]
-> Jangan pernah memulihkan file SQL langsung ke database produksi tanpa melakukan pencadangan awal atas basis data yang sedang aktif.
+> Jangan pernah memulihkan file SQL ke database operasional `sidatex` tanpa verifikasi uji restore pada database sementara dan pencadangan kondisi aktif terlebih dahulu.
 
 ---
 
-## 10. Lisensi dan Pengembang
+## 10. Referensi Dokumentasi
+
+- [AGENTS.md](AGENTS.md) — Pedoman pengembangan, keamanan database, dan standar kode.
+- [docs/SYSTEM_DOCUMENTATION.md](docs/SYSTEM_DOCUMENTATION.md) — Arsitektur sistem dan alur pemrosesan data.
+- [docs/API_AND_ROUTE_DOCUMENTATION.md](docs/API_AND_ROUTE_DOCUMENTATION.md) — Daftar route, middleware, dan endpoint aplikasi.
+- [docs/DATABASE_DICTIONARY.md](docs/DATABASE_DICTIONARY.md) — Kamus tabel, kolom, dan relasi database.
+- [docs/USER_MANUAL.md](docs/USER_MANUAL.md) — Panduan penggunaan untuk Super Admin, Pegawai BPS, dan Viewer Eksekutif.
+- [docs/DEPLOYMENT_AND_MAINTENANCE.md](docs/DEPLOYMENT_AND_MAINTENANCE.md) — Panduan deployment dan pemeliharaan server.
+- [docs/SOP_BACKUP_RESTORE_DAN_MIGRATION.md](docs/SOP_BACKUP_RESTORE_DAN_MIGRATION.md) — SOP backup, restore, dan migration.
+- [docs/HANDOVER_CHECKLIST.md](docs/HANDOVER_CHECKLIST.md) — Checklist serah terima sistem.
+- [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) — Keterbatasan yang diketahui.
+- [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md) — Catatan rilis aplikasi.
+
+---
+
+## 11. Lisensi dan Pengembang
 
 - **Institusi:** Badan Pusat Statistik (BPS) Provinsi Riau
 - **Fungsi:** Sistem Informasi Data Ekspor-Impor (SIDATEX)
 - **Repositori:** [https://github.com/nailayp/sidatex](https://github.com/nailayp/sidatex)
-
----
-*Dokumentasi ini dimutakhirkan secara resmi pada Fase 2G.10.6.4.12 — Git Review Group 8.*

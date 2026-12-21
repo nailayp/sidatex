@@ -47,7 +47,7 @@ class NeracaEksporJan2025ValidationRegressionTest extends TestCase
         $this->assertTrue((bool) $wilayah1400->is_riau);
         $this->assertFalse(DB::table('master_kabkota')->where('kode_kabkota', '1400')->exists());
 
-        $path = base_path('referensi_bps/ekspor_neraca/14_Atap_ekspor_2501_PROVORIG_based.dbf');
+        $path = base_path('referensi_bps/ekspor_neraca/2025/14_Atap_ekspor_2501_PROVORIG_based.dbf');
         $this->assertFileExists($path);
 
         $previewRes = $this->actingAs($admin)->postJson(route('upload.preview'), [
@@ -95,7 +95,7 @@ class NeracaEksporJan2025ValidationRegressionTest extends TestCase
         Storage::fake('local');
         $admin = User::where('role_id', 1)->firstOrFail();
 
-        $path = base_path('referensi_bps/ekspor_neraca/14_Atap_ekspor_2501_PROVORIG_based.dbf');
+        $path = base_path('referensi_bps/ekspor_neraca/2025/14_Atap_ekspor_2501_PROVORIG_based.dbf');
         $res = $this->actingAs($admin)->postJson(route('upload.process'), [
             'excel_file_final' => new UploadedFile($path, basename($path), 'application/octet-stream', null, true),
             'sumber_data_final' => 'Neraca',

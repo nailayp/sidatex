@@ -22,7 +22,7 @@
         <div class="header-content-right">
             <div class="header-meta-box">
                 <span class="meta-label">Format Didukung</span>
-                <span class="meta-value">.DBF (dBase III/IV), .XLSX, .XLS</span>
+                <span class="meta-value">.DBF (dBase III/IV), .XLSX</span>
             </div>
             <div class="header-meta-box">
                 <span class="meta-label">Batas Ukuran</span>
@@ -94,7 +94,7 @@
             <h4 class="alert-title" id="alertTitle">Notifikasi</h4>
             <p class="alert-message" id="alertMessage">Pesan notifikasi.</p>
         </div>
-        <button type="button" class="alert-close" onclick="closeAlert()">&times;</button>
+        <button type="button" id="btnUploadCloseAlert" class="alert-close" aria-label="Tutup notifikasi">&times;</button>
     </div>
 
     <!-- TAHAP 1: FORM PENGATURAN & AREA UNGGAH -->
@@ -178,15 +178,15 @@
 
             <!-- Dropzone Area -->
             <div class="dropzone-container" id="dropzoneContainer">
-                <input type="file" id="realFileInput" name="excel_file_final" class="file-input-hidden" accept=".dbf,.xlsx,.xls">
+                <input type="file" id="realFileInput" name="excel_file_final" class="file-input-hidden" accept=".dbf,.xlsx">
 
                 <div class="dropzone-content-initial" id="dropzoneInitial">
                     <div class="dropzone-icon-circle">
                         <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#0066cc" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>
                     </div>
                     <h3 class="dropzone-title">Tarik dan letakkan berkas di sini, atau klik tombol untuk memilih berkas</h3>
-                    <p class="dropzone-subtitle">Mendukung berkas DBF mentah dari BPS RI (misal: <code>14_Atap_ekspor_2608_POD_based.DBF</code>) dan berkas Excel (.xlsx / .xls)</p>
-                    <button type="button" class="btn-browse-file" onclick="document.getElementById('realFileInput').click()">
+                    <p class="dropzone-subtitle">Mendukung berkas DBF mentah dari BPS RI (misal: <code>14_Atap_ekspor_2608_POD_based.DBF</code>) dan berkas Excel (.xlsx)</p>
+                    <button type="button" class="btn-browse-file" data-action="trigger-file-input">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
                         Pilih Berkas Komputer
                     </button>
@@ -209,10 +209,10 @@
                             </div>
                         </div>
                         <div class="selected-file-actions">
-                            <button type="button" class="btn-action-outline" onclick="document.getElementById('realFileInput').click()">
+                            <button type="button" class="btn-action-outline" data-action="trigger-file-input">
                                 Ganti Berkas
                             </button>
-                            <button type="button" class="btn-action-danger" onclick="cancelSelectedFile()">
+                            <button type="button" id="btnCancelSelectedFile" class="btn-action-danger">
                                 Batalkan
                             </button>
                         </div>
@@ -226,12 +226,144 @@
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
                     Kembali ke Manajemen Data
                 </a>
-                <button type="button" id="btnPeriksaBerkas" class="btn-primary-action" disabled onclick="executePreview()">
+                <button type="button" id="btnPeriksaBerkas" class="btn-primary-action" disabled>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
                     Periksa & Pratinjau Berkas
                 </button>
             </div>
         </form>
+
+        <!-- PANDUAN & TEMPLATE UNGGAHAN RESMI (EXCEL & STRUKTUR 4 JENIS DBF) -->
+        <div class="upload-guide-section" id="sectionUploadTemplatesGuide">
+            <div class="upload-guide-header">
+                <div>
+                    <h3 class="upload-guide-title">Template Upload &amp; Petunjuk Struktur Kolom</h3>
+                    <p class="upload-guide-subtitle">
+                        Unduh template Excel (.xlsx) resmi atau periksa spesifikasi kolom berkas mentah DBF sesuai parser aktual BPS Provinsi Riau.
+                    </p>
+                </div>
+                <div class="guide-main-tabs" role="tablist" aria-label="Kategori Panduan Upload">
+                    <button type="button" role="tab" aria-selected="true" class="guide-tab-btn active" id="btnGuideTabExcel" data-guide-tab="excel">
+                        Template Excel (.xlsx)
+                    </button>
+                    <button type="button" role="tab" aria-selected="false" class="guide-tab-btn" id="btnGuideTabDbf" data-guide-tab="dbf">
+                        Petunjuk Struktur DBF (4 Jenis Data)
+                    </button>
+                </div>
+            </div>
+
+            <!-- Panel Tab 1: Download Template Excel -->
+            <div id="guidePanelExcel" class="guide-panel active" role="tabpanel" aria-labelledby="btnGuideTabExcel">
+                <div class="guide-rule-callout">
+                    <strong>Aturan Penting Excel (.xlsx):</strong>
+                    <ul>
+                        <li>Halaman <code>/upload-data</code> khusus menerima file Excel <strong>.xlsx</strong> untuk metodologi <strong>Distribusi</strong> (<code>Ekspor</code> atau <code>Impor</code>). Format lama <code>.xls</code> ditolak.</li>
+                        <li>Jangan menduplikasi header lintas-alias pada satu sheet (misalnya <code>BULAN</code> bersama <code>MTH</code>, atau <code>TAHUN</code> bersama <code>YEAR</code>).</li>
+                        <li>Untuk berkas Excel resmi <strong>Olah Data BRS Neraca</strong> (sheet <code>RawDataEkspor</code> / <code>RawDataImpor</code>), unggah melalui halaman <a href="{{ route('neraca.upload') }}" class="guide-inline-link">/neraca/upload</a>.</li>
+                    </ul>
+                </div>
+
+                <div class="template-cards-grid">
+                    @foreach(($excelTemplateSpecs ?? []) as $spec)
+                        <article class="template-spec-card {{ !empty($spec['is_primary_upload_page']) ? 'is-primary' : 'is-neraca' }}">
+                            <div class="template-card-top">
+                                <span class="template-modul-badge {{ !empty($spec['is_primary_upload_page']) ? 'badge-dist' : 'badge-ner' }}">
+                                    {{ $spec['modul'] }} &bull; {{ $spec['jenis'] }}
+                                </span>
+                                <span class="template-sheet-pill">Sheet: <code>{{ $spec['sheet_name'] }}</code></span>
+                            </div>
+                            <h4 class="template-card-title">{{ $spec['title'] }}</h4>
+                            <p class="template-card-desc">{{ $spec['summary'] }}</p>
+                            <div class="template-cols-box">
+                                <div class="template-cols-label">Kolom Wajib:</div>
+                                <div class="template-cols-chips">
+                                    @foreach($spec['required_columns'] as $colName)
+                                        <code>{{ $colName }}</code>
+                                    @endforeach
+                                </div>
+                                @if(!empty($spec['optional_or_recommended_columns']))
+                                    <div class="template-cols-label" style="margin-top: 0.45rem;">Kolom Pendukung / Referensi:</div>
+                                    <div class="template-cols-chips">
+                                        @foreach($spec['optional_or_recommended_columns'] as $optCol)
+                                            <code class="chip-opt">{{ $optCol }}</code>
+                                        @endforeach
+                                    </div>
+                                @endif
+                            </div>
+                            <div class="template-card-footer">
+                                <span class="template-endpoint-note">{{ $spec['endpoint_label'] }}</span>
+                                <a href="{{ route('upload.template', ['type' => $spec['key']]) }}" class="btn-download-template" download>
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                                    Unduh Template (.xlsx)
+                                </a>
+                            </div>
+                        </article>
+                    @endforeach
+                </div>
+            </div>
+
+            <!-- Panel Tab 2: Petunjuk Struktur Kolom DBF (4 Jenis Resmi BPS) -->
+            <div id="guidePanelDbf" class="guide-panel" role="tabpanel" aria-labelledby="btnGuideTabDbf" style="display: none;">
+                <div class="dbf-schema-pills" role="tablist" aria-label="Pilih Skema DBF">
+                    @foreach(($dbfColumnGuides ?? []) as $schemaKey => $schema)
+                        <button type="button"
+                                class="dbf-schema-btn {{ $loop->first ? 'active' : '' }}"
+                                data-dbf-schema="{{ $schemaKey }}">
+                            {{ $schema['title'] }} ({{ $schema['column_count'] }} kolom)
+                        </button>
+                    @endforeach
+                </div>
+
+                @foreach(($dbfColumnGuides ?? []) as $schemaKey => $schema)
+                    <div class="dbf-schema-panel {{ $loop->first ? 'active' : '' }}"
+                         id="dbfSchemaPanel_{{ $schemaKey }}"
+                         style="{{ $loop->first ? '' : 'display: none;' }}">
+                        <div class="dbf-schema-meta">
+                            <div><strong>Pola Nama Berkas BPS:</strong> <code>{{ $schema['filename_pattern'] }}</code></div>
+                            <div><strong>Parser:</strong> <code>{{ $schema['parser'] }}</code></div>
+                            <div><strong>Tabel Target:</strong> <code>{{ $schema['target_table'] }}</code></div>
+                        </div>
+
+                        <ul class="dbf-schema-notes">
+                            @foreach($schema['notes'] as $note)
+                                <li>{{ $note }}</li>
+                            @endforeach
+                        </ul>
+
+                        <div class="table-scroll-container dbf-guide-table-wrap">
+                            <table class="table-custom dbf-guide-table">
+                                <thead>
+                                    <tr>
+                                        <th>Kolom DBF</th>
+                                        <th>Tipe &amp; Panjang</th>
+                                        <th>Status</th>
+                                        <th>Contoh Resmi BPS</th>
+                                        <th>Aturan Validasi &amp; Keterangan</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach($schema['columns'] as $col)
+                                        <tr>
+                                            <td><code>{{ $col['name'] }}</code></td>
+                                            <td><code>{{ $col['type'] }}</code></td>
+                                            <td>
+                                                @if(!empty($col['required']))
+                                                    <span class="badge-col-req">Wajib</span>
+                                                @else
+                                                    <span class="badge-col-opt">Referensi / Opsional</span>
+                                                @endif
+                                            </td>
+                                            <td><code>{{ $col['example'] }}</code></td>
+                                            <td>{{ $col['desc'] }}</td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        </div>
     </div>
 
     <!-- TAHAP 2 & 3: ANIMASI PEMERIKSAAN & VALIDASI -->
@@ -358,12 +490,12 @@
 
         <!-- Tombol Aksi Pratinjau -->
         <div class="form-actions-row">
-            <button type="button" class="btn-nav-back" onclick="backToUploadStage()">
+            <button type="button" id="btnBackToUploadStage" class="btn-nav-back">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
                 Ganti Berkas / Pengaturan
             </button>
             <div class="action-btn-group">
-                <button type="button" id="btnSimpanDatabase" class="btn-success-action" onclick="showConfirmSaveModal()">
+                <button type="button" id="btnSimpanDatabase" class="btn-success-action">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>
                     Simpan & Proses ke Basis Data
                 </button>
@@ -414,7 +546,7 @@
             </div>
 
             <div class="success-actions-row">
-                <button type="button" class="btn-action-outline" onclick="resetToNewUpload()">
+                <button type="button" id="btnResetToNewUpload" class="btn-action-outline">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
                     Unggah Berkas Lain
                 </button>
@@ -436,7 +568,7 @@
     <div class="modal-dialog-box">
         <div class="modal-dialog-header">
             <h3 class="modal-dialog-title">Konfirmasi Penyimpanan Data</h3>
-            <button type="button" class="modal-dialog-close" onclick="closeConfirmSaveModal()">&times;</button>
+            <button type="button" class="modal-dialog-close" data-action="close-confirm-save-modal" aria-label="Tutup modal konfirmasi">&times;</button>
         </div>
         <div class="modal-dialog-body">
             <p>Anda akan memproses dan menyimpan berkas ini ke dalam basis data operasional SIDATEX.</p>
@@ -463,8 +595,8 @@
             </p>
         </div>
         <div class="modal-dialog-footer">
-            <button type="button" class="btn-action-outline" id="btnConfirmSaveCancel" onclick="closeConfirmSaveModal()">Batalkan</button>
-            <button type="button" class="btn-primary-action" id="btnConfirmSaveSubmit" onclick="executeProcessSave()">
+            <button type="button" class="btn-action-outline" id="btnConfirmSaveCancel" data-action="close-confirm-save-modal">Batalkan</button>
+            <button type="button" class="btn-primary-action" id="btnConfirmSaveSubmit">
                 Konfirmasi & Simpan Sekarang
             </button>
         </div>
@@ -1443,11 +1575,298 @@
         cursor: pointer;
         line-height: 1;
     }
+
+    /* GUIDE & TEMPLATE SECTION */
+    .upload-guide-section {
+        margin-top: 1.75rem;
+        padding: 1.5rem 1.75rem;
+        border-top: 1px solid #e2e8f0;
+        background: #f8fafc;
+    }
+
+    .upload-guide-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        flex-wrap: wrap;
+        gap: 1rem;
+        margin-bottom: 1.15rem;
+    }
+
+    .upload-guide-title {
+        margin: 0;
+        font-size: 1.04rem;
+        font-weight: 800;
+        color: #0f1e3d;
+    }
+
+    .upload-guide-subtitle {
+        margin: 0.25rem 0 0 0;
+        font-size: 0.82rem;
+        color: #475569;
+    }
+
+    .guide-main-tabs {
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 0.45rem;
+        background: #e2e8f0;
+        padding: 0.3rem;
+        border-radius: 10px;
+    }
+
+    .guide-tab-btn {
+        border: none;
+        background: transparent;
+        color: #334155;
+        font-size: 0.8rem;
+        font-weight: 700;
+        padding: 0.5rem 0.9rem;
+        border-radius: 8px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+
+    .guide-tab-btn.active {
+        background: #0f1e3d;
+        color: #ffffff;
+        box-shadow: 0 1px 3px rgba(15, 30, 61, 0.25);
+    }
+
+    .guide-rule-callout {
+        background: #eff6ff;
+        border: 1px solid #bfdbfe;
+        border-left: 4px solid #1d4ed8;
+        border-radius: 10px;
+        padding: 0.9rem 1.1rem;
+        font-size: 0.82rem;
+        color: #1e3a8a;
+        margin-bottom: 1.1rem;
+    }
+
+    .guide-rule-callout ul {
+        margin: 0.4rem 0 0 1.2rem;
+        padding: 0;
+        line-height: 1.55;
+    }
+
+    .guide-inline-link {
+        color: #1d4ed8;
+        font-weight: 700;
+        text-decoration: underline;
+    }
+
+    .template-cards-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+        gap: 1rem;
+    }
+
+    .template-spec-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-top: 3px solid #017a87;
+        border-radius: 12px;
+        padding: 1rem 1.1rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.65rem;
+    }
+
+    .template-spec-card.is-neraca {
+        border-top-color: #c45824;
+    }
+
+    .template-card-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+    }
+
+    .template-modul-badge {
+        font-size: 0.72rem;
+        font-weight: 800;
+        padding: 0.2rem 0.55rem;
+        border-radius: 999px;
+    }
+
+    .template-modul-badge.badge-dist {
+        background: #ecfeff;
+        color: #0e7490;
+    }
+
+    .template-modul-badge.badge-ner {
+        background: #fff7ed;
+        color: #c2410c;
+    }
+
+    .template-sheet-pill {
+        font-size: 0.74rem;
+        color: #475569;
+    }
+
+    .template-card-title {
+        margin: 0;
+        font-size: 0.94rem;
+        font-weight: 800;
+        color: #0f172a;
+    }
+
+    .template-card-desc {
+        margin: 0;
+        font-size: 0.79rem;
+        color: #475569;
+        line-height: 1.45;
+    }
+
+    .template-cols-box {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 0.6rem 0.75rem;
+    }
+
+    .template-cols-label {
+        font-size: 0.72rem;
+        font-weight: 700;
+        color: #334155;
+        margin-bottom: 0.3rem;
+    }
+
+    .template-cols-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.3rem;
+    }
+
+    .template-cols-chips code {
+        font-size: 0.71rem;
+        background: #e0f2fe;
+        color: #0c4a6e;
+        padding: 0.14rem 0.42rem;
+        border-radius: 5px;
+        font-weight: 700;
+    }
+
+    .template-cols-chips code.chip-opt {
+        background: #f1f5f9;
+        color: #475569;
+        font-weight: 600;
+    }
+
+    .template-card-footer {
+        margin-top: auto;
+        padding-top: 0.45rem;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.65rem;
+        flex-wrap: wrap;
+    }
+
+    .template-endpoint-note {
+        font-size: 0.73rem;
+        font-weight: 600;
+        color: #64748b;
+    }
+
+    .btn-download-template {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        background: #0f1e3d;
+        color: #ffffff;
+        font-size: 0.78rem;
+        font-weight: 700;
+        padding: 0.45rem 0.85rem;
+        border-radius: 8px;
+        text-decoration: none;
+        transition: background 0.15s ease;
+    }
+
+    .btn-download-template:hover {
+        background: #1d4ed8;
+    }
+
+    .dbf-schema-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        margin-bottom: 1rem;
+    }
+
+    .dbf-schema-btn {
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        color: #334155;
+        font-size: 0.79rem;
+        font-weight: 700;
+        padding: 0.48rem 0.85rem;
+        border-radius: 8px;
+        cursor: pointer;
+    }
+
+    .dbf-schema-btn.active {
+        background: #017a87;
+        border-color: #017a87;
+        color: #ffffff;
+    }
+
+    .dbf-schema-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1rem 1.75rem;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 0.75rem 1rem;
+        font-size: 0.8rem;
+        color: #1e293b;
+        margin-bottom: 0.75rem;
+    }
+
+    .dbf-schema-notes {
+        margin: 0 0 0.85rem 1.2rem;
+        padding: 0;
+        font-size: 0.8rem;
+        color: #334155;
+        line-height: 1.5;
+    }
+
+    .dbf-guide-table-wrap {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        overflow-x: auto;
+        max-height: 440px;
+    }
+
+    .badge-col-req {
+        display: inline-block;
+        background: #fee2e2;
+        color: #991b1b;
+        font-size: 0.72rem;
+        font-weight: 700;
+        padding: 0.16rem 0.5rem;
+        border-radius: 999px;
+    }
+
+    .badge-col-opt {
+        display: inline-block;
+        background: #f1f5f9;
+        color: #475569;
+        font-size: 0.72rem;
+        font-weight: 600;
+        padding: 0.16rem 0.5rem;
+        border-radius: 999px;
+    }
 </style>
 @endpush
 
 @push('scripts')
-<script>
+<script nonce="{{ $cspNonce ?? '' }}">
     let activeFile = null;
     let previewDataCache = null;
     let activePreviewToken = null;
@@ -1497,8 +1916,12 @@
 
     function handleFileSelect(file) {
         const ext = file.name.split('.').pop().toLowerCase();
-        if (!['dbf', 'xlsx', 'xls'].includes(ext)) {
-            showAlert('Format Berkas Tidak Didukung', 'Harap pilih berkas dengan format .dbf, .xlsx, atau .xls.', 'error');
+        if (ext === 'xls') {
+            showAlert('Format .xls Tidak Didukung', 'Format Excel .xls lama tidak didukung. Harap simpan ulang berkas menjadi .xlsx terlebih dahulu.', 'error');
+            return;
+        }
+        if (!['dbf', 'xlsx'].includes(ext)) {
+            showAlert('Format Berkas Tidak Didukung', 'Harap pilih berkas dengan format .dbf atau .xlsx.', 'error');
             return;
         }
 
@@ -1571,6 +1994,15 @@
 
         const sumber = document.querySelector('input[name="sumber_data_final"]:checked')?.value || 'distribusi';
         const jenis = document.querySelector('input[name="jenis_data_final"]:checked')?.value || 'Ekspor';
+
+        if (sumber !== 'distribusi' && /\.(xlsx|xls)$/i.test(activeFile.name || '')) {
+            showAlert(
+                'Format Excel Khusus Distribusi',
+                'Unggahan file Excel umum di /upload-data hanya mendukung metodologi Distribusi. Untuk unggahan Excel resmi BRS (Olah Data BRS .xlsx) Neraca gunakan halaman /neraca/upload, sedangkan untuk DBF Neraca tetap pilih berkas .dbf di halaman ini.',
+                'error'
+            );
+            return;
+        }
 
         const btnPreview = document.getElementById('btnPeriksaBerkas');
         if (btnPreview) btnPreview.disabled = true;
@@ -1684,6 +2116,34 @@
         document.getElementById('kpiBarisValid').textContent = `${barisValid.toLocaleString('id-ID')} Valid`;
         document.getElementById('kpiBarisInvalid').textContent = `${barisInvalid.toLocaleString('id-ID')} Gagal`;
 
+        const btnSimpanPreview = document.getElementById('btnSimpanDatabase');
+        const hasPreviewErrors = (Number(barisInvalid) > 0 || Number(barisValid) <= 0 || result.status_validasi === 'ERROR');
+        const hasDuplicateBatch = Boolean(meta.duplikasi_batch && meta.duplikasi_batch.exists);
+        if (btnSimpanPreview) {
+            btnSimpanPreview.disabled = hasPreviewErrors || hasDuplicateBatch;
+            btnSimpanPreview.title = hasPreviewErrors
+                ? 'Perbaiki seluruh baris berstatus ERROR sebelum menyimpan ke database.'
+                : (hasDuplicateBatch ? `Periode ini sudah terdaftar pada Batch #${meta.duplikasi_batch.batch_id}.` : '');
+        }
+        if (hasPreviewErrors) {
+            const firstErr = (Array.isArray(meta.errors) && meta.errors.length > 0 && meta.errors[0].alasan)
+                ? ` Contoh: ${meta.errors[0].alasan}`
+                : '';
+            showAlert(
+                'Ditemukan Baris Tidak Valid',
+                `Terdapat ${Number(barisInvalid).toLocaleString('id-ID')} baris berstatus ERROR. Penyimpanan diblokir sampai seluruh data valid.${firstErr}`,
+                'error'
+            );
+        } else if (hasDuplicateBatch) {
+            showAlert(
+                'Periode Data Sudah Terdaftar',
+                `Periode data ini sudah memiliki batch aktif (#${meta.duplikasi_batch.batch_id}). Penyimpanan ganda diblokir untuk menjaga integritas periode.`,
+                'error'
+            );
+        } else {
+            closeAlert();
+        }
+
         const formatDecimalId = (rawVal, minFrac = 2, maxFrac = 6) => {
             if (rawVal === null || rawVal === undefined || String(rawVal).trim() === '') {
                 return null;
@@ -1778,7 +2238,7 @@
                 const isMapped = row.mapping_status ? (row.mapping_status === 'mapped') : (row.is_mapped !== false);
                 const isRowError = row.status === 'ERROR';
                 const statusBadge = isRowError
-                    ? `<span class="badge-tag-red" style="font-size: 0.7rem; padding: 2px 6px;" title="${escapeHtml(row.pesan || '')}">ERROR</span>`
+                    ? `<span class="badge-tag-red" style="font-size: 0.7rem; padding: 2px 6px;" title="${escapeHtml(row.pesan || '')}">ERROR</span>${row.pesan ? `<div style="font-size: 0.68rem; color: #b91c1c; margin-top: 2px; text-align: left; max-width: 220px; white-space: normal;">${escapeHtml(row.pesan)}</div>` : ''}`
                     : `<span class="${isMapped ? 'badge-tag-blue' : 'badge-tag-amber'}" style="font-size: 0.7rem; padding: 2px 6px;">${isMapped ? 'TERPETAKAN' : 'UNMAPPED'}</span>`;
 
                 tr.innerHTML = `
@@ -1984,6 +2444,58 @@
         document.getElementById('cardStageSuccess').style.display = 'none';
         document.getElementById('cardStageUpload').style.display = 'block';
         updateStepperUI(1);
+    }
+
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+        document.addEventListener('DOMContentLoaded', function() {
+            document.getElementById('btnUploadCloseAlert')?.addEventListener('click', closeAlert);
+
+            document.querySelectorAll('[data-action="trigger-file-input"]').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    realFileInput?.click();
+                });
+            });
+
+            document.getElementById('btnCancelSelectedFile')?.addEventListener('click', cancelSelectedFile);
+            btnPeriksaBerkas?.addEventListener('click', executePreview);
+            document.getElementById('btnBackToUploadStage')?.addEventListener('click', backToUploadStage);
+            document.getElementById('btnSimpanDatabase')?.addEventListener('click', showConfirmSaveModal);
+            document.getElementById('btnResetToNewUpload')?.addEventListener('click', resetToNewUpload);
+
+            document.querySelectorAll('[data-action="close-confirm-save-modal"]').forEach(btn => {
+                btn.addEventListener('click', closeConfirmSaveModal);
+            });
+            document.getElementById('btnConfirmSaveSubmit')?.addEventListener('click', executeProcessSave);
+
+            // Switcher tab Panduan Template Excel vs Struktur DBF (CSP-safe)
+            const guideTabBtns = document.querySelectorAll('[data-guide-tab]');
+            guideTabBtns.forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const targetTab = this.dataset.guideTab;
+                    guideTabBtns.forEach(b => {
+                        const isActive = b === this;
+                        b.classList.toggle('active', isActive);
+                        b.setAttribute('aria-selected', isActive ? 'true' : 'false');
+                    });
+                    const excelPanel = document.getElementById('guidePanelExcel');
+                    const dbfPanel = document.getElementById('guidePanelDbf');
+                    if (excelPanel) excelPanel.style.display = targetTab === 'excel' ? 'block' : 'none';
+                    if (dbfPanel) dbfPanel.style.display = targetTab === 'dbf' ? 'block' : 'none';
+                });
+            });
+
+            // Switcher sub-tab Skema 4 Jenis DBF
+            const dbfSchemaBtns = document.querySelectorAll('[data-dbf-schema]');
+            dbfSchemaBtns.forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const targetSchema = this.dataset.dbfSchema;
+                    dbfSchemaBtns.forEach(b => b.classList.toggle('active', b === this));
+                    document.querySelectorAll('.dbf-schema-panel').forEach(panel => {
+                        panel.style.display = panel.id === `dbfSchemaPanel_${targetSchema}` ? 'block' : 'none';
+                    });
+                });
+            });
+        });
     }
 </script>
 @endpush

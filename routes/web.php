@@ -52,6 +52,7 @@ Route::middleware('auth')->group(function () {
     // --- MODUL UPLOAD DATA (Khusus Super Admin) ---
     Route::middleware('superadmin')->group(function () {
         Route::get('/upload-data', [UploadController::class, 'index'])->name('upload-data');
+        Route::get('/upload-data/template/{type}', [UploadController::class, 'downloadTemplate'])->name('upload.template');
         Route::post('/upload-data/process', [UploadController::class, 'store'])->name('upload.process');
         Route::post('/upload-data/preview', [ExcelPreviewController::class, 'preview'])->name('upload.preview');
         Route::get('/upload-data/check-batch-status', [UploadController::class, 'checkBatchStatus'])->name('upload.check-status');

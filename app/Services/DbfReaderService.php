@@ -41,6 +41,22 @@ class DbfReaderService
     }
 
     /**
+     * Memastikan berkas ada di disk dan memiliki header format dBase III yang valid.
+     *
+     * @throws Exception
+     */
+    public function assertValidDbf(string $filePath): void
+    {
+        if (!file_exists($filePath)) {
+            throw new Exception("Berkas DBF tidak ditemukan: {$filePath}");
+        }
+
+        if (!$this->isDbf($filePath)) {
+            throw new Exception("Berkas bukan format DBF (dBase III) yang valid.");
+        }
+    }
+
+    /**
      * Membaca metadata dan struktur field dari header berkas DBF.
      *
      * @param string $filePath

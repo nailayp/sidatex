@@ -28,16 +28,18 @@
                     <option value="12">Desember</option>
                 </select>
                 <select id="filterTahun" class="form-select form-select-sm font-weight-bold">
-                    <option value="2026" selected>2026</option>
-                    <option value="2025">2025</option>
-                    <option value="2024">2024</option>
+                    @forelse(($availableYears ?? []) as $yr)
+                        <option value="{{ $yr }}" {{ (string) ($selectedYear ?? '') === (string) $yr ? 'selected' : '' }}>{{ $yr }}</option>
+                    @empty
+                        <option value="">Belum ada data</option>
+                    @endforelse
                 </select>
                 <button id="btnFilter" class="btn btn-primary btn-sm px-3 font-weight-bold">
                     <span class="spinner-border spinner-border-sm d-none mr-1" id="filterSpinner" role="status"></span>
                     Terapkan
                 </button>
             </div>
-            @if(Auth::user() && Auth::user()->role_id === 1)
+            @if(Auth::user() instanceof \App\Models\User && Auth::user()->isSuperAdmin())
             <a href="{{ route('upload-data') }}" class="btn btn-outline-success btn-sm font-weight-bold ml-2">
                 + Upload DBF
             </a>
@@ -274,7 +276,7 @@
 @endsection
 
 @push('scripts')
-<script>
+<script nonce="{{ $cspNonce ?? '' }}">
 document.addEventListener('DOMContentLoaded', function () {
     const filterBulan = document.getElementById('filterBulan');
     const filterTahun = document.getElementById('filterTahun');

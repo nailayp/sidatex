@@ -165,7 +165,7 @@ class RevisionFeedbackIntegrationTest extends TestCase
         }
         DB::table($txTable)->insert($txRow);
 
-        $isMigas = ($hs && (str_contains((string) ($hs->sektor ?? ''), 'Gas') || (string) ($hs->hs2 ?? '') === '27'));
+        $isMigas = app(\App\Services\HsMigasClassifier::class)->isMigas($hs);
         DB::table('monthly_trade_summaries')->insert([
             'batch_id' => $batchId,
             'status_visibilitas' => $status === 'RILIS' ? 'RILIS' : 'PRIVATE',
@@ -430,8 +430,8 @@ class RevisionFeedbackIntegrationTest extends TestCase
     public function test_dashboard_to_filtering_data_query_handoff_prepopulates_and_filters_accurately(): void
     {
         $admin = $this->getOrCreateUser(1);
-        $hsMigas = DB::table('master_hs')->where('hs2', '27')->first();
-        $hsNonMigas = DB::table('master_hs')->where('hs2', '!=', '27')->first();
+        $hsMigas = DB::table('master_hs')->where('oilgrp_code', 1)->where('is_placeholder', false)->first();
+        $hsNonMigas = DB::table('master_hs')->where('oilgrp_code', 0)->where('hs2', '!=', '27')->where('is_placeholder', false)->first();
 
         $this->seedBatchWithTransaction('distribusi', 'Ekspor', 2097, 2, 'RILIS', '500.000000', '100.000000', $hsMigas);
         $this->seedBatchWithTransaction('distribusi', 'Ekspor', 2097, 2, 'RILIS', '700.000000', '200.000000', $hsNonMigas);
@@ -655,8 +655,8 @@ class RevisionFeedbackIntegrationTest extends TestCase
         $pegawai = $this->getOrCreateUser(2);
         $viewer = $this->getOrCreateUser(3);
 
-        $hsMigas = DB::table('master_hs')->where('hs2', '27')->first();
-        $hsNonMigas = DB::table('master_hs')->where('hs2', '!=', '27')->first();
+        $hsMigas = DB::table('master_hs')->where('oilgrp_code', 1)->where('is_placeholder', false)->first();
+        $hsNonMigas = DB::table('master_hs')->where('oilgrp_code', 0)->where('hs2', '!=', '27')->where('is_placeholder', false)->first();
 
         // Data terisolasi tahun 2094:
         // - Distribusi Ekspor RILIS Migas Mar 2094 = 25 Juta

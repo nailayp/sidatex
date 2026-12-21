@@ -2,16 +2,23 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
+use App\Services\HsMigasClassifier;
 use App\Services\StatisticsCalculationService;
+use App\Support\PeriodYearHelper;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 class FilteringController extends Controller
 {
+    protected HsMigasClassifier $migasClassifier;
+
     public function __construct(
-        private readonly StatisticsCalculationService $statService
+        private readonly StatisticsCalculationService $statService,
+        ?HsMigasClassifier $migasClassifier = null
     ) {
+        $this->migasClassifier = $migasClassifier ?? app(HsMigasClassifier::class);
     }
 
     /**
@@ -22,9 +29,6 @@ class FilteringController extends Controller
         $user = Auth::user();
         $allowedStatuses = $this->statService->getAllowedStatusesForUser($user);
         $filterOptions = $this->statService->getAvailableFilterOptions($allowedStatuses);
-
-        $availableYears = $filterOptions['years'];
-        $defaultTahun = (string) ($availableYears[0] ?? date('Y'));
 
         $rawSumber = strtolower(trim((string) ($request->input('tipe_sumber') ?: $request->input('sumber', 'distribusi'))));
         $initialSumber = in_array($rawSumber, ['distribusi', 'neraca'], true) ? $rawSumber : 'distribusi';
@@ -41,16 +45,22 @@ class FilteringController extends Controller
             $initialJenis = '';
         }
 
-        $rawTahun = trim((string) $request->input('tahun', ''));
-        if ($rawTahun === '') {
-            $initialTahun = $defaultTahun;
-        } elseif (strtoupper($rawTahun) === 'ALL') {
-            $initialTahun = 'ALL';
-        } elseif (preg_match('/^\d{4}$/', $rawTahun) === 1 && in_array((int) $rawTahun, $availableYears, true)) {
-            $initialTahun = $rawTahun;
-        } else {
-            $initialTahun = $defaultTahun;
-        }
+        $sourceOpts = $filterOptions['by_source'][$initialSumber] ?? [
+            'years' => [],
+            'years_by_jenis' => ['Ekspor' => [], 'Impor' => []],
+            'komoditis' => [],
+            'kabkotas' => [],
+            'kabkotas_by_jenis' => ['Ekspor' => [], 'Impor' => []],
+            'negaras' => [],
+            'pelabuhans' => [],
+            'migas_options' => $filterOptions['migas_options'] ?? [],
+        ];
+
+        $availableYears = in_array($initialJenis, ['Ekspor', 'Impor'], true) && !empty($sourceOpts['years_by_jenis'][$initialJenis])
+            ? $sourceOpts['years_by_jenis'][$initialJenis]
+            : ($sourceOpts['years'] ?? $filterOptions['years']);
+        $defaultTahun = !empty($availableYears) ? (string) $availableYears[0] : 'ALL';
+        $initialTahun = PeriodYearHelper::resolveSelectedYear($request->input('tahun'), $availableYears, true, $defaultTahun);
 
         $initialBulan = '';
         if ($initialPeriodeMode === 'bulanan') {
@@ -73,15 +83,6 @@ class FilteringController extends Controller
 
         $rawMigas = trim((string) $request->input('migas', 'ALL'));
         $initialMigas = in_array($rawMigas, ['Migas', 'Non-Migas'], true) ? $rawMigas : 'ALL';
-
-        $sourceOpts = $filterOptions['by_source'][$initialSumber] ?? [
-            'komoditis' => [],
-            'kabkotas' => [],
-            'kabkotas_by_jenis' => ['Ekspor' => [], 'Impor' => []],
-            'negaras' => [],
-            'pelabuhans' => [],
-            'migas_options' => $filterOptions['migas_options'] ?? [],
-        ];
 
         $rawKabOptions = in_array($initialJenis, ['Ekspor', 'Impor'], true)
             ? ($sourceOpts['kabkotas_by_jenis'][$initialJenis] ?? [])
@@ -202,8 +203,8 @@ class FilteringController extends Controller
      */
     private function buildFilteredTransactionQuery(Request $request, $currentUser): array
     {
-        $isSuperAdmin = $currentUser && ((int) $currentUser->role_id === 1);
-        $isViewerEksekutif = $currentUser && ((int) $currentUser->role_id === 3 || ($currentUser->role && strtolower(trim((string) $currentUser->role->nama_role)) === 'viewer eksekutif'));
+        $isSuperAdmin = $currentUser instanceof User && $currentUser->isSuperAdmin();
+        $isViewerEksekutif = $currentUser instanceof User && $currentUser->isViewerEksekutif();
 
         $tipeSumber = strtolower((string) $request->input('tipe_sumber', 'distribusi'));
         if (!in_array($tipeSumber, ['distribusi', 'neraca'], true)) {
@@ -234,14 +235,15 @@ class FilteringController extends Controller
 
         if (!$isSuperAdmin) {
             if ($isViewerEksekutif) {
-                $query->whereIn('data_batches.status', ['RILIS', 'PRIVATE']);
+                $query->whereIn('data_batches.status', \App\Enums\BatchStatus::values());
                 $roleScope = 'Data RILIS & PRIVATE';
             } else {
-                $query->where('data_batches.status', 'RILIS');
+                $query->where('data_batches.status', \App\Enums\BatchStatus::RILIS->value);
                 $roleScope = 'Data RILIS';
             }
         } else {
-            $roleScope = 'Semua Status Aktif';
+            $query->whereIn('data_batches.status', \App\Enums\BatchStatus::values());
+            $roleScope = 'Data RILIS & PRIVATE';
         }
 
         if ($request->filled('status') && strtoupper(trim((string) $request->status)) !== 'ALL') {
@@ -329,33 +331,7 @@ class FilteringController extends Controller
                 ];
             }
             $filtersText[] = "Kategori: {$migasVal}";
-            if ($migasVal === 'Migas') {
-                $query->where(function ($q) use ($tipeSumber) {
-                    $q->where('master_hs.sektor', 'like', '%Gas%')
-                        ->orWhere('master_hs.hs2', '27');
-                    if ($tipeSumber === 'neraca') {
-                        $q->orWhere(function ($raw) {
-                            $raw->whereNull('t.hs_id')
-                                ->whereRaw("SUBSTR(t.hs_code_raw, 1, 2) = '27'");
-                        });
-                    }
-                });
-            } else {
-                $query->where(function ($q) {
-                    $q->whereNull('master_hs.sektor')
-                        ->orWhere('master_hs.sektor', 'not like', '%Gas%');
-                })->where(function ($q2) {
-                    $q2->whereNull('master_hs.hs2')
-                        ->orWhere('master_hs.hs2', '!=', '27');
-                });
-                if ($tipeSumber === 'neraca') {
-                    $query->where(function ($raw) {
-                        $raw->whereNotNull('t.hs_id')
-                            ->orWhereNull('t.hs_code_raw')
-                            ->orWhereRaw("SUBSTR(t.hs_code_raw, 1, 2) != '27'");
-                    });
-                }
-            }
+            $this->migasClassifier->applyFilter($query, $migasVal, 'master_hs');
         }
 
         if ($request->filled('provinsi_id') && strtoupper(trim((string) $request->provinsi_id)) !== 'ALL' && $request->provinsi_id !== '') {
@@ -468,16 +444,6 @@ class FilteringController extends Controller
 
     private function parseQuarterNumber(mixed $raw): ?int
     {
-        if ($raw === null || $raw === '' || strtoupper(trim((string) $raw)) === 'ALL') {
-            return null;
-        }
-
-        return match (trim((string) $raw)) {
-            '1', 'Tw-I', 'Triwulan I' => 1,
-            '2', 'Tw-II', 'Triwulan II' => 2,
-            '3', 'Tw-III', 'Triwulan III' => 3,
-            '4', 'Tw-IV', 'Triwulan IV' => 4,
-            default => null,
-        };
+        return PeriodYearHelper::parseQuarterNumber($raw);
     }
 }

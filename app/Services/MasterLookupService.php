@@ -371,8 +371,20 @@ class MasterLookupService
     public function buildHsIndex(): array
     {
         $hasPlaceholderCol = Schema::hasColumn('master_hs', 'is_placeholder');
+        $hasOilgrpCodeCol = Schema::hasColumn('master_hs', 'oilgrp_code');
         $query = DB::table('master_hs')
-            ->select('hs_id', 'hs_code', 'hs2', 'hs2_desc', 'comm_desc', 'sektor', 'oilgrp_desc', 'bec_desc')
+            ->select(
+                'hs_id',
+                'hs_code',
+                'hs2',
+                'hs2_desc',
+                'comm_desc',
+                'sektor',
+                $hasOilgrpCodeCol ? 'oilgrp_code' : DB::raw('NULL as oilgrp_code'),
+                $hasPlaceholderCol ? 'is_placeholder' : DB::raw('0 as is_placeholder'),
+                'oilgrp_desc',
+                'bec_desc'
+            )
             ->whereRaw('LENGTH(TRIM(hs_code)) = 8');
 
         if ($hasPlaceholderCol) {
@@ -537,6 +549,263 @@ class MasterLookupService
             'match_type' => $matchType,
             'candidates' => $candidates,
             'reason' => $reason,
+        ];
+    }
+
+    /**
+     * Memetakan header Excel yang wajib ada secara konsisten antara preview dan penyimpanan.
+     * PROVORIG hanya wajib untuk Ekspor Distribusi; Impor Distribusi boleh tidak menyertakannya.
+     *
+     * @param array<int, string> $headerNames Header ternormalisasi huruf kapital & trim
+     * @return array<int, string> Daftar nama kolom wajib yang hilang
+     */
+    public function findMissingExcelColumns(array $headerNames, string $jenisTransaksi): array
+    {
+        $normalized = array_values(array_unique(array_filter(array_map(
+            fn ($h) => strtoupper(trim((string) $h)),
+            $headerNames
+        ), fn ($h) => $h !== '')));
+
+        $isImpor = strtolower(trim($jenisTransaksi)) === 'impor';
+        $missing = [];
+
+        if (empty(array_intersect($normalized, ['BULAN', 'BLN', 'MONTH', 'MTH']))) {
+            $missing[] = 'BULAN';
+        }
+        if (empty(array_intersect($normalized, ['TAHUN', 'THN', 'YEAR']))) {
+            $missing[] = 'TAHUN';
+        }
+        if (empty(array_intersect($normalized, ['KODE HS', 'HS', 'HS_CODE', 'KODEHS']))) {
+            $missing[] = 'KODE HS';
+        }
+        if (empty(array_intersect($normalized, ['KODE_NGR', 'NEGARA', 'KODE_NEGARA', 'NGR']))) {
+            $missing[] = 'KODE_NGR';
+        }
+        if (empty(array_intersect($normalized, ['NETTO (KG)', 'BERAT', 'NETTO', 'WEIGHT']))) {
+            $missing[] = 'NETTO (KG)';
+        }
+        if (empty(array_intersect($normalized, ['FOB (US$)', 'CIF (US$)', 'NILAI', 'FOB', 'CIF', 'VAL', 'VALUE']))) {
+            $missing[] = $isImpor ? 'CIF/FOB/NILAI' : 'FOB (US$)';
+        }
+        if (!$isImpor && empty(array_intersect($normalized, ['PROVORIG', 'PROPASAL']))) {
+            $missing[] = 'PROVORIG';
+        }
+
+        return $missing;
+    }
+
+    /**
+     * Memuat indeks referensi wilayah (Provinsi, Kabupaten/Kota Riau, dan Master Wilayah BPS nasional)
+     * satu kali per proses unggah Excel untuk menghindari query N+1.
+     *
+     * @return array<string, mixed>
+     */
+    public function buildExcelRegionIndex(): array
+    {
+        $provinsiByCode = [];
+        foreach (DB::table('master_provinsi')->select('provinsi_id', 'kode_provinsi')->get() as $p) {
+            $normCode = $this->normalizeProvinceCode($p->kode_provinsi ?? null);
+            if ($normCode !== '') {
+                $provinsiByCode[$normCode] = (int) $p->provinsi_id;
+            }
+        }
+        $defaultRiauProvinsiId = $provinsiByCode['14'] ?? (!empty($provinsiByCode) ? reset($provinsiByCode) : 4);
+
+        $kabkotaByCode = [];
+        foreach (DB::table('master_kabkota')->select('kabkota_id', 'kode_kabkota')->get() as $k) {
+            $kode = trim((string) ($k->kode_kabkota ?? ''));
+            if ($kode !== '') {
+                $kabkotaByCode[$kode] = (int) $k->kabkota_id;
+            }
+        }
+
+        // Ekuivalensi resmi Kota Dumai: master SQLite memakai '1472', master MySQL memakai '1473'.
+        // Pertahankan kode provorig aktual saat simpan sementara relasi kabkota_id tetap terhubung.
+        if (!isset($kabkotaByCode['1473']) && isset($kabkotaByCode['1472'])) {
+            $kabkotaByCode['1473'] = $kabkotaByCode['1472'];
+        } elseif (!isset($kabkotaByCode['1472']) && isset($kabkotaByCode['1473'])) {
+            $kabkotaByCode['1472'] = $kabkotaByCode['1473'];
+        }
+
+        $nationalWilayah4Digit = [];
+        if (Schema::hasTable('master_wilayah_bps')) {
+            foreach (DB::table('master_wilayah_bps')->select('kode_wilayah', 'nama_wilayah')->get() as $w) {
+                $kode = trim((string) ($w->kode_wilayah ?? ''));
+                // Hanya terima kode wilayah 4 digit resmi non-Riau (kecualikan anomali nama bulan 1-11 & agregat 2 digit)
+                if (preg_match('/^\d{4}$/', $kode) === 1 && !str_starts_with($kode, '14') && substr($kode, 2, 2) !== '00') {
+                    $nationalWilayah4Digit[$kode] = (string) $w->nama_wilayah;
+                }
+            }
+        }
+
+        return [
+            'provinsi_by_code' => $provinsiByCode,
+            'default_riau_provinsi_id' => $defaultRiauProvinsiId,
+            'kabkota_by_code' => $kabkotaByCode,
+            'national_wilayah_by_code' => $nationalWilayah4Digit,
+        ];
+    }
+
+    /**
+     * Memisahkan resolusi provinsi pelabuhan muat/pelaporan (PROVPOD -> provinsi_id)
+     * dan wilayah asal komoditas 4 digit (PROVORIG -> provorig & kabkota_id).
+     *
+     * @param array<string, mixed> $regionIndex
+     * @param array<string, mixed> $portIndex
+     * @param array<string, mixed> $inputs
+     * @return array{status:string, provinsi_id:?int, kabkota_id:?int, provorig:?string, reason:?string}
+     */
+    public function resolveExcelRegion(
+        array $regionIndex,
+        array $portIndex,
+        string $jenisTransaksi,
+        array $inputs
+    ): array {
+        $isImpor = strtolower(trim($jenisTransaksi)) === 'impor';
+
+        // 1. Resolusi provinsi_id khusus dari PROVPOD/KD_PROV, header provinsi eksplisit, atau pelabuhan Riau terverifikasi
+        // (tidak pernah menggunakan PROVORIG).
+        $provPodNorm = $this->normalizeProvinceCode($inputs['provpod_raw'] ?? null);
+        $legacyProvNorm = $this->normalizeProvinceCode($inputs['provinsi_legacy_raw'] ?? null);
+        $pelabuhanId = isset($inputs['pelabuhan_id']) && $inputs['pelabuhan_id'] !== null
+            ? (int) $inputs['pelabuhan_id']
+            : null;
+        $portProvCode = '';
+        if ($pelabuhanId !== null && isset($portIndex['by_id'][$pelabuhanId])) {
+            $portProvCode = $this->normalizeProvinceCode($portIndex['by_id'][$pelabuhanId]->kode_provinsi ?? null);
+        }
+
+        if ($provPodNorm !== '') {
+            if ($provPodNorm !== '14') {
+                return [
+                    'status' => 'error',
+                    'provinsi_id' => null,
+                    'kabkota_id' => null,
+                    'provorig' => null,
+                    'reason' => "PROVPOD '{$provPodNorm}' bukan pelabuhan wilayah Riau (14).",
+                ];
+            }
+            $provinsiId = $regionIndex['provinsi_by_code']['14'] ?? $regionIndex['default_riau_provinsi_id'];
+        } elseif ($legacyProvNorm !== '') {
+            if (!isset($regionIndex['provinsi_by_code'][$legacyProvNorm])) {
+                return [
+                    'status' => 'error',
+                    'provinsi_id' => null,
+                    'kabkota_id' => null,
+                    'provorig' => null,
+                    'reason' => "Kode provinsi '{$legacyProvNorm}' tidak terdaftar di Master Provinsi.",
+                ];
+            }
+            $provinsiId = $regionIndex['provinsi_by_code'][$legacyProvNorm];
+        } elseif ($pelabuhanId !== null) {
+            if ($portProvCode === '14') {
+                $provinsiId = $regionIndex['provinsi_by_code']['14'] ?? $regionIndex['default_riau_provinsi_id'];
+            } else {
+                $portCodeLabel = $portProvCode !== '' ? $portProvCode : 'NULL';
+                return [
+                    'status' => 'error',
+                    'provinsi_id' => null,
+                    'kabkota_id' => null,
+                    'provorig' => null,
+                    'reason' => "Provinsi pelaporan tidak dapat dipastikan karena PROVPOD kosong dan kode_provinsi pelabuhan '{$portCodeLabel}' bukan Riau (14).",
+                ];
+            }
+        } elseif (!empty($inputs['has_provpod_col']) || !empty($inputs['has_prov_legacy_col'])) {
+            return [
+                'status' => 'error',
+                'provinsi_id' => null,
+                'kabkota_id' => null,
+                'provorig' => null,
+                'reason' => 'Kolom provinsi pelaporan (PROVPOD/PROPINSI) kosong dan tidak tersedia pelabuhan Riau terverifikasi.',
+            ];
+        } else {
+            // Template ringkas Riau tanpa kolom PROVPOD, PROPINSI, maupun pelabuhan non-Riau.
+            $provinsiId = $regionIndex['provinsi_by_code']['14'] ?? $regionIndex['default_riau_provinsi_id'];
+        }
+
+        // 2. Resolusi wilayah asal komoditas 4 digit (PROVORIG -> provorig & kabkota_id)
+        $provOrigRaw = trim((string) ($inputs['provorig_raw'] ?? ''));
+
+        if ($provOrigRaw === '') {
+            if (!$isImpor) {
+                return [
+                    'status' => 'error',
+                    'provinsi_id' => null,
+                    'kabkota_id' => null,
+                    'provorig' => null,
+                    'reason' => 'Kode wilayah asal komoditas (PROVORIG) kosong.',
+                ];
+            }
+
+            return [
+                'status' => 'matched',
+                'provinsi_id' => $provinsiId,
+                'kabkota_id' => null,
+                'provorig' => null,
+                'reason' => null,
+            ];
+        }
+
+        if (preg_match('/^\d{4}$/', $provOrigRaw) !== 1) {
+            return [
+                'status' => 'error',
+                'provinsi_id' => null,
+                'kabkota_id' => null,
+                'provorig' => null,
+                'reason' => "Kode PROVORIG '{$provOrigRaw}' tidak valid: harus berupa kode wilayah BPS 4 digit.",
+            ];
+        }
+
+        // Kode 1400 merupakan agregat Provinsi Riau resmi, bukan kabupaten/kota spesifik
+        if ($provOrigRaw === '1400') {
+            return [
+                'status' => 'matched',
+                'provinsi_id' => $provinsiId,
+                'kabkota_id' => null,
+                'provorig' => '1400',
+                'reason' => null,
+            ];
+        }
+
+        // Kode Riau (14xx) wajib cocok dengan master kabupaten/kota Riau (termasuk ekuivalensi Dumai 1472/1473)
+        if (str_starts_with($provOrigRaw, '14')) {
+            $kabkotaId = $regionIndex['kabkota_by_code'][$provOrigRaw] ?? null;
+            if ($kabkotaId === null) {
+                return [
+                    'status' => 'error',
+                    'provinsi_id' => null,
+                    'kabkota_id' => null,
+                    'provorig' => null,
+                    'reason' => "Kode wilayah Riau PROVORIG '{$provOrigRaw}' tidak terdaftar di Master Kabupaten/Kota Riau.",
+                ];
+            }
+
+            return [
+                'status' => 'matched',
+                'provinsi_id' => $provinsiId,
+                'kabkota_id' => $kabkotaId,
+                'provorig' => $provOrigRaw,
+                'reason' => null,
+            ];
+        }
+
+        // Kode luar Riau wajib terverifikasi di referensi resmi Master Wilayah BPS nasional
+        if (!isset($regionIndex['national_wilayah_by_code'][$provOrigRaw])) {
+            return [
+                'status' => 'error',
+                'provinsi_id' => null,
+                'kabkota_id' => null,
+                'provorig' => null,
+                'reason' => "Kode wilayah luar Riau PROVORIG '{$provOrigRaw}' belum terverifikasi di Master Wilayah BPS nasional.",
+            ];
+        }
+
+        return [
+            'status' => 'matched',
+            'provinsi_id' => $provinsiId,
+            'kabkota_id' => null,
+            'provorig' => $provOrigRaw,
+            'reason' => null,
         ];
     }
 

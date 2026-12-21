@@ -8,8 +8,13 @@ use Generator;
 
 /**
  * Adapter kompatibilitas mundur untuk ImportDistributionParser lama.
- * Mewarisi implementasi baru ImportDistributionDbfParser agar seluruh controller/service
- * yang memanggil ImportDistributionParser secara otomatis mendapatkan fitur bebas float.
+ * Mewarisi implementasi baru ImportDistributionDbfParser agar seluruh pemanggil
+ * legacy secara otomatis mendapatkan fitur pembacaan numerik bebas float.
+ *
+ * @deprecated Tidak lagi digunakan pada pipeline upload aktif. Gunakan
+ *             \App\Services\Parsers\ImportDistributionDbfParser melalui
+ *             \App\Services\DbfUploadValidationService::resolveParser() dan
+ *             \App\Services\BrsDataProcessingService.
  */
 class ImportDistributionParser implements DbfParserInterface
 {

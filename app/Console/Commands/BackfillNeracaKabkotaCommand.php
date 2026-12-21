@@ -381,14 +381,12 @@ class BackfillNeracaKabkotaCommand extends Command
                 }
 
                 if ($updated > 0) {
-                    DB::table('activity_logs')->insert([
-                        'user_id' => $auditUserId,
-                        'aktivitas' => 'Backfill Kabkota Neraca',
-                        'modul' => 'Data Maintenance',
-                        'deskripsi' => "Eksekusi CLI backfill kabkota_id pada {$updated} transaksi Ekspor Neraca periode {$expected['bulan']}/{$expected['tahun']} (Batch #{$batchId}, dilewati: {$validated['skipped']}, arsip: {$validated['nama_file']}).",
-                        'ip_address' => null,
-                        'created_at' => $now,
-                    ]);
+                    \App\Services\ActivityLogger::logMandatory(
+                        'Backfill Kabkota Neraca',
+                        'Data Maintenance',
+                        "Eksekusi CLI backfill kabkota_id pada {$updated} transaksi Ekspor Neraca periode {$expected['bulan']}/{$expected['tahun']} (Batch #{$batchId}, dilewati: {$validated['skipped']}, arsip: {$validated['nama_file']}).",
+                        $auditUserId
+                    );
                 }
 
                 $results[] = [

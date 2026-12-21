@@ -87,6 +87,20 @@ class DashboardExcelExportService
             'font' => ['italic' => true, 'size' => 9, 'color' => ['rgb' => '64748B']],
         ]);
 
+        if ($tableKey === 'growth_mom') {
+            $pa = $payload['period_analysis'] ?? [];
+            $ctocVal = $payload['summary']['ctoc'] ?? ($pa['ctoc'] ?? null);
+            $ctocLabel = (string) ($pa['ctoc_comparison_label'] ?? 'Kumulatif C-to-C');
+            $ctocNote = ($ctocVal !== null && is_numeric($ctocVal))
+                ? (($ctocVal > 0 ? '+' : '') . number_format((float) $ctocVal, 2, ',', '.') . '%')
+                : ('— (' . (string) ($pa['growth_reasons']['ctoc'] ?? 'Tidak dapat dihitung karena data periode pembanding belum lengkap.') . ')');
+            $sheet->setCellValue('A5', "Ringkasan C-to-C ({$ctocLabel}): {$ctocNote}");
+            $sheet->mergeCells("A5:{$lastCol}5");
+            $sheet->getStyle('A5')->applyFromArray([
+                'font' => ['bold' => true, 'size' => 9, 'color' => ['rgb' => '0F1E3D']],
+            ]);
+        }
+
         // Header Tabel di Baris 6
         $headerRow = 6;
         foreach ($headers as $idx => $hText) {
@@ -231,9 +245,9 @@ class DashboardExcelExportService
             $vals = $item['values'] ?? [];
             for ($m = 0; $m < 12; $m++) {
                 $v = $vals[$m] ?? null;
-                $row[] = ($v !== null && is_numeric($v) && (float) $v > 0) ? (float) $v : null;
+                $row[] = ($v !== null && is_numeric($v)) ? (float) $v : null;
             }
-            $row[] = (float) ($item['total'] ?? 0);
+            $row[] = (isset($item['total']) && is_numeric($item['total'])) ? (float) $item['total'] : 0.0;
             if ($isValue) {
                 $mom = $item['mom_growth'] ?? null;
                 $row[] = ($mom !== null && is_numeric($mom)) ? (float) $mom : null;
@@ -254,15 +268,15 @@ class DashboardExcelExportService
         $colTypes = ['int', 'text', 'currency', 'currency', 'currency', 'currency', 'currency'];
         $rows = [];
         foreach ($items as $idx => $item) {
-            $vals = $item['values'] ?? [0, 0, 0, 0];
+            $vals = $item['values'] ?? [null, null, null, null];
             $rows[] = [
                 $idx + 1,
                 (string) ($item['komoditi'] ?? ''),
-                ((float) ($vals[0] ?? 0)) > 0 ? (float) $vals[0] : null,
-                ((float) ($vals[1] ?? 0)) > 0 ? (float) $vals[1] : null,
-                ((float) ($vals[2] ?? 0)) > 0 ? (float) $vals[2] : null,
-                ((float) ($vals[3] ?? 0)) > 0 ? (float) $vals[3] : null,
-                (float) ($item['total'] ?? 0),
+                (isset($vals[0]) && is_numeric($vals[0])) ? (float) $vals[0] : null,
+                (isset($vals[1]) && is_numeric($vals[1])) ? (float) $vals[1] : null,
+                (isset($vals[2]) && is_numeric($vals[2])) ? (float) $vals[2] : null,
+                (isset($vals[3]) && is_numeric($vals[3])) ? (float) $vals[3] : null,
+                (isset($item['total']) && is_numeric($item['total'])) ? (float) $item['total'] : 0.0,
             ];
         }
 
@@ -303,9 +317,9 @@ class DashboardExcelExportService
             $rows[] = [
                 $idx + 1,
                 (string) ($item['periode'] ?? ''),
-                (float) ($item['nilai'] ?? 0),
+                (isset($item['nilai']) && is_numeric($item['nilai'])) ? (float) $item['nilai'] : null,
                 ($g !== null && is_numeric($g)) ? (float) $g : null,
-                (float) ($item['kumulatif'] ?? 0),
+                (isset($item['kumulatif']) && is_numeric($item['kumulatif'])) ? (float) $item['kumulatif'] : null,
             ];
         }
 
@@ -326,8 +340,8 @@ class DashboardExcelExportService
             $rows[] = [
                 $idx + 1,
                 (string) ($item['nama_bulan'] ?? ''),
-                (float) ($item['ekspor'] ?? 0),
-                (float) ($item['impor'] ?? 0),
+                (isset($item['ekspor']) && is_numeric($item['ekspor'])) ? (float) $item['ekspor'] : null,
+                (isset($item['impor']) && is_numeric($item['impor'])) ? (float) $item['impor'] : null,
                 ($hasComplete && $item['neraca'] !== null) ? (float) $item['neraca'] : null,
                 (string) ($item['status'] ?? ''),
                 ($hasComplete && $item['kumulatif'] !== null) ? (float) $item['kumulatif'] : null,

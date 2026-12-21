@@ -41,7 +41,7 @@ class NeracaEksporProvOrigSchemaTest extends TestCase
         ];
 
         foreach ($v1Expected as $filename => $spec) {
-            $path = base_path("referensi_bps/ekspor_neraca/{$filename}");
+            $path = base_path("referensi_bps/ekspor_neraca/2026/{$filename}");
             $this->assertFileExists($path);
 
             $meta = $parser->inspect($path, $filename);
@@ -62,7 +62,7 @@ class NeracaEksporProvOrigSchemaTest extends TestCase
         }
 
         foreach (['14_Atap_ekspor_2606_PROVORIG_based.DBF' => '06', '14_Atap_ekspor_2609_PROVORIG_based.DBF' => '09'] as $filename => $bulan) {
-            $path = base_path("referensi_bps/ekspor_neraca/{$filename}");
+            $path = base_path("referensi_bps/ekspor_neraca/2026/{$filename}");
             $this->assertFileExists($path);
 
             $meta = $parser->inspect($path, $filename);
@@ -97,7 +97,7 @@ class NeracaEksporProvOrigSchemaTest extends TestCase
         ];
 
         foreach ($periods as $filename => [$expectedMonth, $expectedRows, $expectedFob, $expectedNetto]) {
-            $path = base_path("referensi_bps/ekspor_neraca/{$filename}");
+            $path = base_path("referensi_bps/ekspor_neraca/2026/{$filename}");
 
             $preview = $validator->validateAndPreview($path, $filename, 'neraca', 'ekspor', 5);
             $this->assertSame(2026, (int) $preview['tahun']);
@@ -138,7 +138,7 @@ class NeracaEksporProvOrigSchemaTest extends TestCase
         $admin = User::where('role_id', 1)->firstOrFail();
 
         $filename = '14_Atap_ekspor_2601_PROVORIG_based.DBF';
-        $path = base_path("referensi_bps/ekspor_neraca/{$filename}");
+        $path = base_path("referensi_bps/ekspor_neraca/2026/{$filename}");
         $this->assertFileExists($path);
 
         DB::beginTransaction();

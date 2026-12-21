@@ -3,7 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Services\DistributionStatisticsService;
-use App\Services\DistributionUploadService;
+use App\Services\StatisticsCalculationService;
+use App\Support\PeriodYearHelper;
 use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,19 +14,19 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
 
 /**
- * Controller for Distribusi Ekspor & Impor (Upload, Preview, Process, and Dashboard API).
+ * Controller API Metrik & Dashboard Distribusi Ekspor-Impor.
  */
 class DistributionController extends Controller
 {
-    protected DistributionUploadService $uploadService;
     protected DistributionStatisticsService $statisticsService;
+    protected StatisticsCalculationService $statService;
 
     public function __construct(
-        DistributionUploadService $uploadService,
-        DistributionStatisticsService $statisticsService
+        DistributionStatisticsService $statisticsService,
+        ?StatisticsCalculationService $statService = null
     ) {
-        $this->uploadService = $uploadService;
         $this->statisticsService = $statisticsService;
+        $this->statService = $statService ?? app(StatisticsCalculationService::class);
     }
 
     /**
@@ -33,14 +34,22 @@ class DistributionController extends Controller
      */
     public function dashboardIndex(Request $request): View
     {
+        $allowedStatuses = $this->statService->getAllowedStatusesForUser(Auth::user());
+        $filterOptions = $this->statService->getAvailableFilterOptions($allowedStatuses);
+        $availableYears = $filterOptions['by_source']['distribusi']['years'] ?? [];
         $availablePeriods = $this->statisticsService->getAvailablePeriods();
-        
-        // Default tahun dan bulan terbaru
-        $selectedYear = (int)$request->input('tahun', 2026);
+
+        $selectedYear = PeriodYearHelper::resolveSelectedYear(
+            $request->input('tahun'),
+            $availableYears,
+            true,
+            $availableYears[0] ?? 'ALL'
+        );
         $selectedMonth = (int)$request->input('bulan', 9);
 
         return view('pages.distribusi-dashboard', [
             'availablePeriods' => $availablePeriods,
+            'availableYears' => $availableYears,
             'selectedYear' => $selectedYear,
             'selectedMonth' => $selectedMonth,
         ]);

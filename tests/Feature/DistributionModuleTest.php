@@ -91,7 +91,7 @@ class DistributionModuleTest extends TestCase
             new TradeAggregationService()
         );
 
-        $filePath = base_path('referensi_bps/ekspor_distribusi/14_Atap_ekspor_2609_POD_based.DBF');
+        $filePath = base_path('referensi_bps/ekspor_distribusi/2026/14_Atap_ekspor_2609_POD_based.DBF');
         $this->assertFileExists($filePath);
 
         $preview = $uploadSvc->validateAndPreview($filePath, '14_Atap_ekspor_2609_POD_based.DBF', 'ekspor');
@@ -102,5 +102,50 @@ class DistributionModuleTest extends TestCase
 
         // Harus gagal jika overwriteDuplicate = false
         $uploadSvc->processAndStore($filePath, '14_Atap_ekspor_2609_POD_based.DBF', 'ekspor', 1, false);
+    }
+
+    public function test_distribution_controller_decoupled_from_legacy_upload_service_and_metrics_endpoint_works(): void
+    {
+        $reflection = new \ReflectionClass(\App\Http\Controllers\DistributionController::class);
+        $constructor = $reflection->getConstructor();
+
+        $this->assertNotNull($constructor);
+
+        $parameterTypes = array_map(
+            static fn (\ReflectionParameter $param): ?string => $param->getType() instanceof \ReflectionNamedType
+                ? $param->getType()->getName()
+                : null,
+            $constructor->getParameters()
+        );
+
+        $this->assertNotContains(DistributionUploadService::class, $parameterTypes);
+        $this->assertSame([
+            DistributionStatisticsService::class,
+            \App\Services\StatisticsCalculationService::class,
+        ], $parameterTypes);
+
+        $controller = app(\App\Http\Controllers\DistributionController::class);
+        $this->assertInstanceOf(\App\Http\Controllers\DistributionController::class, $controller);
+
+        $user = \App\Models\User::where('role_id', 2)->first() ?? \App\Models\User::firstOrFail();
+
+        $response = $this->actingAs($user)->getJson(route('distribusi.metrics', [
+            'tahun' => 2026,
+            'bulan' => 9,
+        ]));
+
+        $response->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonStructure([
+                'success',
+                'ekspor',
+                'impor',
+                'neraca',
+                'sektor',
+                'top_commodities',
+                'top_countries',
+                'bec_impor',
+                'origin_wilayah',
+            ]);
     }
 }

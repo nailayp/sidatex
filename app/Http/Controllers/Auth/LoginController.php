@@ -7,9 +7,16 @@ use App\Services\ActivityLogger;
 use App\Services\AuthService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\MessageBag;
+use Illuminate\Support\Str;
+use Illuminate\Support\ViewErrorBag;
 
 class LoginController extends Controller
 {
+    private const MAX_LOGIN_ATTEMPTS = 5;
+    private const LOCKOUT_DECAY_SECONDS = 60;
+
     public function __construct(
         private readonly AuthService $authService
     ) {
@@ -24,7 +31,7 @@ class LoginController extends Controller
     }
 
     /**
-     * Memeriksa username dan password pengguna.
+     * Memeriksa username dan password pengguna dengan proteksi rate limiting per (akun + IP).
      */
     public function login(Request $request)
     {
@@ -34,6 +41,36 @@ class LoginController extends Controller
             'password' => ['required', 'string'],
         ]);
 
+        $throttleKey = $this->resolveThrottleKey($request);
+
+        if (RateLimiter::tooManyAttempts($throttleKey, self::MAX_LOGIN_ATTEMPTS)) {
+            $seconds = max(1, RateLimiter::availableIn($throttleKey));
+            $throttleMessage = "Terlalu banyak percobaan login gagal. Silakan coba lagi dalam {$seconds} detik.";
+
+            ActivityLogger::logSystem(
+                'Login Dibatasi Rate Limit',
+                'Autentikasi',
+                'Percobaan login berulang melampaui batas maksimal dari alamat IP terdeteksi.'
+            );
+
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()
+                    ->json([
+                        'success' => false,
+                        'message' => $throttleMessage,
+                        'retry_after' => $seconds,
+                    ], 429)
+                    ->header('Retry-After', (string) $seconds);
+            }
+
+            $errorBag = new ViewErrorBag();
+            $errorBag->put('default', new MessageBag(['username' => [$throttleMessage]]));
+
+            return response()
+                ->view('auth.login', ['errors' => $errorBag], 429)
+                ->header('Retry-After', (string) $seconds);
+        }
+
         // Autentikasi lokal standar (tetap dipertahankan dan kompatibel untuk ekstensi SSO di AuthService).
         $user = $this->authService->authenticateLocal(
             (string) $request->username,
@@ -42,6 +79,8 @@ class LoginController extends Controller
 
         // Tolak login jika akun tidak ditemukan, tidak aktif, atau password salah.
         if (!$user) {
+            RateLimiter::hit($throttleKey, self::LOCKOUT_DECAY_SECONDS);
+
             return back()
                 ->withErrors([
                     'username' => 'Username atau password tidak sesuai.',
@@ -49,24 +88,20 @@ class LoginController extends Controller
                 ->onlyInput('username');
         }
 
+        RateLimiter::clear($throttleKey);
+
         // Buat sesi login baru untuk mencegah session fixation.
         Auth::login($user);
         $request->session()->regenerate();
 
-        // Catat aktivitas Login pengguna
+        // Catat aktivitas Login pengguna (tanpa pernah menyertakan password).
         ActivityLogger::log('Login Pengguna', 'Autentikasi', "Pengguna {$user->name} ({$user->username}) berhasil masuk ke sistem.", $user->id);
 
-        // =========================================================
-        // LOGIKA PENGECEKAN ROLE UNTUK REDIRECT DASHBOARD
-        // =========================================================
-        // Asumsi: Anda memiliki kolom 'role_id' di tabel users.
-        // Jika namanya berbeda (misal 'role' atau 'id_role'), silakan sesuaikan.
-
-        // Hanya Super Admin (Role 1) diarahkan ke Upload Data; Pegawai (Role 2) & Viewer Eksekutif (Role 3) ke Dashboard
+        // Hanya Super Admin diarahkan ke Upload Data; Pegawai & Viewer Eksekutif ke Dashboard.
         $displayName = trim((string) ($user->nama ?: ($user->name ?: $user->username)));
         $welcomeMessage = "Selamat datang, {$displayName}!";
 
-        if ((int) $user->role_id === 1) {
+        if ($user->isSuperAdmin()) {
             return redirect()->route('upload-data')->with('welcome_toast', $welcomeMessage);
         }
 
@@ -89,5 +124,15 @@ class LoginController extends Controller
         $request->session()->regenerateToken();
 
         return redirect()->route('login');
+    }
+
+    /**
+     * Menghasilkan kunci throttle berbasis hash identitas + IP (tidak menyimpan password/username mentah di cache).
+     */
+    private function resolveThrottleKey(Request $request): string
+    {
+        $normalizedUsername = Str::lower(trim((string) $request->input('username', '')));
+
+        return 'login:' . sha1($normalizedUsername . '|' . (string) $request->ip());
     }
 }

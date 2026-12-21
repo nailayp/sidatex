@@ -3,8 +3,8 @@
 @section('title', 'Dashboard Neraca Perdagangan | SIDATEX BPS Provinsi Riau')
 
 @push('styles')
-<!-- Chart.js CDN -->
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<!-- Chart.js CDN (Pinned Version + SRI) -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js" integrity="sha384-15+MaZPOQzB6LgzespevqKOM2SRE6r5627BhWsFOtm0OQQS0adbw35Gsmt3mxPVE" crossorigin="anonymous" referrerpolicy="no-referrer" nonce="{{ $cspNonce ?? '' }}"></script>
 <style>
     .neraca-wrapper {
         display: flex;
@@ -136,9 +136,9 @@
             <label for="selectTahun" style="font-size: 0.85rem; font-weight: 700; color: #475569;">Tahun Periode:</label>
             <select id="selectTahun" style="padding: 0.4rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 6px; font-weight: 700; font-size: 0.9rem; background: #ffffff;">
                 @forelse($availableYears as $yr)
-                    <option value="{{ $yr }}" {{ $yr == $selectedYear ? 'selected' : '' }}>{{ $yr }}</option>
+                    <option value="{{ $yr }}" {{ (string) $yr === (string) $selectedYear ? 'selected' : '' }}>{{ $yr }}</option>
                 @empty
-                    <option value="2026">2026</option>
+                    <option value="">Belum ada data</option>
                 @endforelse
             </select>
         </div>
@@ -225,8 +225,12 @@
 </div>
 
 @push('scripts')
-<script>
+<script nonce="{{ $cspNonce ?? '' }}">
 document.addEventListener('DOMContentLoaded', function() {
+    function escapeHtml(text) {
+        const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
+        return String(text ?? '').replace(/[&<>"']/g, m => map[m]);
+    }
     if (typeof Chart !== 'undefined' && Chart.defaults?.font) {
         Chart.defaults.font.family = "'Open Sans', sans-serif";
     }
@@ -281,7 +285,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (res.sektor && res.sektor.length > 0) {
                     tbodySektor.innerHTML = res.sektor.map(sk => `
                         <tr style="border-bottom: 1px solid #f1f5f9;">
-                            <td style="padding: 0.6rem; font-weight: 600;">${sk.sektor_nama}</td>
+                            <td style="padding: 0.6rem; font-weight: 600;">${escapeHtml(sk.sektor_nama)}</td>
                             <td style="padding: 0.6rem; text-align: right;">US$ ${formatNumber(sk.total_fob)}</td>
                             <td style="padding: 0.6rem; text-align: right;">${formatNumber(sk.total_netto, 3)} kg</td>
                         </tr>
@@ -295,7 +299,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (res.bec && res.bec.length > 0) {
                     tbodyBec.innerHTML = res.bec.map(bc => `
                         <tr style="border-bottom: 1px solid #f1f5f9;">
-                            <td style="padding: 0.6rem; font-weight: 600;">${bc.kategori_bec}</td>
+                            <td style="padding: 0.6rem; font-weight: 600;">${escapeHtml(bc.kategori_bec)}</td>
                             <td style="padding: 0.6rem; text-align: right;">US$ ${formatNumber(bc.total_fob)}</td>
                             <td style="padding: 0.6rem; text-align: right;">${formatNumber(bc.total_netto, 3)} kg</td>
                         </tr>
@@ -338,6 +342,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         label: 'Neraca (Surplus/Defisit)',
                         data: monthlyData.neraca,
                         type: 'line',
+                        spanGaps: false,
                         borderColor: '#16a34a',
                         backgroundColor: '#16a34a',
                         borderWidth: 2,

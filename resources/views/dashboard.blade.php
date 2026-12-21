@@ -3,10 +3,10 @@
 @section('title', 'Dashboard Statistik Perdagangan Luar Negeri | SIDATEX BPS Provinsi Riau')
 
 @push('styles')
-<!-- Chart.js & Leaflet Maps -->
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<!-- Chart.js & Leaflet Maps (Pinned Version + SRI) -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js" integrity="sha384-15+MaZPOQzB6LgzespevqKOM2SRE6r5627BhWsFOtm0OQQS0adbw35Gsmt3mxPVE" crossorigin="anonymous" referrerpolicy="no-referrer" nonce="{{ $cspNonce ?? '' }}"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous" referrerpolicy="no-referrer" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous" referrerpolicy="no-referrer" nonce="{{ $cspNonce ?? '' }}"></script>
 
 <style>
     /* ===== CSS VARIABLES BPS RIAU (ENTERPRISE BI LIGHT THEME) ===== */
@@ -26,6 +26,12 @@
     }
 
     /* Kontainer Utama Dashboard SIDATEX */
+    .main-content-inner {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+    }
+
     .dashboard-wrapper {
         display: flex;
         flex-direction: column;
@@ -33,6 +39,7 @@
         width: 100%;
         max-width: 100%;
         min-width: 0;
+        overflow-x: clip;
         padding: 0 0 1.5rem;
         font-family: inherit;
         color: #0f172a;
@@ -43,6 +50,9 @@
         background: #ffffff;
         border: 1px solid var(--bps-border);
         border-radius: 14px;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
         overflow: hidden;
         box-shadow: 0 4px 16px -4px rgba(15, 30, 61, 0.06);
         display: flex;
@@ -319,14 +329,20 @@
     /* ===== 4 TAB NAVIGASI HORIZONTAL ===== */
     .dashboard-nav-tabs {
         display: flex;
-        gap: 0.35rem;
+        flex-wrap: nowrap;
+        gap: 0.25rem;
         border-top: 1px solid #f1f5f9;
         border-bottom: 2px solid var(--bps-border);
         padding-top: 0.25rem;
-        margin: 0 -1.5rem;
-        padding-left: 1.5rem;
-        padding-right: 1.5rem;
+        margin: 0;
+        padding-left: 0;
+        padding-right: 0;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
         overflow-x: auto;
+        scroll-snap-type: inline proximity;
         scrollbar-width: none;
         -ms-overflow-style: none;
         -webkit-overflow-scrolling: touch;
@@ -336,29 +352,55 @@
         display: none;
     }
 
-    @media (min-width: 1025px) {
-        .dashboard-nav-tabs {
-            overflow-x: visible;
-            flex-wrap: wrap;
-        }
-    }
-
     .nav-tab-button {
+        position: relative;
         display: inline-flex;
         align-items: center;
-        gap: 0.45rem;
-        padding: 0.7rem 1.1rem;
-        font-size: 0.87rem;
+        gap: 0.34rem;
+        padding: 0.62rem 0.72rem;
+        font-size: 0.8rem;
         font-weight: 700;
         color: #64748b;
         background: transparent;
         border: none;
-        border-bottom: 3px solid transparent;
         margin-bottom: -2px;
         cursor: pointer;
-        transition: all 0.2s ease;
+        transition: color 0.18s ease, background-color 0.18s ease;
         white-space: nowrap;
+        flex: 0 0 auto;
+        scroll-snap-align: start;
         border-radius: 6px 6px 0 0;
+    }
+
+    .nav-tab-button .tab-label-extra {
+        display: none;
+    }
+
+    @media (min-width: 1580px) {
+        .nav-tab-button .tab-label-extra {
+            display: inline;
+        }
+    }
+
+    @media (min-width: 1280px) {
+        .sdx-dash-workspace.is-filter-hidden .nav-tab-button .tab-label-extra {
+            display: inline;
+        }
+    }
+
+    @media (min-width: 1200px) and (max-width: 1560px) {
+        .dashboard-nav-tabs {
+            gap: 0.15rem;
+        }
+        .nav-tab-button {
+            padding: 0.58rem 0.52rem;
+            font-size: 0.76rem;
+            gap: 0.26rem;
+        }
+        .nav-tab-button .tab-icon svg {
+            width: 14px;
+            height: 14px;
+        }
     }
 
     .nav-tab-button:hover {
@@ -369,13 +411,21 @@
     .nav-tab-button[aria-selected="true"],
     .nav-tab-button.active {
         color: var(--bps-royal);
-        border-bottom-color: var(--bps-royal);
         background: #eff6ff;
+    }
+
+    .nav-tab-button[aria-selected="true"]::after,
+    .nav-tab-button.active::after {
+        content: "";
+        position: absolute;
+        inset: auto 0 0 0;
+        border-bottom: 3px solid var(--bps-royal);
     }
 
     .nav-tab-button .tab-icon {
         display: inline-flex;
         align-items: center;
+        flex-shrink: 0;
     }
 
     /* ===== LAYOUT DUA KOLOM: VISUALISASI LUAS + SIDEBAR KHUSUS FILTER DASHBOARD ===== */
@@ -385,6 +435,8 @@
         gap: 1.2rem;
         align-items: start;
         width: 100%;
+        max-width: 100%;
+        min-width: 0;
     }
 
     .sdx-dash-workspace.is-filter-hidden {
@@ -930,6 +982,7 @@
         width: 100%;
         max-width: 100%;
         min-width: 0;
+        overflow-x: clip;
         animation: fadeIn 0.2s ease-in-out;
     }
 
@@ -1115,6 +1168,7 @@
         width: 100%;
         max-width: 100%;
         min-width: 0;
+        overflow-x: clip;
         transition: border-color 0.2s, box-shadow 0.2s;
     }
 
@@ -1128,10 +1182,20 @@
         justify-content: space-between;
         align-items: center;
         flex-wrap: wrap;
-        gap: 0.5rem;
+        gap: 0.5rem 0.75rem;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
         margin-bottom: 0.9rem;
         padding-bottom: 0.6rem;
         border-bottom: 1px solid #f1f5f9;
+    }
+
+    .content-card-header > div,
+    .content-card-header h3 {
+        min-width: 0;
+        max-width: 100%;
+        overflow-wrap: anywhere;
     }
 
     .content-card-header h3 {
@@ -1140,6 +1204,7 @@
         font-weight: 800;
         color: var(--bps-navy);
         margin: 0;
+        flex: 1 1 200px;
     }
 
     .chart-container-box {
@@ -1154,15 +1219,22 @@
     }
 
     .table-responsive-box {
+        display: block;
         width: 100%;
         max-width: 100%;
         min-width: 0;
         overflow-x: auto;
+        overflow-y: auto;
         -webkit-overflow-scrolling: touch;
         border: 1px solid var(--bps-border);
         border-radius: 10px;
         max-height: 480px;
         background: #ffffff;
+        box-sizing: border-box;
+    }
+
+    #tableTradeBalanceMonthly {
+        min-width: 640px;
     }
 
     .table-responsive-box:focus-visible {
@@ -1287,6 +1359,7 @@
             grid-template-columns: minmax(0, 1fr);
         }
         .dash-filter-sidebar {
+            display: none;
             position: fixed;
             top: 0;
             right: 0;
@@ -1295,13 +1368,13 @@
             width: min(340px, 88vw);
             max-height: 100vh;
             border-radius: 16px 0 0 16px;
-            transform: translateX(106%);
-            transition: transform 0.22s ease;
             box-shadow: -12px 0 36px rgba(15, 23, 42, 0.2);
         }
-        .sdx-dash-workspace.is-drawer-open .dash-filter-sidebar {
+        #dashWorkspace.is-drawer-open #dashboardFilterSidebar {
             display: flex;
-            transform: translateX(0);
+            transform: none;
+            visibility: visible;
+            opacity: 1;
         }
         .dash-filter-backdrop {
             position: fixed;
@@ -1312,7 +1385,7 @@
             backdrop-filter: blur(2px);
             display: none;
         }
-        .sdx-dash-workspace.is-drawer-open .dash-filter-backdrop {
+        #dashWorkspace.is-drawer-open .dash-filter-backdrop {
             display: block;
         }
     }
@@ -1323,7 +1396,7 @@
     }
     @media (max-width: 768px) {
         .dashboard-header-inner { padding: 1rem 1rem 0; }
-        .dashboard-nav-tabs { margin: 0 -1rem; padding-left: 1rem; padding-right: 1rem; }
+        .dashboard-nav-tabs { margin: 0; padding-left: 0; padding-right: 0; }
         .nav-tab-button { padding: 0.6rem 0.85rem; font-size: 0.82rem; }
         .detail-tables-grid-3 { grid-template-columns: minmax(0, 1fr); }
         .kpi-grid-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1341,6 +1414,8 @@
         .kpi-grid-5, .growth-grid-5 { gap: 0.65rem; }
         .kpi-card { padding: 0.85rem 0.95rem; }
         .content-card { padding: 0.95rem 0.9rem; }
+        .content-card-header { align-items: flex-start; }
+        .modern-table th, .modern-table td { padding: 0.58rem 0.72rem; }
     }
 </style>
 @endpush
@@ -1382,12 +1457,12 @@
                         <span style="font-size: 0.6rem; color: #017A87;">●</span> Data Resmi Publik (Status: RILIS)
                     </span>
                 @endif
-                <button type="button" id="btnToggleDashFilterSidebar" class="btn-toggle-dash-filter" onclick="toggleDashboardFilterSidebar()" aria-expanded="true" aria-controls="dashboardFilterSidebar">
+                <button type="button" id="btnToggleDashFilterSidebar" class="btn-toggle-dash-filter" aria-expanded="true" aria-controls="dashboardFilterSidebar">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
                     <span>Panel Filter</span>
                     <span class="dash-filter-count-pill" id="dashFilterCountPill" style="display: none;">0</span>
                 </button>
-                <button type="button" id="btnExportAllChartsPdf" class="btn-export-pdf" onclick="exportDashboardPdf('all', this)" title="Gabungkan seluruh visualisasi dashboard aktif menjadi satu dokumen PDF">
+                <button type="button" id="btnExportAllChartsPdf" class="btn-export-pdf" data-export-pdf="all" title="Gabungkan seluruh visualisasi dashboard aktif menjadi satu dokumen PDF">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><path d="M12 18v-6"></path><path d="m9 15 3 3 3-3"></path></svg>
                     <span>Export Semua Visualisasi (PDF)</span>
                 </button>
@@ -1434,11 +1509,11 @@
                     </div>
                 </div>
                 <div class="segmented-pills">
-                    <button type="button" class="segmented-pill-btn {{ ($initialSumber ?? 'distribusi') === 'distribusi' ? 'active' : '' }}" id="btnSumberDistribusi" onclick="setDashboardSumber('distribusi')" title="Distribusi: Mengukur arus barang keluar/masuk pelabuhan Riau (POD/KDPROV) untuk analisis kepelabuhanan.">
+                    <button type="button" class="segmented-pill-btn {{ ($initialSumber ?? 'distribusi') === 'distribusi' ? 'active' : '' }}" id="btnSumberDistribusi" data-sumber="distribusi" title="Distribusi: Mengukur arus barang keluar/masuk pelabuhan Riau (POD/KDPROV) untuk analisis kepelabuhanan.">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display: inline-block; vertical-align: -2px; margin-right: 4px;"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
                         Distribusi (POD/KDPROV)
                     </button>
-                    <button type="button" class="segmented-pill-btn {{ ($initialSumber ?? 'distribusi') === 'neraca' ? 'active active-neraca' : '' }}" id="btnSumberNeraca" onclick="setDashboardSumber('neraca')" title="Neraca: Mengukur barang asal produksi Riau (PROVORIG) dan kantor pabean (KPPBC) untuk rilis BRS &amp; PDRB.">
+                    <button type="button" class="segmented-pill-btn {{ ($initialSumber ?? 'distribusi') === 'neraca' ? 'active active-neraca' : '' }}" id="btnSumberNeraca" data-sumber="neraca" title="Neraca: Mengukur barang asal produksi Riau (PROVORIG) dan kantor pabean (KPPBC) untuk rilis BRS &amp; PDRB.">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display: inline-block; vertical-align: -2px; margin-right: 4px;"><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"></path><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"></path><path d="M7 21h10"></path><path d="M12 3v18"></path><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"></path></svg>
                         Neraca (PROVORIG/KPPBC)
                     </button>
@@ -1451,15 +1526,15 @@
                     <span class="switcher-label">Jenis Data:</span>
                 </div>
                 <div class="segmented-pills">
-                    <button type="button" class="segmented-pill-btn {{ ($initialJenis ?? 'Ekspor') === 'Ekspor' ? 'active' : '' }}" id="btnJenisEkspor" onclick="setDashboardJenis('Ekspor')">
+                    <button type="button" class="segmented-pill-btn {{ ($initialJenis ?? 'Ekspor') === 'Ekspor' ? 'active' : '' }}" id="btnJenisEkspor" data-jenis="Ekspor">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display: inline-block; vertical-align: -2px; margin-right: 4px;"><path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1 .6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"></path><path d="M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.9.94 5.34 2.81 7.76"></path><path d="M19 13V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6"></path><path d="M12 10v4"></path><path d="M12 2v3"></path></svg>
                         Ekspor (FOB)
                     </button>
-                    <button type="button" class="segmented-pill-btn {{ ($initialJenis ?? 'Ekspor') === 'Impor' ? 'active' : '' }}" id="btnJenisImpor" onclick="setDashboardJenis('Impor')">
+                    <button type="button" class="segmented-pill-btn {{ ($initialJenis ?? 'Ekspor') === 'Impor' ? 'active' : '' }}" id="btnJenisImpor" data-jenis="Impor">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display: inline-block; vertical-align: -2px; margin-right: 4px;"><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path></svg>
                         Impor (CIF)
                     </button>
-                    <button type="button" class="segmented-pill-btn {{ ($initialJenis ?? 'Ekspor') === 'Neraca' ? 'active' : '' }}" id="btnJenisNeraca" onclick="setDashboardJenis('Neraca')">
+                    <button type="button" class="segmented-pill-btn {{ ($initialJenis ?? 'Ekspor') === 'Neraca' ? 'active' : '' }}" id="btnJenisNeraca" data-jenis="Neraca">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display: inline-block; vertical-align: -2px; margin-right: 4px;"><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"></path><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"></path><path d="M7 21h10"></path><path d="M12 3v18"></path><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"></path></svg>
                         Neraca Perdagangan
                     </button>
@@ -1480,30 +1555,30 @@
         </div>
 
         <!-- 4 Tab Navigasi Horizontal -->
-        <nav class="dashboard-nav-tabs" role="tablist" aria-label="Navigasi Analisis Dashboard">
-            <button type="button" role="tab" aria-selected="true" class="nav-tab-button active" id="btnTabOverview" onclick="switchDashboardTab('tabOverview', this)">
-                <span class="tab-icon">
+        <nav class="dashboard-nav-tabs" id="dashboardTabList" role="tablist" aria-label="Navigasi Analisis Dashboard">
+            <button type="button" role="tab" aria-selected="true" class="nav-tab-button active" id="btnTabOverview" data-tab="tabOverview">
+                <span class="tab-icon" aria-hidden="true">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
                 </span>
                 <span>Overview Global &amp; Tren</span>
             </button>
-            <button type="button" role="tab" aria-selected="false" class="nav-tab-button" id="btnTabTimeSeries" onclick="switchDashboardTab('tabTimeSeries', this)">
-                <span class="tab-icon">
+            <button type="button" role="tab" aria-selected="false" class="nav-tab-button" id="btnTabTimeSeries" data-tab="tabTimeSeries">
+                <span class="tab-icon" aria-hidden="true">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline><polyline points="17 6 23 6 23 12"></polyline></svg>
                 </span>
                 <span>Time Series Komoditas</span>
             </button>
-            <button type="button" role="tab" aria-selected="false" class="nav-tab-button" id="btnTabDetailMapping" onclick="switchDashboardTab('tabDetailMapping', this)">
-                <span class="tab-icon">
+            <button type="button" role="tab" aria-selected="false" class="nav-tab-button" id="btnTabDetailMapping" data-tab="tabDetailMapping">
+                <span class="tab-icon" aria-hidden="true">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon><line x1="8" y1="2" x2="8" y2="18"></line><line x1="16" y1="6" x2="16" y2="22"></line></svg>
                 </span>
                 <span>Detail &amp; Pemetaan Daerah</span>
             </button>
-            <button type="button" role="tab" aria-selected="false" class="nav-tab-button" id="btnTabTradeBalance" onclick="switchDashboardTab('tabTradeBalance', this)">
-                <span class="tab-icon">
+            <button type="button" role="tab" aria-selected="false" class="nav-tab-button" id="btnTabTradeBalance" data-tab="tabTradeBalance" aria-label="Neraca Perdagangan (Trade Balance)" title="Neraca Perdagangan (Trade Balance)">
+                <span class="tab-icon" aria-hidden="true">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"></path><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"></path><path d="M7 21h10"></path><path d="M12 3v18"></path><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"></path></svg>
                 </span>
-                <span>Neraca Perdagangan (Trade Balance)</span>
+                <span>Neraca Perdagangan<span class="tab-label-extra"> (Trade Balance)</span></span>
             </button>
         </nav>
         </div>
@@ -1522,7 +1597,7 @@
     <!-- ========================================================================= -->
     <!-- TAB 1 — OVERVIEW GLOBAL & TREN PERDAGANGAN                                 -->
     <!-- ========================================================================= -->
-    <section id="tabOverview" class="dashboard-page-section active">
+    <section id="tabOverview" class="dashboard-page-section active" role="tabpanel" aria-labelledby="btnTabOverview" tabindex="0">
 
         <!-- KARTU IKHTISAR DUA METODOLOGI BERDAMPINGAN -->
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 1rem;">
@@ -1834,7 +1909,7 @@
                         <h3 id="titleChartTrenNilaiBulan">Tren Nilai Bulanan (US$)</h3>
                         <div class="viz-filter-tags" id="tagsChartTrenNilai"></div>
                     </div>
-                    <button type="button" class="btn-export-pdf" onclick="exportDashboardPdf('tren_nilai', this)" title="Export grafik tren nilai ke PDF">
+                    <button type="button" class="btn-export-pdf" data-export-pdf="tren_nilai" title="Export grafik tren nilai ke PDF">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                         <span>Export PDF</span>
                     </button>
@@ -1848,7 +1923,7 @@
                         <h3 id="titleChartTrenVolBulan">Tren Volume Bersih Netto per Bulan (kg)</h3>
                         <div class="viz-filter-tags" id="tagsChartTrenVol"></div>
                     </div>
-                    <button type="button" class="btn-export-pdf" onclick="exportDashboardPdf('tren_netto', this)" title="Export grafik tren volume netto ke PDF">
+                    <button type="button" class="btn-export-pdf" data-export-pdf="tren_netto" title="Export grafik tren volume netto ke PDF">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                         <span>Export PDF</span>
                     </button>
@@ -1873,7 +1948,7 @@
                         <h3 id="titleChartMigasNilai">Perbandingan Nilai: Migas vs Non-Migas (US$)</h3>
                         <div class="viz-filter-tags" id="tagsChartMigasNilai"></div>
                     </div>
-                    <button type="button" class="btn-export-pdf" onclick="exportDashboardPdf('migas_nilai', this)" title="Export grafik perbandingan nilai Migas vs Non-Migas ke PDF">
+                    <button type="button" class="btn-export-pdf" data-export-pdf="migas_nilai" title="Export grafik perbandingan nilai Migas vs Non-Migas ke PDF">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                         <span>Export PDF</span>
                     </button>
@@ -1887,7 +1962,7 @@
                         <h3>Perbandingan Berat Netto: Migas vs Non-Migas (kg)</h3>
                         <div class="viz-filter-tags" id="tagsChartMigasNetto"></div>
                     </div>
-                    <button type="button" class="btn-export-pdf" onclick="exportDashboardPdf('migas_netto', this)" title="Export grafik perbandingan berat netto Migas vs Non-Migas ke PDF">
+                    <button type="button" class="btn-export-pdf" data-export-pdf="migas_netto" title="Export grafik perbandingan berat netto Migas vs Non-Migas ke PDF">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                         <span>Export PDF</span>
                     </button>
@@ -1913,7 +1988,7 @@
                         <span style="font-size: 0.74rem; color: #64748b;">Nilai transaksi &amp; berat netto</span>
                         <div class="viz-filter-tags" id="tagsChartTopNegara"></div>
                     </div>
-                    <button type="button" class="btn-export-pdf" onclick="exportDashboardPdf('top_negara', this)" title="Export grafik negara mitra ke PDF">
+                    <button type="button" class="btn-export-pdf" data-export-pdf="top_negara" title="Export grafik negara mitra ke PDF">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                         <span>Export PDF</span>
                     </button>
@@ -1931,7 +2006,7 @@
                         <span style="font-size: 0.74rem; color: #64748b;">Golongan HS teratas</span>
                         <div class="viz-filter-tags" id="tagsChartTopKomoditi"></div>
                     </div>
-                    <button type="button" class="btn-export-pdf" onclick="exportDashboardPdf('top_komoditi', this)" title="Export grafik kelompok komoditas ke PDF">
+                    <button type="button" class="btn-export-pdf" data-export-pdf="top_komoditi" title="Export grafik kelompok komoditas ke PDF">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                         <span>Export PDF</span>
                     </button>
@@ -1950,7 +2025,7 @@
                     <span style="font-size: 0.74rem; color: #64748b;">Perbandingan persentase perubahan nilai tiap bulan terhadap bulan tepat sebelumnya</span>
                     <div class="viz-filter-tags" id="tagsChartMom"></div>
                 </div>
-                <button type="button" class="btn-export-pdf" onclick="exportDashboardPdf('pertumbuhan_mom', this)" title="Export grafik pertumbuhan M-to-M ke PDF">
+                <button type="button" class="btn-export-pdf" data-export-pdf="pertumbuhan_mom" title="Export grafik pertumbuhan M-to-M ke PDF">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                     <span>Export PDF</span>
                 </button>
@@ -1965,7 +2040,7 @@
     <!-- ========================================================================= -->
     <!-- TAB 2 — TIME SERIES KOMODITAS                                              -->
     <!-- ========================================================================= -->
-    <section id="tabTimeSeries" class="dashboard-page-section">
+    <section id="tabTimeSeries" class="dashboard-page-section" role="tabpanel" aria-labelledby="btnTabTimeSeries">
         <div class="section-title-row">
             <h2>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#017A87" stroke-width="2.2" style="display: inline-block; vertical-align: -2px; margin-right: 4px;"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
@@ -1983,7 +2058,7 @@
                     <h3 id="titleTableTsBulanNilai">1. Tabulasi Perkembangan Nilai per Bulan Berdasarkan Komoditas (US$)</h3>
                     <span style="font-size: 0.75rem; color: #64748b;">Klik judul kolom untuk mengurutkan nilai</span>
                 </div>
-                <button type="button" class="btn-export-excel" onclick="exportDashboardExcel('ts_bulan_fob', this)">
+                <button type="button" class="btn-export-excel" data-export-excel="ts_bulan_fob">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                     <span>Export Excel</span>
                 </button>
@@ -2018,7 +2093,7 @@
         <div class="content-card">
             <div class="content-card-header">
                 <h3>2. Tabulasi Perkembangan Volume Bersih Netto per Bulan Berdasarkan Komoditas (kg)</h3>
-                <button type="button" class="btn-export-excel" onclick="exportDashboardExcel('ts_bulan_netto', this)">
+                <button type="button" class="btn-export-excel" data-export-excel="ts_bulan_netto">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                     <span>Export Excel</span>
                 </button>
@@ -2052,7 +2127,7 @@
         <div class="content-card">
             <div class="content-card-header">
                 <h3 id="titleTableTsTriwulanNilai">3. Tabulasi Perkembangan Nilai per Triwulan (US$)</h3>
-                <button type="button" class="btn-export-excel" onclick="exportDashboardExcel('ts_triwulan_fob', this)">
+                <button type="button" class="btn-export-excel" data-export-excel="ts_triwulan_fob">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                     <span>Export Excel</span>
                 </button>
@@ -2078,7 +2153,7 @@
     <!-- ========================================================================= -->
     <!-- TAB 3 — DETAIL ANALISIS & PEMETAAN WILAYAH (Peta Riau & Top 10)           -->
     <!-- ========================================================================= -->
-    <section id="tabDetailMapping" class="dashboard-page-section">
+    <section id="tabDetailMapping" class="dashboard-page-section" role="tabpanel" aria-labelledby="btnTabDetailMapping">
 
         <!-- 2 KPI Besar Terpisah Migas & Non-Migas -->
         <div class="kpi-grid-2">
@@ -2113,7 +2188,7 @@
                         <span style="font-size: 0.75rem; color: #64748b;">Koordinat Sentra Kabupaten &amp; Kota di Riau</span>
                         <div class="viz-filter-tags" id="tagsMapRiau"></div>
                     </div>
-                    <button type="button" class="btn-export-pdf" onclick="exportDashboardPdf('peta_kabkota', this)" title="Export peta persebaran daerah ke PDF">
+                    <button type="button" class="btn-export-pdf" data-export-pdf="peta_kabkota" title="Export peta persebaran daerah ke PDF">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                         <span>Export PDF</span>
                     </button>
@@ -2130,7 +2205,7 @@
                         <h3 id="titleChartKabkotaBar">Top 10 Kabupaten / Kota Penghasil (US$)</h3>
                         <div class="viz-filter-tags" id="tagsChartKabkota"></div>
                     </div>
-                    <button type="button" class="btn-export-pdf" onclick="exportDashboardPdf('kabkota_bar', this)" title="Export grafik kontribusi Kab/Kota ke PDF">
+                    <button type="button" class="btn-export-pdf" data-export-pdf="kabkota_bar" title="Export grafik kontribusi Kab/Kota ke PDF">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                         <span>Export PDF</span>
                     </button>
@@ -2153,7 +2228,7 @@
             <div class="content-card">
                 <div class="content-card-header">
                     <h3 id="titleTableNegaraDetail">Rincian Negara Mitra</h3>
-                    <button type="button" class="btn-export-excel" onclick="exportDashboardExcel('negara_detail', this)">
+                    <button type="button" class="btn-export-excel" data-export-excel="negara_detail">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                         <span>Export Excel</span>
                     </button>
@@ -2176,7 +2251,7 @@
             <div class="content-card">
                 <div class="content-card-header">
                     <h3>Rincian Komoditas Unggulan</h3>
-                    <button type="button" class="btn-export-excel" onclick="exportDashboardExcel('komoditi_detail', this)">
+                    <button type="button" class="btn-export-excel" data-export-excel="komoditi_detail">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                         <span>Export Excel</span>
                     </button>
@@ -2199,7 +2274,7 @@
             <div class="content-card">
                 <div class="content-card-header">
                     <h3 id="titleTablePelabuhanDetail">Rincian Pelabuhan</h3>
-                    <button type="button" class="btn-export-excel" onclick="exportDashboardExcel('pelabuhan_detail', this)">
+                    <button type="button" class="btn-export-excel" data-export-excel="pelabuhan_detail">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                         <span>Export Excel</span>
                     </button>
@@ -2224,7 +2299,7 @@
             <div class="content-card">
                 <div class="content-card-header">
                     <h3>Pertumbuhan Bulanan (MoM) &amp; Nilai Kumulatif</h3>
-                    <button type="button" class="btn-export-excel" onclick="exportDashboardExcel('growth_mom', this)">
+                    <button type="button" class="btn-export-excel" data-export-excel="growth_mom">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                         <span>Export Excel</span>
                     </button>
@@ -2247,7 +2322,7 @@
             <div class="content-card">
                 <div class="content-card-header">
                     <h3>Pertumbuhan Triwulanan (QoQ) &amp; Nilai Kumulatif</h3>
-                    <button type="button" class="btn-export-excel" onclick="exportDashboardExcel('growth_qoq', this)">
+                    <button type="button" class="btn-export-excel" data-export-excel="growth_qoq">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                         <span>Export Excel</span>
                     </button>
@@ -2272,10 +2347,10 @@
     <!-- ========================================================================= -->
     <!-- TAB 4 — NERACA PERDAGANGAN (TRADE BALANCE)                                  -->
     <!-- ========================================================================= -->
-    <section id="tabTradeBalance" class="dashboard-page-section">
+    <section id="tabTradeBalance" class="dashboard-page-section" role="tabpanel" aria-labelledby="btnTabTradeBalance">
 
         <!-- Hero Status Card Neraca Perdagangan -->
-        <div style="background: #ffffff; border: 1px solid #e2e8f0; border-top: 3px solid #122047; border-radius: 12px; padding: 1.4rem; box-shadow: 0 2px 8px rgba(18, 32, 71, 0.04);">
+        <div style="background: #ffffff; border: 1px solid #e2e8f0; border-top: 3px solid #122047; border-radius: 12px; padding: 1.4rem; box-shadow: 0 2px 8px rgba(18, 32, 71, 0.04); width: 100%; max-width: 100%; min-width: 0; overflow-x: clip;">
             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.15rem;">
                 <div style="min-width: 0;">
                     <span style="font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b;">Analisis Makro Neraca Perdagangan</span>
@@ -2328,7 +2403,7 @@
                     <span style="font-size: 0.75rem; color: #64748b;">Perbandingan devisa pada periode tahun terpilih</span>
                     <div class="viz-filter-tags" id="tagsChartTradeCompare"></div>
                 </div>
-                <button type="button" class="btn-export-pdf" onclick="exportDashboardPdf('neraca_compare', this)" title="Export grafik komparasi neraca ke PDF">
+                <button type="button" class="btn-export-pdf" data-export-pdf="neraca_compare" title="Export grafik komparasi neraca ke PDF">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                     <span>Export PDF</span>
                 </button>
@@ -2342,12 +2417,12 @@
         <div class="content-card">
             <div class="content-card-header">
                 <h3>Tabulasi Neraca Perdagangan dan Kumulatif Bulanan</h3>
-                <button type="button" class="btn-export-excel" onclick="exportDashboardExcel('trade_balance_monthly', this)">
+                <button type="button" class="btn-export-excel" data-export-excel="trade_balance_monthly">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                     <span>Export Excel</span>
                 </button>
             </div>
-            <div class="table-responsive-box" tabindex="0">
+            <div class="table-responsive-box" role="region" aria-label="Tabulasi Neraca Perdagangan dan Kumulatif Bulanan" tabindex="0">
                 <table class="modern-table" id="tableTradeBalanceMonthly">
                     <thead>
                         <tr>
@@ -2367,7 +2442,7 @@
 
 </div> <!-- /.dashboard-wrapper -->
 
-<button type="button" class="dash-filter-backdrop" id="dashFilterBackdrop" aria-label="Tutup panel filter dashboard" onclick="toggleDashboardFilterSidebar(false)"></button>
+<button type="button" class="dash-filter-backdrop" id="dashFilterBackdrop" data-action="close-dash-filter-sidebar" aria-label="Tutup panel filter dashboard"></button>
 
 <!-- SIDEBAR KHUSUS FILTER DASHBOARD (Terpisah dari Sidebar Navigasi Utama) -->
 <aside id="dashboardFilterSidebar" class="dash-filter-sidebar" aria-label="Sidebar Khusus Filter Dashboard">
@@ -2379,7 +2454,7 @@
             </h2>
             <span class="filter-status-pill is-applied" id="filterStatusPill" aria-live="polite" style="margin-top: 0.4rem;">Filter diterapkan</span>
         </div>
-        <button type="button" id="btnCloseDashFilterSidebar" class="dash-filter-close-btn" onclick="toggleDashboardFilterSidebar(false)" aria-label="Sembunyikan panel filter" title="Sembunyikan panel filter">
+        <button type="button" id="btnCloseDashFilterSidebar" class="dash-filter-close-btn" data-action="close-dash-filter-sidebar" aria-label="Sembunyikan panel filter" title="Sembunyikan panel filter">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
     </div>
@@ -2389,7 +2464,7 @@
         <span class="dash-filter-group-label">1. Periode Waktu</span>
         <div class="filter-item" id="filterItemPeriodeMode">
             <label for="filterPeriodeMode">Periode Analisis</label>
-            <select id="filterPeriodeMode" onchange="onPeriodeModeChanged()">
+            <select id="filterPeriodeMode">
                 <option value="bulanan" selected>Bulanan</option>
                 <option value="triwulanan">Triwulanan (YoY)</option>
                 <option value="tahunan">Tahunan (YoY)</option>
@@ -2397,16 +2472,16 @@
         </div>
         <div class="filter-item" id="filterItemTahun">
             <label for="filterTahun">Tahun</label>
-            <select id="filterTahun" onchange="onFilterChanged()">
-                <option value="ALL">Semua Tahun</option>
+            <select id="filterTahun" class="dash-filter-select">
+                <option value="ALL" {{ (string) $selectedTahun === 'ALL' ? 'selected' : '' }}>Semua Tahun</option>
                 @foreach($availableYears as $y)
-                    <option value="{{ $y }}" {{ ($selectedTahun == $y) ? 'selected' : '' }}>{{ $y }}</option>
+                    <option value="{{ $y }}" {{ (string) $selectedTahun === (string) $y ? 'selected' : '' }}>{{ $y }}</option>
                 @endforeach
             </select>
         </div>
         <div class="filter-item" id="filterItemBulan">
             <label for="filterBulan">Bulan</label>
-            <select id="filterBulan" onchange="onFilterChanged()">
+            <select id="filterBulan" class="dash-filter-select">
                 <option value="ALL">Semua Bulan</option>
                 <option value="1">Januari</option>
                 <option value="2">Februari</option>
@@ -2424,7 +2499,7 @@
         </div>
         <div class="filter-item" id="filterItemTriwulan">
             <label for="filterTriwulan">Triwulan</label>
-            <select id="filterTriwulan" onchange="onFilterChanged()">
+            <select id="filterTriwulan" class="dash-filter-select">
                 <option value="ALL">Semua Triwulan</option>
                 <option value="1">Triwulan I (Jan-Mar)</option>
                 <option value="2">Triwulan II (Apr-Jun)</option>
@@ -2439,7 +2514,7 @@
         <span class="dash-filter-group-label">2. Kategori &amp; Komoditas</span>
         <div class="filter-item" id="filterItemMigas">
             <label for="filterMigas">Kategori Migas / Non-Migas</label>
-            <select id="filterMigas" onchange="onFilterChanged()">
+            <select id="filterMigas" class="dash-filter-select">
                 <option value="ALL">Semua Kategori</option>
                 @foreach($migasOptions ?? ['Non-Migas', 'Migas'] as $mOpt)
                     <option value="{{ $mOpt }}">{{ $mOpt }}</option>
@@ -2448,7 +2523,7 @@
         </div>
         <div class="filter-item" id="filterItemKomoditi">
             <label for="filterKomoditi">Komoditas (Golongan HS)</label>
-            <select id="filterKomoditi" onchange="onFilterChanged()">
+            <select id="filterKomoditi" class="dash-filter-select">
                 <option value="ALL">Semua Komoditas</option>
                 @foreach($komoditis as $k)
                     <option value="{{ $k->hs2 }}">HS {{ $k->hs2 }} — {{ \Illuminate\Support\Str::limit($k->hs2_desc, 22) }}</option>
@@ -2462,7 +2537,7 @@
         <span class="dash-filter-group-label">3. Wilayah &amp; Kepabeanan</span>
         <div class="filter-item" id="filterItemKabkota" @if($kabkotas->isEmpty()) style="display: none;" @endif>
             <label for="filterKabkota" id="labelFilterKabkota">Kab/Kota Riau</label>
-            <select id="filterKabkota" onchange="onFilterChanged()">
+            <select id="filterKabkota" class="dash-filter-select">
                 <option value="ALL">Semua Wilayah</option>
                 @foreach($kabkotas as $kb)
                     <option value="{{ $kb->kabkota_id }}">{{ $kb->nama_kabkota }}</option>
@@ -2471,7 +2546,7 @@
         </div>
         <div class="filter-item" id="filterItemNegara">
             <label for="filterNegara" id="labelFilterNegara">Negara Mitra</label>
-            <select id="filterNegara" onchange="onFilterChanged()">
+            <select id="filterNegara" class="dash-filter-select">
                 <option value="ALL">Semua Negara</option>
                 @foreach($negaras as $neg)
                     <option value="{{ $neg->negara_id }}">{{ $neg->kode_negara }} - {{ $neg->nama_negara }}</option>
@@ -2480,7 +2555,7 @@
         </div>
         <div class="filter-item" id="filterItemPelabuhan">
             <label for="filterPelabuhan" id="labelFilterPelabuhan">Pelabuhan</label>
-            <select id="filterPelabuhan" onchange="onFilterChanged()">
+            <select id="filterPelabuhan" class="dash-filter-select">
                 <option value="ALL">Semua Pelabuhan</option>
                 @foreach($pelabahans ?? [] as $pel)
                     <option value="{{ $pel->pelabuhan_id }}">{{ $pel->nama_pelabuhan }}</option>
@@ -2491,15 +2566,15 @@
 
     <!-- Aksi Filter & Tautan Data Terfilter -->
     <div class="dash-filter-actions">
-        <button type="button" id="btnApplyDashboardFilter" class="btn-apply-filter" style="width: 100%; height: 38px;" onclick="applyDashboardFilters()" title="Terapkan seluruh pilihan filter ke grafik, KPI, peta, tabel, dan ekspor">
+        <button type="button" id="btnApplyDashboardFilter" class="btn-apply-filter" style="width: 100%; height: 38px;" title="Terapkan seluruh pilihan filter ke grafik, KPI, peta, tabel, dan ekspor">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
             <span>Terapkan Filter</span>
         </button>
-        <button type="button" id="btnResetDashboardFilter" class="btn-reset-filter" style="width: 100%; height: 36px;" onclick="resetAllFilters()">
+        <button type="button" id="btnResetDashboardFilter" class="btn-reset-filter" style="width: 100%; height: 36px;">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>
             <span>Reset Filter</span>
         </button>
-        <button type="button" id="btnViewFilteredData" class="btn-view-filtered-data" onclick="openFilteredDataInNewTab()" title="Buka halaman Filtering Data pada tab baru dengan parameter filter Dashboard yang sedang aktif">
+        <button type="button" id="btnViewFilteredData" class="btn-view-filtered-data" title="Buka halaman Filtering Data pada tab baru dengan parameter filter Dashboard yang sedang aktif">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
             <span>Lihat Data yang Sudah Difilter</span>
         </button>
@@ -2509,7 +2584,7 @@
 @endsection
 
 @push('scripts')
-<script>
+<script nonce="{{ $cspNonce ?? '' }}">
 /**
  * Global State Single Dashboard SIDATEX
  */
@@ -2521,7 +2596,7 @@ let riauMap = null;
 let riauMapLayer = null;
 let appliedFilterState = null;
 
-const defaultDashboardTahun = @json((string) ($selectedTahun ?? '2026'));
+const defaultDashboardTahun = @json((string) ($selectedTahun ?? 'ALL'));
 const filterOptionsBySource = @json($filterOptionsBySource ?? []);
 const filteringDataRoute = @json(route('filtering-data'));
 
@@ -2560,16 +2635,21 @@ function syncDashboardSourceOptions(sumber, preserveSelection = true) {
     if (!srcOpts) return;
 
     const tahunEl = document.getElementById('filterTahun');
-    if (tahunEl && Array.isArray(srcOpts.years)) {
+    const yearList = (srcOpts.years_by_jenis && (currentJenis === 'Ekspor' || currentJenis === 'Impor') && Array.isArray(srcOpts.years_by_jenis[currentJenis]) && srcOpts.years_by_jenis[currentJenis].length > 0)
+        ? srcOpts.years_by_jenis[currentJenis]
+        : (Array.isArray(srcOpts.years) ? srcOpts.years : []);
+    if (tahunEl) {
         const prevTahun = preserveSelection ? (tahunEl.value || defaultDashboardTahun) : defaultDashboardTahun;
-        populateFilterSelect(tahunEl, 'Semua Tahun', srcOpts.years, y => y, y => y, false);
-        const yearStrings = srcOpts.years.map(y => String(y));
+        populateFilterSelect(tahunEl, 'Semua Tahun', yearList, y => y, y => y, false);
+        const yearStrings = yearList.map(y => String(y));
         if (prevTahun === 'ALL' || yearStrings.includes(String(prevTahun))) {
             tahunEl.value = String(prevTahun);
         } else if (yearStrings.includes(String(defaultDashboardTahun))) {
             tahunEl.value = String(defaultDashboardTahun);
         } else if (yearStrings.length > 0) {
             tahunEl.value = yearStrings[0];
+        } else {
+            tahunEl.value = 'ALL';
         }
     }
 
@@ -2849,6 +2929,7 @@ function setDashboardJenis(jenis) {
     const pendingNow = readPendingFilterState();
     if (appliedFilterState) {
         appliedFilterState.jenis = currentJenis;
+        appliedFilterState.tahun = pendingNow.tahun;
         appliedFilterState.kabkota_id = pendingNow.kabkota_id;
     } else {
         commitAppliedFilterState();
@@ -3016,17 +3097,26 @@ function applyDashboardFilters() {
  */
 function switchDashboardTab(tabId, btnElement) {
     activeTab = tabId;
-    document.querySelectorAll('.dashboard-page-section').forEach(sec => sec.classList.remove('active'));
+    document.querySelectorAll('.dashboard-page-section').forEach(sec => {
+        sec.classList.remove('active');
+        sec.removeAttribute('tabindex');
+    });
     document.querySelectorAll('.nav-tab-button').forEach(btn => {
         btn.classList.remove('active');
         btn.setAttribute('aria-selected', 'false');
     });
 
     const targetSection = document.getElementById(tabId);
-    if (targetSection) targetSection.classList.add('active');
+    if (targetSection) {
+        targetSection.classList.add('active');
+        targetSection.setAttribute('tabindex', '0');
+    }
     if (btnElement) {
         btnElement.classList.add('active');
         btnElement.setAttribute('aria-selected', 'true');
+        if (typeof btnElement.scrollIntoView === 'function') {
+            btnElement.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+        }
     }
 
     updateDynamicLabels();
@@ -3266,11 +3356,18 @@ function updateTab1Overview(res) {
     const compText = document.getElementById('periodComparisonText');
     const compBadge = document.getElementById('periodComparisonBadge');
     if (compBanner && compText && compBadge) {
-        if (periodAnalysis.comparison_note) {
+        const pcCurr = res.period_completeness?.current || periodAnalysis.period_completeness?.current || null;
+        const missingList = Array.isArray(pcCurr?.missing_months) ? pcCurr.missing_months : [];
+        const shortMonths = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+        const missingSuffix = (missingList.length > 0 && missingList.length < 12)
+            ? ` · Bulan belum tersedia (${pcCurr.tahun || ''}): ${missingList.map(m => shortMonths[m] || m).join(', ')}.`
+            : '';
+        if (periodAnalysis.comparison_note || missingSuffix !== '') {
             compBanner.style.display = 'flex';
-            compBanner.classList.toggle('is-partial', Boolean(periodAnalysis.is_partial));
-            compText.textContent = periodAnalysis.comparison_note;
-            compBadge.textContent = periodAnalysis.is_partial
+            const isPartialState = Boolean(periodAnalysis.is_partial) || (missingList.length > 0 && missingList.length < 12);
+            compBanner.classList.toggle('is-partial', isPartialState);
+            compText.textContent = `${periodAnalysis.comparison_note || ''}${missingSuffix}`.trim();
+            compBadge.textContent = isPartialState
                 ? 'Cakupan Parsial (Setara)'
                 : (periodAnalysis.is_comparable ? 'Komparasi Setara' : 'Pembanding Kosong');
         } else {
@@ -3578,6 +3675,7 @@ function renderLineChart(canvasId, labels, dataValues, datasetLabel, colorHex, u
             datasets: [{
                 label: datasetLabel,
                 data: dataValues,
+                spanGaps: false,
                 borderColor: colorHex,
                 backgroundColor: colorHex + '1A',
                 pointBackgroundColor: colorHex,
@@ -3593,6 +3691,7 @@ function renderLineChart(canvasId, labels, dataValues, datasetLabel, colorHex, u
         options: {
             responsive: true,
             maintainAspectRatio: false,
+            spanGaps: false,
             plugins: { legend: { display: false } },
             scales: {
                 x: { grid: { display: false } },
@@ -3614,10 +3713,10 @@ function renderDualLineChart(canvasId, labels, dataMigas, dataNonMigas, labelMig
         : (document.getElementById('filterMigas')?.value || 'ALL');
     const datasets = [];
     if (activeMigasFilter !== 'Migas') {
-        datasets.push({ label: labelNonMigas, data: dataNonMigas, borderColor: '#017A87', backgroundColor: '#017A8715', pointBackgroundColor: '#017A87', fill: true, tension: 0.28, borderWidth: 2.2, pointRadius: 3.5 });
+        datasets.push({ label: labelNonMigas, data: dataNonMigas, spanGaps: false, borderColor: '#017A87', backgroundColor: '#017A8715', pointBackgroundColor: '#017A87', fill: true, tension: 0.28, borderWidth: 2.2, pointRadius: 3.5 });
     }
     if (activeMigasFilter !== 'Non-Migas') {
-        datasets.push({ label: labelMigas, data: dataMigas, borderColor: '#F79039', backgroundColor: '#F7903915', pointBackgroundColor: '#F79039', fill: true, tension: 0.28, borderWidth: 2.2, pointRadius: 3.5 });
+        datasets.push({ label: labelMigas, data: dataMigas, spanGaps: false, borderColor: '#F79039', backgroundColor: '#F7903915', pointBackgroundColor: '#F79039', fill: true, tension: 0.28, borderWidth: 2.2, pointRadius: 3.5 });
     }
     const ctx = canvas.getContext('2d');
     dashboardCharts[canvasId] = new Chart(ctx, {
@@ -3629,6 +3728,7 @@ function renderDualLineChart(canvasId, labels, dataMigas, dataNonMigas, labelMig
         options: {
             responsive: true,
             maintainAspectRatio: false,
+            spanGaps: false,
             plugins: { legend: { position: 'top', labels: { boxWidth: 12, font: { weight: 'bold' } } } },
             scales: {
                 x: { grid: { display: false } },
@@ -3725,7 +3825,7 @@ function renderTimeSeriesTable(tableId, dataList, showMom) {
         const values = Array.isArray(item.values) ? item.values : [];
         let html = `<td style="font-weight:700; color:#0f172a;">${escapeHtml(item.komoditi)}</td>`;
         values.forEach(v => {
-            html += `<td style="text-align:right;">${(isValidNumber(v) && Number(v) > 0) ? formatNullableNumber(v) : '—'}</td>`;
+            html += `<td style="text-align:right;">${isValidNumber(v) ? formatNullableNumber(v) : '—'}</td>`;
         });
         html += `<td style="text-align:right; font-weight:800; color:#0284c7;">${formatNullableNumber(item.total)}</td>`;
 
@@ -3756,7 +3856,7 @@ function renderTriwulanTable(tableId, dataList) {
         const values = Array.isArray(item.values) ? item.values : [];
         let html = `<td style="font-weight:700; color:#0f172a;">${escapeHtml(item.komoditi)}</td>`;
         values.forEach(v => {
-            html += `<td style="text-align:right;">${(isValidNumber(v) && Number(v) > 0) ? formatNullableCurrency(v, '$ ') : '—'}</td>`;
+            html += `<td style="text-align:right;">${isValidNumber(v) ? formatNullableCurrency(v, '$ ') : '—'}</td>`;
         });
         html += `<td style="text-align:right; font-weight:800; color:#0369a1;">${formatNullableCurrency(item.total, '$ ')}</td>`;
         tr.innerHTML = html;
@@ -3990,23 +4090,32 @@ function renderGrowthHighlights(res) {
         if (unitEl && unitText) unitEl.textContent = unitText;
 
         setGrowthKpiValue(valId, pct);
+        const valEl = valId ? document.getElementById(valId) : null;
+        if (valEl) {
+            valEl.title = !isValidNumber(pct) ? (detailText || 'Data pembanding belum lengkap') : (periodText || '');
+        }
 
         const dirEl = dirId ? document.getElementById(dirId) : null;
         if (dirEl) {
             if (!isValidNumber(pct)) {
                 dirEl.textContent = inactiveLabel || 'Belum tersedia';
                 dirEl.className = 'growth-hl-dir is-na';
+                dirEl.title = detailText || '';
             } else {
                 const n = Number(pct);
                 dirEl.textContent = n > 0 ? '▲ Naik' : (n < 0 ? '▼ Turun' : '• Tetap');
                 dirEl.className = `growth-hl-dir ${n > 0 ? 'is-up' : (n < 0 ? 'is-down' : 'is-flat')}`;
+                dirEl.title = '';
             }
         }
         const periodEl = periodId ? document.getElementById(periodId) : null;
         if (periodEl) periodEl.textContent = periodText || '—';
 
         const detailEl = detailId ? document.getElementById(detailId) : null;
-        if (detailEl) detailEl.textContent = detailText || 'Pembanding: —';
+        if (detailEl) {
+            detailEl.textContent = detailText || 'Pembanding: —';
+            detailEl.title = detailText || '';
+        }
     };
 
     const activeTahun = pa.tahun || sum.tahun || document.getElementById('filterTahun')?.value || '';
@@ -4016,6 +4125,13 @@ function renderGrowthHighlights(res) {
     const prevYearText = hasNumericYear ? String(parsedYear - 1) : 'Tahun Sebelumnya';
     const romanMap = ['', 'I', 'II', 'III', 'IV'];
 
+    const hasScopeData = (
+        Number(sum.total_fob || 0) !== 0 ||
+        Number(sum.total_netto || 0) !== 0 ||
+        Number(sum.total_negara || 0) > 0 ||
+        Number(sum.total_komoditi || 0) > 0
+    );
+
     const { targetQuarter, selectedTw, hasCurr: qtrHasCurr } = resolveTargetQuarterlyRow(res?.quarterly_yoy || pa.quarterly_yoy || [], mode);
     let qtrPeriod = `Periode Triwulan (${currYearText}) vs (${prevYearText})`;
     let qtrNilaiPct = null;
@@ -4023,7 +4139,7 @@ function renderGrowthHighlights(res) {
     let qtrNilaiDetail = 'Pembanding: Data periode pembanding belum tersedia';
     let qtrVolDetail = 'Pembanding: Data periode pembanding belum tersedia';
 
-    if (targetQuarter && qtrHasCurr) {
+    if (hasScopeData && targetQuarter && qtrHasCurr) {
         const qNum = Number(targetQuarter.triwulan) || 1;
         const qRoman = romanMap[qNum] || String(qNum);
         qtrPeriod = `Triwulan ${qRoman} ${currYearText} vs Triwulan ${qRoman} ${prevYearText}`;
@@ -4043,6 +4159,7 @@ function renderGrowthHighlights(res) {
 
     const qtoqDet = pa.qtoq_detail || {};
     const ctocDet = pa.ctoc_detail || {};
+    const growthReasons = pa.growth_reasons || {};
     const annual = pa.annual_yoy || {};
     const isBulanan = (mode === 'bulanan');
     const isTriwulanan = (mode === 'triwulanan');
@@ -4052,18 +4169,22 @@ function renderGrowthHighlights(res) {
     applyCard({
         valId: 'kpiMtom', unitId: 'unitGrowthNilaiMtom', dirId: 'dirGrowthNilaiMtom',
         periodId: 'periodGrowthNilaiMtom', detailId: 'detailGrowthNilaiMtom',
-        pct: isBulanan ? sum.mtom : null, unitText: valUnit,
-        inactiveLabel: isBulanan ? 'Belum tersedia' : 'Non-aktif',
-        periodText: isBulanan ? (pa.mtom_comparison_label || hl.nilai_mtom?.comparison_period || 'Bulan berjalan vs bulan sebelumnya') : `Khusus mode Bulanan (aktif: ${mode})`,
-        detailText: isBulanan ? fmtPairDetail(hl.nilai_mtom?.current_value, hl.nilai_mtom?.previous_value, true) : 'Gunakan mode Bulanan untuk M-to-M',
+        pct: (hasScopeData && isBulanan) ? sum.mtom : null, unitText: valUnit,
+        inactiveLabel: (hasScopeData && !isBulanan) ? 'Non-aktif' : 'Belum tersedia',
+        periodText: isBulanan ? (hasScopeData ? (pa.mtom_comparison_label || hl.nilai_mtom?.comparison_period || 'Bulan berjalan vs bulan sebelumnya') : 'Data periode berjalan belum tersedia') : `Khusus mode Bulanan (aktif: ${mode})`,
+        detailText: (hasScopeData && isBulanan)
+            ? (isValidNumber(sum.mtom) ? fmtPairDetail(hl.nilai_mtom?.current_value, hl.nilai_mtom?.previous_value, true) : (growthReasons.mtom || fmtPairDetail(hl.nilai_mtom?.current_value, hl.nilai_mtom?.previous_value, true)))
+            : (isBulanan ? (growthReasons.mtom || 'Pembanding: Data periode berjalan belum tersedia') : 'Gunakan mode Bulanan untuk M-to-M'),
     });
     applyCard({
         valId: 'kpiMtomVolume', unitId: 'unitGrowthVolMtom', dirId: 'dirGrowthVolMtom',
         periodId: 'periodGrowthVolMtom', detailId: 'detailGrowthVolMtom',
-        pct: isBulanan ? sum.mtom_volume : null, unitText: volUnit,
-        inactiveLabel: isBulanan ? 'Belum tersedia' : 'Non-aktif',
-        periodText: isBulanan ? (pa.mtom_comparison_label || hl.volume_mtom?.comparison_period || 'Bulan berjalan vs bulan sebelumnya') : `Khusus mode Bulanan (aktif: ${mode})`,
-        detailText: isBulanan ? fmtPairDetail(hl.volume_mtom?.current_value, hl.volume_mtom?.previous_value, false) : 'Gunakan mode Bulanan untuk M-to-M',
+        pct: (hasScopeData && isBulanan) ? sum.mtom_volume : null, unitText: volUnit,
+        inactiveLabel: (hasScopeData && !isBulanan) ? 'Non-aktif' : 'Belum tersedia',
+        periodText: isBulanan ? (hasScopeData ? (pa.mtom_comparison_label || hl.volume_mtom?.comparison_period || 'Bulan berjalan vs bulan sebelumnya') : 'Data periode berjalan belum tersedia') : `Khusus mode Bulanan (aktif: ${mode})`,
+        detailText: (hasScopeData && isBulanan)
+            ? (isValidNumber(sum.mtom_volume) ? fmtPairDetail(hl.volume_mtom?.current_value, hl.volume_mtom?.previous_value, false) : (hl.volume_mtom?.reason || growthReasons.mtom || fmtPairDetail(hl.volume_mtom?.current_value, hl.volume_mtom?.previous_value, false)))
+            : (isBulanan ? (growthReasons.mtom || 'Pembanding: Data periode berjalan belum tersedia') : 'Gunakan mode Bulanan untuk M-to-M'),
     });
 
     // 2. Q-to-Q (Nilai & Volume — aktif pada mode Bulanan & Triwulanan)
@@ -4071,35 +4192,43 @@ function renderGrowthHighlights(res) {
     applyCard({
         valId: 'kpiQtoq', unitId: 'unitGrowthNilaiQtoq', dirId: 'dirGrowthNilaiQtoq',
         periodId: 'periodGrowthNilaiQtoq', detailId: 'detailGrowthNilaiQtoq',
-        pct: allowQtoq ? sum.qtoq : null, unitText: valUnit,
-        inactiveLabel: allowQtoq ? 'Belum tersedia' : 'Non-aktif',
-        periodText: allowQtoq ? (pa.qtoq_comparison_label || 'Triwulan berjalan vs triwulan sebelumnya') : `Khusus Bulanan / Triwulanan`,
-        detailText: allowQtoq ? fmtPairDetail(qtoqDet.curr_nilai, qtoqDet.prev_nilai, true) : 'Gunakan mode Bulanan/Triwulanan',
+        pct: (hasScopeData && allowQtoq) ? sum.qtoq : null, unitText: valUnit,
+        inactiveLabel: (hasScopeData && !allowQtoq) ? 'Non-aktif' : 'Belum tersedia',
+        periodText: allowQtoq ? (hasScopeData ? (pa.qtoq_comparison_label || 'Triwulan berjalan vs triwulan sebelumnya') : 'Data periode berjalan belum tersedia') : `Khusus Bulanan / Triwulanan`,
+        detailText: (hasScopeData && allowQtoq)
+            ? (isValidNumber(sum.qtoq) ? fmtPairDetail(qtoqDet.curr_nilai, qtoqDet.prev_nilai, true) : (growthReasons.qtoq || 'Triwulan berjalan/pembanding belum lengkap 3 bulan penuh'))
+            : (allowQtoq ? (growthReasons.qtoq || 'Pembanding: Data periode berjalan belum tersedia') : 'Gunakan mode Bulanan/Triwulanan'),
     });
     applyCard({
         valId: 'kpiQtoqVolume', unitId: 'unitGrowthVolQtoq', dirId: 'dirGrowthVolQtoq',
         periodId: 'periodGrowthVolQtoq', detailId: 'detailGrowthVolQtoq',
-        pct: allowQtoq ? sum.qtoq_volume : null, unitText: volUnit,
-        inactiveLabel: allowQtoq ? 'Belum tersedia' : 'Non-aktif',
-        periodText: allowQtoq ? (pa.qtoq_comparison_label || 'Triwulan berjalan vs triwulan sebelumnya') : `Khusus Bulanan / Triwulanan`,
-        detailText: allowQtoq ? fmtPairDetail(qtoqDet.curr_volume, qtoqDet.prev_volume, false) : 'Gunakan mode Bulanan/Triwulanan',
+        pct: (hasScopeData && allowQtoq) ? sum.qtoq_volume : null, unitText: volUnit,
+        inactiveLabel: (hasScopeData && !allowQtoq) ? 'Non-aktif' : 'Belum tersedia',
+        periodText: allowQtoq ? (hasScopeData ? (pa.qtoq_comparison_label || 'Triwulan berjalan vs triwulan sebelumnya') : 'Data periode berjalan belum tersedia') : `Khusus Bulanan / Triwulanan`,
+        detailText: (hasScopeData && allowQtoq)
+            ? (isValidNumber(sum.qtoq_volume) ? fmtPairDetail(qtoqDet.curr_volume, qtoqDet.prev_volume, false) : (growthReasons.qtoq || 'Triwulan berjalan/pembanding belum lengkap 3 bulan penuh'))
+            : (allowQtoq ? (growthReasons.qtoq || 'Pembanding: Data periode berjalan belum tersedia') : 'Gunakan mode Bulanan/Triwulanan'),
     });
 
     // 3. YoY Bulanan (berubah menjadi YoY Tahunan saat mode === 'tahunan'; non-aktif pada Triwulanan agar tidak duplikasi)
-    const yoyNilaiPct = isTahunan ? (annual.fob_yoy ?? sum.yony) : (isBulanan ? sum.yony : null);
-    const yoyVolPct = isTahunan ? (annual.volume_yoy ?? sum.yony_volume) : (isBulanan ? sum.yony_volume : null);
+    const yoyNilaiPct = !hasScopeData ? null : (isTahunan ? (annual.fob_yoy ?? sum.yony) : (isBulanan ? sum.yony : null));
+    const yoyVolPct = !hasScopeData ? null : (isTahunan ? (annual.volume_yoy ?? sum.yony_volume) : (isBulanan ? sum.yony_volume : null));
     applyCard({
         titleId: 'titleGrowthNilaiYoy', titleText: isTahunan ? 'Nilai YoY (Tahunan)' : 'Nilai YoY (Bulanan)',
         valId: 'kpiYony', unitId: 'unitGrowthNilaiYoy', dirId: 'dirGrowthNilaiYoy',
         periodId: 'periodGrowthNilaiYoy', detailId: 'detailGrowthNilaiYoy',
         pct: yoyNilaiPct, unitText: valUnit,
         inactiveLabel: isTriwulanan ? 'Non-aktif' : 'Belum tersedia',
-        periodText: isTahunan
-            ? (pa.comparison_label || `Tahunan ${currYearText} vs ${prevYearText}`)
-            : (isBulanan ? (pa.comparison_label || hl.nilai_yoy?.comparison_period || 'Bulan berjalan vs tahun lalu') : 'Khusus Bulanan (lihat YoY Triwulanan)'),
-        detailText: isTahunan
-            ? fmtPairDetail(annual.curr_fob_matched, annual.prev_fob_matched, true)
-            : (isBulanan ? fmtPairDetail(hl.nilai_yoy?.current_value, hl.nilai_yoy?.previous_value, true) : 'Periode triwulanan aktif di kartu YoY Triwulanan'),
+        periodText: !hasScopeData
+            ? 'Data periode berjalan belum tersedia'
+            : (isTahunan
+                ? (pa.comparison_label || `Tahunan ${currYearText} vs ${prevYearText}`)
+                : (isBulanan ? (pa.comparison_label || hl.nilai_yoy?.comparison_period || 'Bulan berjalan vs tahun lalu') : 'Khusus Bulanan (lihat YoY Triwulanan)')),
+        detailText: !hasScopeData
+            ? (growthReasons.yony || 'Pembanding: Data periode berjalan belum tersedia')
+            : (isTahunan
+                ? (isValidNumber(yoyNilaiPct) ? fmtPairDetail(annual.curr_fob_matched, annual.prev_fob_matched, true) : (growthReasons.yony || 'Pembanding tahun sebelumnya belum tersedia'))
+                : (isBulanan ? (isValidNumber(yoyNilaiPct) ? fmtPairDetail(hl.nilai_yoy?.current_value, hl.nilai_yoy?.previous_value, true) : (growthReasons.yony || fmtPairDetail(hl.nilai_yoy?.current_value, hl.nilai_yoy?.previous_value, true))) : 'Periode triwulanan aktif di kartu YoY Triwulanan')),
     });
     applyCard({
         titleId: 'titleGrowthVolYoy', titleText: isTahunan ? 'Volume YoY (Tahunan)' : 'Volume YoY (Bulanan)',
@@ -4107,44 +4236,54 @@ function renderGrowthHighlights(res) {
         periodId: 'periodGrowthVolYoy', detailId: 'detailGrowthVolYoy',
         pct: yoyVolPct, unitText: volUnit,
         inactiveLabel: isTriwulanan ? 'Non-aktif' : 'Belum tersedia',
-        periodText: isTahunan
-            ? (pa.comparison_label || `Tahunan ${currYearText} vs ${prevYearText}`)
-            : (isBulanan ? (pa.comparison_label || hl.volume_yoy?.comparison_period || 'Bulan berjalan vs tahun lalu') : 'Khusus Bulanan (lihat YoY Triwulanan)'),
-        detailText: isTahunan
-            ? fmtPairDetail(annual.curr_netto_matched, annual.prev_netto_matched, false)
-            : (isBulanan ? fmtPairDetail(hl.volume_yoy?.current_value, hl.volume_yoy?.previous_value, false) : 'Periode triwulanan aktif di kartu YoY Triwulanan'),
+        periodText: !hasScopeData
+            ? 'Data periode berjalan belum tersedia'
+            : (isTahunan
+                ? (pa.comparison_label || `Tahunan ${currYearText} vs ${prevYearText}`)
+                : (isBulanan ? (pa.comparison_label || hl.volume_yoy?.comparison_period || 'Bulan berjalan vs tahun lalu') : 'Khusus Bulanan (lihat YoY Triwulanan)')),
+        detailText: !hasScopeData
+            ? (growthReasons.yony || 'Pembanding: Data periode berjalan belum tersedia')
+            : (isTahunan
+                ? (isValidNumber(yoyVolPct) ? fmtPairDetail(annual.curr_netto_matched, annual.prev_netto_matched, false) : (growthReasons.yony || 'Pembanding tahun sebelumnya belum tersedia'))
+                : (isBulanan ? (isValidNumber(yoyVolPct) ? fmtPairDetail(hl.volume_yoy?.current_value, hl.volume_yoy?.previous_value, false) : (hl.volume_yoy?.reason || growthReasons.yony || fmtPairDetail(hl.volume_yoy?.current_value, hl.volume_yoy?.previous_value, false))) : 'Periode triwulanan aktif di kartu YoY Triwulanan')),
     });
 
     // 4. YoY Triwulanan (Nilai & Volume)
     applyCard({
         valId: 'kpiYonyTriwulanNilai', unitId: 'unitGrowthNilaiYoyQtr', dirId: 'dirGrowthNilaiYoyQtr',
         periodId: 'periodGrowthNilaiYoyQtr', detailId: 'detailGrowthNilaiYoyQtr',
-        pct: qtrNilaiPct, unitText: valUnit,
-        periodText: qtrPeriod, detailText: qtrNilaiDetail,
+        pct: hasScopeData ? qtrNilaiPct : null, unitText: valUnit,
+        periodText: hasScopeData ? qtrPeriod : 'Data periode berjalan belum tersedia',
+        detailText: hasScopeData ? (isValidNumber(qtrNilaiPct) ? qtrNilaiDetail : (growthReasons.yony_triwulan || qtrNilaiDetail)) : 'Pembanding: Data periode berjalan belum tersedia',
     });
     applyCard({
         valId: 'kpiYonyTriwulanVolume', unitId: 'unitGrowthVolYoyQtr', dirId: 'dirGrowthVolYoyQtr',
         periodId: 'periodGrowthVolYoyQtr', detailId: 'detailGrowthVolYoyQtr',
-        pct: qtrVolPct, unitText: volUnit,
-        periodText: qtrPeriod, detailText: qtrVolDetail,
+        pct: hasScopeData ? qtrVolPct : null, unitText: volUnit,
+        periodText: hasScopeData ? qtrPeriod : 'Data periode berjalan belum tersedia',
+        detailText: hasScopeData ? (isValidNumber(qtrVolPct) ? qtrVolDetail : (growthReasons.yony_triwulan || qtrVolDetail)) : 'Pembanding: Data periode berjalan belum tersedia',
     });
 
     // 5. C-to-C (Nilai & Volume)
     applyCard({
         valId: 'kpiCtoc', unitId: 'unitGrowthNilaiCtoc', dirId: 'dirGrowthNilaiCtoc',
         periodId: 'periodGrowthNilaiCtoc', detailId: 'detailGrowthNilaiCtoc',
-        pct: isBulanan ? sum.ctoc : null, unitText: valUnit,
-        inactiveLabel: isBulanan ? 'Belum tersedia' : 'Non-aktif',
-        periodText: isBulanan ? (pa.ctoc_comparison_label || 'Kumulatif tahun berjalan vs tahun lalu') : `Khusus mode Bulanan (aktif: ${mode})`,
-        detailText: isBulanan ? fmtPairDetail(ctocDet.curr_nilai, ctocDet.prev_nilai, true) : 'Gunakan mode Bulanan untuk C-to-C',
+        pct: (hasScopeData && isBulanan) ? sum.ctoc : null, unitText: valUnit,
+        inactiveLabel: (hasScopeData && !isBulanan) ? 'Non-aktif' : 'Belum tersedia',
+        periodText: isBulanan ? (hasScopeData ? (pa.ctoc_comparison_label || 'Kumulatif tahun berjalan vs tahun lalu') : 'Data periode berjalan belum tersedia') : `Khusus mode Bulanan (aktif: ${mode})`,
+        detailText: (hasScopeData && isBulanan)
+            ? (isValidNumber(sum.ctoc) ? fmtPairDetail(ctocDet.curr_nilai, ctocDet.prev_nilai, true) : (growthReasons.ctoc || 'Data kumulatif tahun berjalan/pembanding belum lengkap'))
+            : (isBulanan ? (growthReasons.ctoc || 'Pembanding: Data periode berjalan belum tersedia') : 'Gunakan mode Bulanan untuk C-to-C'),
     });
     applyCard({
         valId: 'kpiCtocVolume', unitId: 'unitGrowthVolCtoc', dirId: 'dirGrowthVolCtoc',
         periodId: 'periodGrowthVolCtoc', detailId: 'detailGrowthVolCtoc',
-        pct: isBulanan ? sum.ctoc_volume : null, unitText: volUnit,
-        inactiveLabel: isBulanan ? 'Belum tersedia' : 'Non-aktif',
-        periodText: isBulanan ? (pa.ctoc_comparison_label || 'Kumulatif tahun berjalan vs tahun lalu') : `Khusus mode Bulanan (aktif: ${mode})`,
-        detailText: isBulanan ? fmtPairDetail(ctocDet.curr_volume, ctocDet.prev_volume, false) : 'Gunakan mode Bulanan untuk C-to-C',
+        pct: (hasScopeData && isBulanan) ? sum.ctoc_volume : null, unitText: volUnit,
+        inactiveLabel: (hasScopeData && !isBulanan) ? 'Non-aktif' : 'Belum tersedia',
+        periodText: isBulanan ? (hasScopeData ? (pa.ctoc_comparison_label || 'Kumulatif tahun berjalan vs tahun lalu') : 'Data periode berjalan belum tersedia') : `Khusus mode Bulanan (aktif: ${mode})`,
+        detailText: (hasScopeData && isBulanan)
+            ? (isValidNumber(sum.ctoc_volume) ? fmtPairDetail(ctocDet.curr_volume, ctocDet.prev_volume, false) : (growthReasons.ctoc || 'Data kumulatif tahun berjalan/pembanding belum lengkap'))
+            : (isBulanan ? (growthReasons.ctoc || 'Pembanding: Data periode berjalan belum tersedia') : 'Gunakan mode Bulanan untuk C-to-C'),
     });
 }
 
@@ -4186,11 +4325,28 @@ function renderAllVizFilterTags(res) {
 }
 
 /**
+ * Sinkronkan `aria-expanded` tombol Panel Filter dengan kondisi drawer/sidebar aktual
+ */
+function syncDashboardFilterSidebarAria() {
+    const workspace = document.getElementById('dashWorkspace');
+    const toggleBtn = document.getElementById('btnToggleDashFilterSidebar');
+    if (!workspace || !toggleBtn || typeof toggleBtn.setAttribute !== 'function') return;
+
+    const isMobile = (typeof window !== 'undefined' && typeof window.innerWidth === 'number')
+        ? window.innerWidth < 1200
+        : false;
+    const isExpanded = isMobile
+        ? workspace.classList.contains('is-drawer-open')
+        : !workspace.classList.contains('is-filter-hidden');
+
+    toggleBtn.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
+}
+
+/**
  * Toggle Buka/Tutup Sidebar Khusus Filter Dashboard (Desktop Sticky Column vs Drawer < 1200px)
  */
 function toggleDashboardFilterSidebar(explicitOpen) {
     const workspace = document.getElementById('dashWorkspace');
-    const toggleBtn = document.getElementById('btnToggleDashFilterSidebar');
     if (!workspace || !workspace.classList) return;
 
     const isMobile = (typeof window !== 'undefined' && typeof window.innerWidth === 'number')
@@ -4203,18 +4359,13 @@ function toggleDashboardFilterSidebar(explicitOpen) {
             : !workspace.classList.contains('is-drawer-open');
         workspace.classList.remove('is-filter-hidden');
         workspace.classList.toggle('is-drawer-open', nextOpen);
-        if (toggleBtn && typeof toggleBtn.setAttribute === 'function') {
-            toggleBtn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
-        }
     } else {
         const currentlyVisible = !workspace.classList.contains('is-filter-hidden');
         const nextVisible = (typeof explicitOpen === 'boolean') ? explicitOpen : !currentlyVisible;
         workspace.classList.remove('is-drawer-open');
         workspace.classList.toggle('is-filter-hidden', !nextVisible);
-        if (toggleBtn && typeof toggleBtn.setAttribute === 'function') {
-            toggleBtn.setAttribute('aria-expanded', nextVisible ? 'true' : 'false');
-        }
     }
+    syncDashboardFilterSidebarAria();
 
     if (typeof window !== 'undefined' && typeof setTimeout === 'function') {
         setTimeout(() => {
@@ -4372,13 +4523,100 @@ function initMethodologyTooltip() {
 // Inisialisasi Pertama Kali Muat Halaman
 if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
     document.addEventListener('DOMContentLoaded', function() {
+        const workspace = document.getElementById('dashWorkspace');
+        if (workspace) {
+            workspace.addEventListener('click', function(e) {
+                const sumberBtn = e.target.closest('button[data-sumber]');
+                if (sumberBtn) {
+                    setDashboardSumber(sumberBtn.dataset.sumber);
+                    return;
+                }
+
+                const jenisBtn = e.target.closest('button[data-jenis]');
+                if (jenisBtn) {
+                    setDashboardJenis(jenisBtn.dataset.jenis);
+                    return;
+                }
+
+                const tabBtn = e.target.closest('button[data-tab]');
+                if (tabBtn) {
+                    switchDashboardTab(tabBtn.dataset.tab, tabBtn);
+                    return;
+                }
+
+                const pdfBtn = e.target.closest('button[data-export-pdf]');
+                if (pdfBtn) {
+                    exportDashboardPdf(pdfBtn.dataset.exportPdf, pdfBtn);
+                    return;
+                }
+
+                const excelBtn = e.target.closest('button[data-export-excel]');
+                if (excelBtn) {
+                    exportDashboardExcel(excelBtn.dataset.exportExcel, excelBtn);
+                    return;
+                }
+
+                if (e.target.closest('#btnToggleDashFilterSidebar')) {
+                    toggleDashboardFilterSidebar();
+                    return;
+                }
+
+                if (e.target.closest('[data-action="close-dash-filter-sidebar"]')) {
+                    toggleDashboardFilterSidebar(false);
+                    return;
+                }
+
+                if (e.target.closest('#btnApplyDashboardFilter')) {
+                    applyDashboardFilters();
+                    return;
+                }
+
+                if (e.target.closest('#btnResetDashboardFilter')) {
+                    resetAllFilters();
+                    return;
+                }
+
+                if (e.target.closest('#btnViewFilteredData')) {
+                    openFilteredDataInNewTab();
+                }
+            });
+
+            workspace.addEventListener('change', function(e) {
+                if (e.target.id === 'filterPeriodeMode') {
+                    onPeriodeModeChanged();
+                } else if (e.target.classList.contains('dash-filter-select')) {
+                    onFilterChanged();
+                }
+            });
+        }
+
         initMethodologyTooltip();
+        syncDashboardFilterSidebarAria();
         syncSumberUI(currentSumber);
         syncJenisUI(currentJenis);
         syncPeriodeModeControls();
         commitAppliedFilterState();
         updateFilterContextUI();
         fetchDashboardData();
+
+        const tabList = document.getElementById('dashboardTabList');
+        if (tabList) {
+            tabList.addEventListener('keydown', function(e) {
+                const tabs = Array.from(tabList.querySelectorAll('[role="tab"]'));
+                const currentIdx = tabs.indexOf(document.activeElement);
+                if (currentIdx === -1) return;
+                let nextIdx = null;
+                if (e.key === 'ArrowRight') nextIdx = (currentIdx + 1) % tabs.length;
+                else if (e.key === 'ArrowLeft') nextIdx = (currentIdx - 1 + tabs.length) % tabs.length;
+                else if (e.key === 'Home') nextIdx = 0;
+                else if (e.key === 'End') nextIdx = tabs.length - 1;
+                if (nextIdx !== null) {
+                    e.preventDefault();
+                    tabs[nextIdx].focus();
+                    tabs[nextIdx].click();
+                }
+            });
+        }
 
         if (typeof window !== 'undefined') {
             document.addEventListener('keydown', function(e) {
@@ -4394,6 +4632,7 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
                 if (ws && window.innerWidth >= 1200 && ws.classList.contains('is-drawer-open')) {
                     ws.classList.remove('is-drawer-open');
                 }
+                syncDashboardFilterSidebarAria();
             });
         }
     });

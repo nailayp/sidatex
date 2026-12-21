@@ -140,7 +140,7 @@ class SidatexComprehensiveTest extends TestCase
         $sheet->setTitle('Impor');
         $sheet->fromArray([
             ['BULAN', 'TAHUN', 'KODE HS', 'KODE_NGR', 'NETTO (KG)', 'FOB (US$)', 'PROVORIG'],
-            [1, 2024, '27090010', '116', 5000, 100000, '14'],
+            [1, 2024, '27090010', '116', 5000, 100000, '1471'],
         ]);
         $tempPathImpor = tempnam(sys_get_temp_dir(), 'test_impor_') . '.xlsx';
         $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheetImpor);

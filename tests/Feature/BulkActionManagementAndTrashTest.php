@@ -190,6 +190,8 @@ class BulkActionManagementAndTrashTest extends TestCase
         // Coba hapus permanen batch aktif (tidak ada di Trash) -> wajib ditolak 422 dan batch aktif tetap utuh
         $resForceActive = $this->actingAs($superAdmin)->postJson(route('trash-data.bulk-force-delete'), [
             'batch_ids' => [$batchActiveSafe],
+            'alasan_hapus' => 'Verifikasi pengaman batch aktif agar tidak terhapus permanen.',
+            'konfirmasi_hapus' => 'HAPUS PERMANEN',
         ]);
         $resForceActive->assertStatus(422)->assertJson(['success' => false, 'processed_count' => 0]);
         $this->assertTrue(DB::table('data_batches')->where('batch_id', $batchActiveSafe)->exists());
@@ -197,6 +199,8 @@ class BulkActionManagementAndTrashTest extends TestCase
         // Hapus permanen 2 batch dari Trash sekaligus
         $resForceDelete = $this->actingAs($superAdmin)->postJson(route('trash-data.bulk-force-delete'), [
             'batch_ids' => [$batchForceA, $batchForceB],
+            'alasan_hapus' => 'Pembersihan batch duplikat dari Trash setelah verifikasi.',
+            'konfirmasi_hapus' => 'HAPUS PERMANEN',
         ]);
         $resForceDelete->assertStatus(200)
             ->assertJson([

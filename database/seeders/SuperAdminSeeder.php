@@ -19,17 +19,19 @@ class SuperAdminSeeder extends Seeder
 
         // Buat akun awal jika username belum terdaftar.
         // Ganti nilai identitas dan password sebelum menjalankan seeder.
-        User::firstOrCreate(
-            ['username' => 'admin_sidatex'],
-            [
-                'role_id' => $role->role_id,
+        $admin = User::firstOrNew(['username' => 'admin_sidatex']);
+        if (!$admin->exists) {
+            $admin->fill([
                 'nip' => null,
                 'name' => 'Super Admin SIDATEX',
                 'nama' => 'Super Admin SIDATEX',
                 'email' => 'admin@sidatex.local',
                 'password' => Hash::make('GANTI_PASSWORD_INI'),
-                'is_active' => true,
-            ]
-        );
+            ]);
+            // role_id dan is_active ditetapkan eksplisit karena tidak termasuk #[Fillable].
+            $admin->role_id = $role->role_id;
+            $admin->is_active = true;
+            $admin->save();
+        }
     }
 }

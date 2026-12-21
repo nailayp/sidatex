@@ -2,14 +2,20 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
+use App\Support\PeriodYearHelper;
+use App\Support\SafeExceptionMessage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\View\View;
+use App\Services\HsMigasClassifier;
 use App\Services\NeracaUploadService;
+use App\Services\StatisticsCalculationService;
 use Exception;
 
 /**
@@ -19,26 +25,30 @@ use Exception;
  */
 class NeracaController extends Controller
 {
+    protected HsMigasClassifier $migasClassifier;
+    protected StatisticsCalculationService $statService;
+
+    public function __construct(
+        ?HsMigasClassifier $migasClassifier = null,
+        ?StatisticsCalculationService $statService = null
+    ) {
+        $this->migasClassifier = $migasClassifier ?? app(HsMigasClassifier::class);
+        $this->statService = $statService ?? app(StatisticsCalculationService::class);
+    }
     /**
      * Tampilkan Halaman Antarmuka Dashboard Neraca.
      */
     public function index(Request $request): View
     {
-        // Ambil tahun-tahun yang tersedia khusus sumber Neraca yang RILIS dari neraca_transactions
-        $availableYears = DB::table('neraca_transactions as t')
-            ->join('data_batches as b', 't.batch_id', '=', 'b.batch_id')
-            ->where('b.status', 'RILIS')
-            ->where('t.tipe_sumber', 'neraca')
-            ->where('b.tipe_sumber', 'neraca')
-            ->whereNotIn('t.batch_id', function ($sub) {
-                $sub->select('batch_id')->from('trash')->whereNull('restored_at');
-            })
-            ->distinct()
-            ->orderBy('t.tahun', 'desc')
-            ->pluck('t.tahun')
-            ->toArray();
-
-        $selectedYear = (int)$request->input('tahun', !empty($availableYears) ? $availableYears[0] : 2026);
+        $allowedStatuses = $this->statService->getAllowedStatusesForUser(Auth::user());
+        $filterOptions = $this->statService->getAvailableFilterOptions($allowedStatuses);
+        $availableYears = $filterOptions['by_source']['neraca']['years'] ?? [];
+        $selectedYear = PeriodYearHelper::resolveSelectedYear(
+            $request->input('tahun'),
+            $availableYears,
+            true,
+            $availableYears[0] ?? 'ALL'
+        );
 
         return view('pages.neraca-dashboard', [
             'availableYears' => $availableYears,
@@ -105,9 +115,9 @@ class NeracaController extends Controller
 
         // 2. Perkembangan Bulanan (Januari - Desember)
         $namaBulan = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-        $monthlyEkspor = array_fill(1, 12, 0.0);
-        $monthlyImpor = array_fill(1, 12, 0.0);
-        $monthlyNeraca = array_fill(1, 12, 0.0);
+        $monthlyEkspor = array_fill(1, 12, null);
+        $monthlyImpor = array_fill(1, 12, null);
+        $monthlyNeraca = array_fill(1, 12, null);
 
         $eksporByMonth = (clone $eksporQuery)
             ->select('t.bulan', DB::raw('SUM(t.nilai) as total_val'))
@@ -124,14 +134,14 @@ class NeracaController extends Controller
             ->toArray();
 
         for ($m = 1; $m <= 12; $m++) {
-            $eVal = (float)($eksporByMonth[$m] ?? 0.0);
-            $iVal = (float)($imporByMonth[$m] ?? 0.0);
-            $monthlyEkspor[$m] = $eVal;
-            $monthlyImpor[$m] = $iVal;
-            // Hanya isi nilai neraca bulanan jika kedua sisi tersedia atau ada data aktif
             $hasMonthE = isset($eksporByMonth[$m]);
             $hasMonthI = isset($imporByMonth[$m]);
-            $monthlyNeraca[$m] = ($hasMonthE && $hasMonthI) ? ($eVal - $iVal) : 0.0;
+            $eVal = $hasMonthE ? (float) $eksporByMonth[$m] : null;
+            $iVal = $hasMonthI ? (float) $imporByMonth[$m] : null;
+            $monthlyEkspor[$m] = $eVal;
+            $monthlyImpor[$m] = $iVal;
+            // Hanya isi nilai neraca bulanan jika kedua sisi tersedia (jangan dianggap 0 bila salah satu/keduanya kosong)
+            $monthlyNeraca[$m] = ($hasMonthE && $hasMonthI) ? ($eVal - $iVal) : null;
         }
 
         // 3. Klasifikasi Sektor (Industri Pengolahan, Pertanian, Pertambangan, dll.)
@@ -146,22 +156,29 @@ class NeracaController extends Controller
             ->orderByDesc('total_fob')
             ->get();
 
-        // 4. Klasifikasi Migas vs Non-Migas (Berdasarkan HS2 = 27 atau Sektor Minyak & Gas)
-        $migasEkspor = (clone $eksporQuery)
-            ->leftJoin('master_hs as h', 't.hs_id', '=', 'h.hs_id')
-            ->where(function ($q) {
-                $q->where('h.hs2', '27')->orWhere('h.sektor', 'like', '%Gas%');
-            })
-            ->sum('t.nilai');
-        $nonMigasEkspor = max(0, $totalEksporFob - (float)$migasEkspor);
+        // 4. Klasifikasi Migas vs Non-Migas (Single Source of Truth: master_hs.oilgrp_code)
+        $migasCond = $this->migasClassifier->migasSqlCondition('h');
+        $nonMigasCond = $this->migasClassifier->nonMigasSqlCondition('h');
 
-        $migasImpor = (clone $imporQuery)
+        $eksporMigasAgg = (clone $eksporQuery)
             ->leftJoin('master_hs as h', 't.hs_id', '=', 'h.hs_id')
-            ->where(function ($q) {
-                $q->where('h.hs2', '27')->orWhere('h.sektor', 'like', '%Gas%');
-            })
-            ->sum('t.nilai');
-        $nonMigasImpor = max(0, $totalImporCif - (float)$migasImpor);
+            ->select(
+                DB::raw("SUM(CASE WHEN {$migasCond} THEN t.nilai ELSE 0 END) as migas_nilai"),
+                DB::raw("SUM(CASE WHEN {$nonMigasCond} THEN t.nilai ELSE 0 END) as non_migas_nilai")
+            )
+            ->first();
+        $migasEkspor = (float) ($eksporMigasAgg->migas_nilai ?? 0);
+        $nonMigasEkspor = (float) ($eksporMigasAgg->non_migas_nilai ?? 0);
+
+        $imporMigasAgg = (clone $imporQuery)
+            ->leftJoin('master_hs as h', 't.hs_id', '=', 'h.hs_id')
+            ->select(
+                DB::raw("SUM(CASE WHEN {$migasCond} THEN t.nilai ELSE 0 END) as migas_nilai"),
+                DB::raw("SUM(CASE WHEN {$nonMigasCond} THEN t.nilai ELSE 0 END) as non_migas_nilai")
+            )
+            ->first();
+        $migasImpor = (float) ($imporMigasAgg->migas_nilai ?? 0);
+        $nonMigasImpor = (float) ($imporMigasAgg->non_migas_nilai ?? 0);
 
         // 5. Klasifikasi BEC (Broad Economic Categories) jika tersedia
         $becEkspor = (clone $eksporQuery)
@@ -229,30 +246,43 @@ class NeracaController extends Controller
     {
         $this->ensureSuperAdmin();
 
-        $request->validate([
-            'file' => 'required|file|max:102400', // max 100MB
+        $validator = Validator::make($request->all(), [
+            'file' => 'required|file|extensions:xlsx|mimes:xlsx|max:102400', // max 100MB
             'source_type' => 'required|in:ekspor,impor',
         ], [
             'file.required' => 'Silakan pilih berkas Excel Neraca (.xlsx).',
+            'file.extensions' => 'Format berkas tidak valid. Harap unggah berkas berekstensi .xlsx khusus modul Neraca.',
+            'file.mimes' => 'Format konten berkas tidak valid. Harap unggah berkas Excel (.xlsx) yang sah.',
             'file.max' => 'Ukuran berkas tidak boleh melebihi 100 MB.',
             'source_type.required' => 'Pilih jenis data transaksi (Ekspor atau Impor).',
             'source_type.in' => 'Jenis transaksi harus berupa Ekspor atau Impor.',
         ]);
 
-        $uploadedFile = $request->file('file');
-        $sourceType = $request->input('source_type');
-
-        // Validasi ekstensi
-        $ext = strtolower($uploadedFile->getClientOriginalExtension());
-        if ($ext !== 'xlsx') {
+        if ($validator->fails()) {
             return response()->json([
                 'success' => false,
-                'message' => 'Format berkas tidak valid. Harap unggah berkas berekstensi .xlsx khusus modul Neraca.',
+                'message' => $validator->errors()->first(),
+                'errors' => $validator->errors(),
             ], 422);
         }
 
-        // Simpan sementara di storage temp terisolasi untuk preview
+        $uploadedFile = $request->file('file');
+        $sourceType = $request->input('source_type');
+
+        // Hapus berkas sementara preview sebelumnya di sesi atau berkas orphan > 2 jam
+        $prevFile = session('neraca_preview_file');
+        if (is_string($prevFile) && file_exists($prevFile)) {
+            @unlink($prevFile);
+        }
         $tempDir = 'temp_neraca_preview';
+        $cutoff = time() - 7200;
+        foreach (Storage::disk('local')->files($tempDir) as $oldRelPath) {
+            if (Storage::disk('local')->lastModified($oldRelPath) < $cutoff) {
+                Storage::disk('local')->delete($oldRelPath);
+            }
+        }
+
+        // Simpan sementara di storage temp terisolasi untuk preview
         $tempFileName = 'preview_' . uniqid() . '_' . time() . '.xlsx';
         $storedPath = $uploadedFile->storeAs($tempDir, $tempFileName, 'local');
         $fullPath = Storage::disk('local')->path($storedPath);
@@ -268,21 +298,50 @@ class NeracaController extends Controller
                 'neraca_preview_source' => $sourceType,
             ]);
 
+            $periodPairs = [];
+            foreach (($preview['periods']['matrix'] ?? []) as $yr => $months) {
+                if (!is_array($months)) {
+                    continue;
+                }
+                foreach ($months as $mo) {
+                    $periodPairs[] = ['tahun' => (int) $yr, 'bulan' => (int) $mo];
+                }
+            }
+            $neracaConflict = app(\App\Services\ExcelDistribusiWorkbookService::class)
+                ->findConflictingBatchForPeriods('neraca', $sourceType, $periodPairs);
+            $preview['conflicting_batch'] = $neracaConflict ? [
+                'exists' => true,
+                'batch_id' => $neracaConflict->batch_id,
+                'nama_file' => $neracaConflict->nama_file,
+                'status' => $neracaConflict->status,
+            ] : null;
+
             return response()->json([
                 'success' => true,
                 'message' => 'Berkas berhasil dibaca dan diverifikasi.',
                 'preview' => $preview,
             ]);
 
-        } catch (Exception $e) {
+        } catch (\Throwable $e) {
             // Hapus file sementara jika gagal diproses
             if (file_exists($fullPath)) {
                 @unlink($fullPath);
             }
 
+            Log::error('Gagal memproses preview unggahan Neraca.', [
+                'exception' => get_class($e),
+                'error' => $e->getMessage(),
+            ]);
+
+            $safePreviewMsg = SafeExceptionMessage::sanitize(
+                $e,
+                'Terjadi kesalahan saat membaca berkas Excel Neraca.',
+                [\InvalidArgumentException::class, \DomainException::class, Exception::class]
+            );
+
             return response()->json([
                 'success' => false,
-                'message' => 'Gagal membaca berkas: ' . $e->getMessage(),
+                'message' => 'Gagal membaca berkas: ' . $safePreviewMsg,
             ], 422);
         }
     }
@@ -315,10 +374,17 @@ class NeracaController extends Controller
                 'success' => true,
                 'pagination' => $pagination,
             ]);
-        } catch (Exception $e) {
+        } catch (\Throwable $e) {
+            Log::error('Gagal memproses pagination pratinjau Neraca: ' . $e->getMessage(), [
+                'source_type' => $sourceType,
+                'page' => $page,
+                'per_page' => $perPage,
+                'exception' => $e,
+            ]);
+
             return response()->json([
                 'success' => false,
-                'message' => 'Gagal membaca halaman data: ' . $e->getMessage(),
+                'message' => 'Gagal membaca halaman data pratinjau. Terjadi kesalahan internal saat memproses berkas.',
             ], 500);
         }
     }
@@ -329,7 +395,7 @@ class NeracaController extends Controller
     protected function ensureSuperAdmin(): void
     {
         $currentUser = Auth::user();
-        $isSuperAdmin = $currentUser && ($currentUser->role_id === 1 || ($currentUser->role && $currentUser->role->nama_role === 'Super Admin'));
+        $isSuperAdmin = $currentUser instanceof User && $currentUser->isSuperAdmin();
 
         if (!$isSuperAdmin) {
             abort(403, 'Akses ditolak. Halaman upload dan preview Neraca hanya dapat diakses oleh Super Admin.');
